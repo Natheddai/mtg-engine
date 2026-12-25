@@ -50,15 +50,17 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ what can be cast
     /// <summary>608.2g, 601.3: each way to cast one card of the player's hand by this effect: the card, and its Adventure (716.3a), each by its own characteristics. The checks of
     /// BeginCast without the timing (the effect says when) and at the free price: the additional costs and increases must be payable (118.9d). A commander here pays no tax (903.8).</summary>
-    private ImmutableArray<FreeCastOption> FreeCastOptions(int player, AbilityEffect e)
+    private ImmutableArray<FreeCastOption> FreeCastOptions(PendingEffectChoice ec)
     {
-        if (!State.Players[player].IsAlive || CastProhibited(player) != null && !Cfa(CastFreeAblation.ProhibitionIgnored)) return ImmutableArray<FreeCastOption>.Empty;
-        int limit = Cfa(CastFreeAblation.LimitOne) ? 1 : e.Value;
+        int player = ec.Player; var e = ec.Effect;
+        if (!State.Players[player].IsAlive) return ImmutableArray<FreeCastOption>.Empty;
+        bool exiled = e.Effect == CardEffect.PlayExiled, barred = CastProhibited(player) != null && !Cfa(CastFreeAblation.ProhibitionIgnored); // D110: the cards this permanent exiled, a land too
+        int limit = Cfa(CastFreeAblation.LimitOne) ? 1 : exiled ? int.MaxValue : e.Value;
         var filter = e.GroupSelector is { } f ? EffectHooks.ParseSelectorCached(f) : null;
         var res = ImmutableArray.CreateBuilder<FreeCastOption>();
         void Half(int card, CardDefinition def)
         {
-            if (!def.Supported || def.IsLand) return;
+            if (barred || !def.Supported || def.IsLand) return;
             int mv = (def.Cost ?? ManaCost.Zero).Total; // 202.3e, 107.3b: X is 0; the printed one: no increase, reduction or tax
             if (e.Word == "=" ? mv != limit : mv > limit) return;
             if (filter != null && !Selectors.Matches(filter, new Candidate(CandidateKind.Spell, -1, Costs.SpellView(def, player)), new SelectorContext(-1, player))) return;
@@ -68,9 +70,10 @@ public sealed partial class GameEngine
             if (!Cfa(CastFreeAblation.IncreasesSkipped) && !CastAffordable(player, def, total, out _, out _) && !(def.MayTarget && Costs.TargetDependentReduction(State, Cards, player, def))) return;
             res.Add(new FreeCastOption(card, def.Id, mv));
         }
-        foreach (int id in State.Players[player].Hand)
+        foreach (int id in exiled ? HiddenBy(ec.Run.SourceId) : State.Players[player].Hand)
         {
             if (!State.Objects.TryGetValue(id, out var o) || !Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            if (exiled && def.IsLand) { if (def.Supported && LandPlayableNow(player)) res.Add(new FreeCastOption(id, def.Id, 0) { Land = true }); continue; } // 305.2b, 305.3
             Half(id, def);
             if (def.AdventureId is { } advId && Cards.TryGet(advId, out var adv) && adv != null) Half(id, adv);
         }
@@ -91,7 +94,7 @@ public sealed partial class GameEngine
     /// <summary>The question, from live state; also where a cast taken back returns to (734.1). Nothing to cast: no question, and the list goes on (608.2d).</summary>
     private bool AskFreeCast(PendingEffectChoice ec)
     {
-        var options = FreeCastOptions(ec.Player, ec.Effect);
+        var options = FreeCastOptions(ec);
         if (options.IsEmpty) return EndFreeCast(ec, false);
         _effectChoice = ec;
         Pending = new FreeCastRequest(NextReq(), ec.Player, ec.Run.SourceId, options);
@@ -105,16 +108,21 @@ public sealed partial class GameEngine
         Pending = null;
         return RunTail(AfterFreeCast(ec.Next, cast), null);
     }
-    private static ReplacementTail AfterFreeCast(ReplacementTail next, bool cast) => HandOn(next, r => r with { LastOptionalDeclined = !cast });
+    private static ReplacementTail AfterFreeCast(ReplacementTail next, bool cast) => next is PlayExiledTail p && !cast ? p.Next : HandOn(next, r => r with { LastOptionalDeclined = !cast });
 
     private SubmitResult SubmitFreeCast(FreeCastRequest req, FreeCastResponse resp)
     {
-        if (_effectChoice is not { Effect.Effect: CardEffect.CastFree } ec) return SubmitResult.Fail("No matching free cast in progress (stale request).");
+        if (_effectChoice is not { Effect.Effect: CardEffect.CastFree or CardEffect.PlayExiled } ec) return SubmitResult.Fail("No matching free cast in progress (stale request).");
         if (resp.OptionIndex is not int i) { EndFreeCast(ec, false); return AfterResolutionPay(); }
-        if (i < 0 || i >= req.Options.Length || !FreeCastOptions(ec.Player, ec.Effect).Contains(req.Options[i])) return SubmitResult.Fail($"Option {i} is not offered.");
+        if (i < 0 || i >= req.Options.Length || !FreeCastOptions(ec).Contains(req.Options[i])) return SubmitResult.Fail($"Option {i} is not offered.");
         var o = req.Options[i];
         _effectChoice = null;
         Pending = null;
+        if (o.Land) // D110 (305.3): it is played as the ability resolves, uses the turn's land play and gives nobody priority
+        {
+            MoveZone(o.CardObjectId, Zone.Battlefield, null, "land play", ec.Player, false, tail: new PlayLandTail(ec.Player) { Then = ec.Next });
+            return AfterResolutionPay();
+        }
         _cast = new PendingCast(o.CardObjectId, o.DefinitionId, ImmutableArray<Target>.Empty, false) { Alternative = Ways.Free, WayAsked = true, For = ec }; // 118.9a: the one alternative cost
         return ContinueCastChoices(ec.Player, o.CardObjectId, Cards.Get(o.DefinitionId));
     }

@@ -388,6 +388,15 @@ public sealed class ManifestOracle
     private void Card(JsonElement c)
     {
         if (ClassCard(ref c)) return; // D109
+        if (V.TryGetProperty("cardNeeds", out var cn) && InVersion(cn) && c.ValueKind == JsonValueKind.Object && Prop(c, "abilities", out var cab) && cab.ValueKind == JsonValueKind.Array) // D110: this ability only on a card with that one
+        {
+            bool Has1(string kind, string name) => cab.EnumerateArray().Any(a => a.ValueKind == JsonValueKind.Object && (kind == "static" ? Str(a, "static") == name
+                : Prop(a, "effects", out var ef) && V.GetProperty("abilityShapes").GetProperty("shapes").EnumerateArray().Single(x => Str(x, "name") == name) is var sh && Str(a, "kind") == Str(sh, "kind") && Fits(sh.GetProperty("effects"), ef, ef)));
+            foreach (var n in cn.GetProperty("needs").EnumerateArray())
+            {
+                string what = Str(n, "static") != null ? "static" : "shape"; if (Has1(what, Str(n, what)!) && !Has1(what, Str(n, what == "static" ? "withStatic" : "withShape")!)) Bad("Unimplemented");
+            }
+        }
         if (c.ValueKind != JsonValueKind.Object) { Bad("Structure"); return; }
         var cardTypes = M.GetProperty("cardTypes");
         var types = Strings(c, "types", true);
@@ -1166,6 +1175,7 @@ public sealed class ManifestOracle
                 case "selectors":
                     if (val.ValueKind != JsonValueKind.Array || val.GetArrayLength() < 2) { Bad("Structure"); break; }
                     foreach (var e in val.EnumerateArray()) NestedSel(e, f.GetProperty("sub").GetProperty("position")[0].GetString()!);
+                    foreach (var e in val.EnumerateArray()) if (e.ValueKind == JsonValueKind.Object && e.EnumerateObject().Any(m => V.GetProperty("selector").GetProperty("fields").TryGetProperty(m.Name, out var mf) && mf.TryGetProperty("sub", out var ms) && ms.ValueKind == JsonValueKind.Object && ms.TryGetProperty("inAnyOfAt", out var at) && !Has(at, position))) Bad("Unimplemented"); // D110: `colorless`, over spells only
                     break;
                 case "enumlist":
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }

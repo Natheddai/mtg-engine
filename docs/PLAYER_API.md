@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.30.0)
+# Player surface (`PlayerApi` 1.31.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -635,11 +635,23 @@ Every new field is null and left out of the JSON unless one of these cards asks.
 
 ## 4y. Classes, ignored dice, Underdark Rift (1.30.0; D109)
 
-- **`PermanentView.Level`**: the level of a Class (717), 1 as it enters; absent on every other permanent.
+- **`PermanentView.Level`**: the level of a Class (717) once it is above 1. Absent (null) at level 1 and on every other permanent.
 - **Gaining a level** is an ordinary offer in `Available`: an activated ability at sorcery speed, offered only for the next level. There is no new question.
 - **Ignored dice**: an ordering question or a history line about a roll says which results were ignored. No answer changes.
 - **Underdark Rift**: its ability asks for one target as usual; the roll happens as it resolves. It exiles the land itself.
 - **A bot** breaks on nothing here. To play the cards well it gains a level when it has the mana left over in its main phase, and uses the Rift on an opponent's permanent only.
+
+## 4z. The top card of the library, face-down exile (1.31.0; D110)
+
+Every new field is null or false, and left out of the JSON, unless one of these cards is in play. A field shows a card only to the seat that may look at it.
+
+- **`SelfView.LibraryTop`** (401.5; Mystic Forge): the top card of your own library while an effect lets you look at it. Null while you are paying for something (the next card stays unseen until the payment is done). Never in another seat's view.
+- **`CastSpell` / `CastAdventure` offers** can name that card. There is nothing else to answer: it is cast like a card in hand.
+- **`CardView.FaceDown`** and **`ExiledWith`** (406.3, 702.75a; hideaway): a card in exile face down, and the permanent that exiled it. `DefinitionId` is `""` for a seat that may not look at it: show a card back. A seat that may look sees the card, also after the permanent has left.
+- **`LibraryLookRequest.FaceDown`**: the card you take is exiled face down and the rest goes to the bottom in a random order. `Least` is 1: exactly one card must be taken, also when only one is offered.
+- **`FreeCastRequest`** may offer a **land** (`FreeCastOption.Land` true; Mosswort Bridge): answering with it plays the land, as your land for the turn. It is not offered when you can't play a land. Declining is always allowed, and the card stays exiled.
+- **The log** is the runner's: it holds the identity of a card exiled face down, as it already does for draws. Never show it to a seat.
+- **A bot** that respects `Least` breaks on nothing here. To play the cards well it looks at `LibraryTop` before it uses Mystic Forge's exile ability, and takes the best card with hideaway.
 
 ## 5. Runner checks without `State`
 ```csharp

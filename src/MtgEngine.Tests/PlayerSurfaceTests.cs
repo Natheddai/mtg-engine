@@ -26,8 +26,10 @@ public static class PlayerSurfaceTests
     /// <summary>D96 (701.20a): the cards a player is choosing from after revealing them are public until the choice is made: the ones the log says were revealed last.</summary>
     internal static ImmutableArray<int> RevealedIds(GameEngine eng)
         => eng.Pending is LibraryLookRequest { Groups: not null } ? eng.Log.OfType<CardsRevealedEvent>().Last().CardIds : ImmutableArray<int>.Empty;
+    /// <summary>D110: those, and the top card of the seat's own library while it may look at it (LibraryTopTests says when).</summary>
+    internal static ImmutableArray<int> SeenIds(GameEngine eng, int seat) => eng.ViewFor(seat).Self.LibraryTop is { } top ? RevealedIds(eng).Add(top.ObjectId) : RevealedIds(eng);
 
-    /// <summary>Object ids hidden from <paramref name="seat"/>: every library, every other seat's hand; not a card being <paramref name="revealed"/> now.</summary>
+    /// <summary>Object ids hidden from <paramref name="seat"/>: every library, every other seat's hand, a card face down in exile it may not look at; not a card being <paramref name="revealed"/> now.</summary>
     internal static HashSet<int> HiddenIds(GameState s, int seat, ImmutableArray<int> revealed = default)
     {
         var h = new HashSet<int>();
@@ -36,6 +38,7 @@ public static class PlayerSurfaceTests
             h.UnionWith(p.Library);
             if (p.Index != seat) h.UnionWith(p.Hand);
         }
+        foreach (var l in s.ExileLinks ?? ImmutableList<ExileLink>.Empty) if (l.FaceDown && (l.Lookers >> seat & 1) == 0) h.UnionWith(l.ExiledIds); // D110 (406.3): their ids are shown, not what they are
         if (!revealed.IsDefault) h.ExceptWith(revealed);
         return h;
     }
@@ -140,14 +143,14 @@ public static class PlayerSurfaceTests
             bool facts = point++ % 10 == 0;
             for (int seat = 0; seat < s.Players.Length; seat++)
             {
-                var hidden = HiddenIds(s, seat, RevealedIds(eng));
+                var hidden = HiddenIds(s, seat, SeenIds(eng, seat));
                 var v1 = eng.ViewFor(seat);
-                var perm = eng.TestFork(Permute(s, seat, rng, RevealedIds(eng)));
+                var perm = eng.TestFork(Permute(s, seat, rng, SeenIds(eng, seat)));
                 var v2 = perm.ViewFor(seat);
                 r.Views++;
                 string c1 = Canon(v1), c2 = Canon(v2);
                 if (c1 != c2) r.Bad($"{at} seat {seat}: view changed when hidden cards were permuted");
-                foreach (var id in IdsIn(v1)) if (hidden.Contains(id)) r.Bad($"{at} seat {seat}: view shows hidden id {id}");
+                foreach (var id in IdsIn(v1)) if (hidden.Contains(id) && s.Objects[id].Zone != Zone.Exile) r.Bad($"{at} seat {seat}: view shows hidden id {id}");
                 if (s.Combat is { } cb)
                 {
                     r.CombatViews++;
@@ -654,7 +657,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.30.0", PlayerApi.Version);
+        Assert.Equal("1.31.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

@@ -89,7 +89,13 @@ public sealed record GameObject(
 /// ExileLinkCreatedEvent. SourceObjectId: the permanent whose leaving returns them ("until ~ leaves the battlefield", Banishing Light),
 /// or -1 for a delayed return (Eerie Interlude: its delayed trigger names the link). ExiledIds are the cards' ids in exile; one that
 /// left exile is a new object (400.7) and doesn't return. Under: "owner" or "you" (Controller, the ability's controller).</summary>
-public sealed record ExileLink(int LinkId, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under);
+public sealed record ExileLink(int LinkId, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under)
+{
+    /// <summary>D110 (406.3, 607.2a): the cards are face down, exiled with the source, and return nowhere; Lookers: who may look at them, one bit for each player. Such a link ends when its last card leaves exile,
+    /// not when the source does. Both are left out when unset, so older logs keep their bytes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool FaceDown { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Lookers { get; init; }
+}
 
 public sealed record PlayPermission(int ObjectId, int Player, string Rule,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false,

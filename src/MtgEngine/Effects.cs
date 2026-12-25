@@ -129,10 +129,17 @@ public static class EffectHooks
         var e = CopyEntryFor(obj, state);
         if (e == null) { def = printed; return true; }
         if (!cards.TryGet(e.CopiedDefId, out var copied) || copied == null) return false;
+        def = CopiedDef(copied, e); // its own method, so a permanent that copies nothing makes no closure (0.3.76)
+        return true;
+    }
+
+    /// <summary>The copied card with the copy effect's exceptions (707.9).</summary>
+    private static CardDefinition CopiedDef(CardDefinition copied, CopyEntry e)
+    {
         var noKw = e.ExceptKeywords;
         var noTy = e.ExceptTypes;
         bool plain = e.ExceptSupertypes is { } noSu && noSu.Contains(CopyTokens.Legendary); // D104 (707.9b)
-        def = copied with
+        return copied with
         {
             Keywords = copied.Keywords == null ? null
                 : copied.Keywords.Where(k => noKw == null || !noKw.Value.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList(),
@@ -142,7 +149,6 @@ public static class EffectHooks
                 : copied.Subtypes.Where(t => noTy == null || !noTy.Value.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
             IsLegendary = copied.IsLegendary && !plain,
         };
-        return true;
     }
 
     /// <summary>Snapshot the copiable values of a copy target (CR 707.2):
@@ -856,8 +862,10 @@ public static class EffectHooks
         if (!TryEffectiveDef(obj, state, cards, out var def) || def?.RuleStatics == null) return Array.Empty<RuleStaticDef>();
         return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>()
             : def.RuleStatics.All(r => r.While == null) ? def.RuleStatics
-            : def.RuleStatics.Where(r => r.While == null || StaticConditionHolds(r.While, obj, SourceYou(obj, state, cards, StoredCtl.Conditions), state, cards, inPass: false)).ToList(); // E8a row 2 (611.3a)
+            : RuleStaticsNow(def.RuleStatics, obj, state, cards); // its own method, so the other cases make no closure (0.3.76)
     }
+    private static List<RuleStaticDef> RuleStaticsNow(IReadOnlyList<RuleStaticDef> all, GameObject obj, GameState state, CardDatabase cards)
+        => all.Where(r => r.While == null || StaticConditionHolds(r.While, obj, SourceYou(obj, state, cards, StoredCtl.Conditions), state, cards, inPass: false)).ToList(); // E8a row 2 (611.3a)
 
     /// <summary>TEST-ONLY ablation (E8a row 10): extraTrigger statics ignored.</summary>
     internal static bool TestNoExtraTrigger;

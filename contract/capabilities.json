@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.75",
+  "engine": "0.3.76",
   "dsl": "0.46",
   "dslAccepted": [
     "0.1",
@@ -1739,6 +1739,9 @@
         ],
         "cantBeCountered": [
           "you"
+        ],
+        "castFromTop": [
+          "you"
         ]
       },
       "durations": {
@@ -1752,6 +1755,9 @@
           "whileSourceRemains"
         ],
         "cantBeCountered": [
+          "whileSourceRemains"
+        ],
+        "castFromTop": [
           "whileSourceRemains"
         ]
       },
@@ -1774,6 +1780,11 @@
           "zone"
         ],
         "cantBeCountered": [
+          "affected",
+          "while",
+          "zone"
+        ],
+        "castFromTop": [
           "affected",
           "while",
           "zone"
@@ -1850,6 +1861,19 @@
         "addManaIdentity"
       ]
     },
+    "cardNeeds": {
+      "since": "0.46",
+      "needs": [
+        {
+          "static": "castFromTop",
+          "withStatic": "seeTopCard"
+        },
+        {
+          "shape": "playExiledIfTotalPower",
+          "withShape": "hideaway"
+        }
+      ]
+    },
     "wholeStatics": {
       "since": "0.46",
       "forms": {
@@ -1879,6 +1903,12 @@
           "while": {
             "condition": "enteredThisTurn"
           }
+        },
+        "seeTopCard": {
+          "kind": "static",
+          "static": "seeTopCard",
+          "players": "you",
+          "duration": "whileSourceRemains"
         }
       }
     },
@@ -2940,6 +2970,21 @@
           ],
           "sub": null,
           "since": "0.17"
+        },
+        "colorless": {
+          "type": "bool",
+          "values": null,
+          "valuesFrom": null,
+          "positions": [
+            "spellSpent",
+            "anyOfMember"
+          ],
+          "sub": {
+            "inAnyOfAt": [
+              "spellSpent"
+            ]
+          },
+          "since": "0.46"
         },
         "colors": {
           "type": "enumlist",
@@ -5437,6 +5482,7 @@
               "cantCast",
               "castAsThoughFlash",
               "castForManaValue",
+              "castFromTop",
               "changeColors",
               "changeTypes",
               "definePT",
@@ -5452,6 +5498,7 @@
               "noMaximumHandSize",
               "removeAllAbilities",
               "removeKeyword",
+              "seeTopCard",
               "setController",
               "setPT"
             ],
@@ -5478,7 +5525,9 @@
               "cantBeCountered",
               "attackLimit",
               "loyaltyAtInstantSpeed",
-              "extraDice"
+              "extraDice",
+              "seeTopCard",
+              "castFromTop"
             ],
             "nonEmpty": false,
             "valuesSince": {
@@ -5495,7 +5544,9 @@
               "cantBeCountered": "0.46",
               "attackLimit": "0.46",
               "loyaltyAtInstantSpeed": "0.46",
-              "extraDice": "0.46"
+              "extraDice": "0.46",
+              "seeTopCard": "0.46",
+              "castFromTop": "0.46"
             }
           },
           "players": {
@@ -10827,6 +10878,26 @@
         "required": [],
         "anyOf": false
       },
+      "seeTopCard": {
+        "allowed": [
+          "players"
+        ],
+        "required": [
+          "players"
+        ],
+        "anyOf": false
+      },
+      "castFromTop": {
+        "allowed": [
+          "players",
+          "spells"
+        ],
+        "required": [
+          "players",
+          "spells"
+        ],
+        "anyOf": false
+      },
       "extraDice": {
         "allowed": [
           "extra",
@@ -14497,6 +14568,50 @@
                 "mode": "target",
                 "of": "permanent",
                 "anyTypes": "$cardTypes"
+              }
+            }
+          ]
+        },
+        {
+          "name": "hideaway",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "lookTop",
+              "count": "$n",
+              "take": {
+                "exactly": 1
+              },
+              "destination": "exile",
+              "faceDown": true,
+              "rest": "bottomRandom"
+            }
+          ]
+        },
+        {
+          "name": "playExiledIfTotalPower",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "playExiled",
+              "optional": true,
+              "if": {
+                "condition": "compare",
+                "left": {
+                  "kind": "total",
+                  "stat": "power",
+                  "of": {
+                    "of": "permanent",
+                    "controller": "you",
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                },
+                "op": "atLeast",
+                "right": "$n"
               }
             }
           ]

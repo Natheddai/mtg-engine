@@ -15,10 +15,12 @@ internal static class WholeStatics
     {
         [AttackLimit] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + AttackLimit + "\",\"affected\":{\"self\":true},\"moreThan\":\"$n\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(),
         [LoyaltyAtInstantSpeed] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + LoyaltyAtInstantSpeed + "\",\"affected\":{\"self\":true},\"duration\":\"asLongAs\",\"while\":{\"condition\":\"" + EnteredThisTurn + "\"}}").RootElement.Clone(),
+        [LibraryTop.See] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + LibraryTop.See + "\",\"players\":\"you\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(), // D110 (401.5)
         [ExtraDice] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + ExtraDice + "\",\"players\":\"you\",\"" + ExtraField + "\":\"$n\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(), // D109 (706.6)
     };
     internal static IEnumerable<string> Nodes => Forms.Keys;
     internal static string Refused(string node) => node == AttackLimit ? "attackLimit: \"no more than N creatures can attack this\", for as long as its source remains, only"
+        : node == LibraryTop.See ? "seeTopCard: \"you may look at the top card of your library any time\", for as long as its source remains, only"
         : node == ExtraDice ? "extraDice: \"if you would roll one or more dice, instead roll that many plus N and ignore the N lowest\", for as long as its source remains, only"
         : "loyaltyAtInstantSpeed: this permanent's loyalty abilities, as long as it entered this turn, only";
     /// <summary>Why this static, as the card file writes it, is refused, or null (also for every other node).</summary>
@@ -29,6 +31,7 @@ internal static class WholeStatics
         string Str(string f) => a.TryGetProperty(f, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
         if (node == AttackLimit) return Str("target") == "self" && Str("duration") == "whileSourceRemains" && !a.TryGetProperty("while", out _) && !a.TryGetProperty("whileV06", out _) && !a.TryGetProperty("zone", out _)
             && a.TryGetProperty("moreThan", out var m) && m.TryGetInt32(out int n) && n >= 1 ? new RuleStaticDef(node, null, "this", n) : null;
+        if (node == LibraryTop.See) return Str("players") == "you" && Str("duration") == "whileSourceRemains" && !new[] { "affected", "target", "while", "whileV06", "zone" }.Any(f => a.TryGetProperty(f, out _)) ? new RuleStaticDef(node, null, "you") : null;
         if (node == ExtraDice) return Str("players") == "you" && Str("duration") == "whileSourceRemains" && !new[] { "affected", "target", "while", "whileV06", "zone" }.Any(f => a.TryGetProperty(f, out _))
             && a.TryGetProperty(ExtraField, out var x) && x.TryGetInt32(out int more) && more >= 1 ? new RuleStaticDef(node, null, "you", more) : null;
         return Str("target") == "self" && Str("duration") == "asLongAs" && Str("whileV06") == "{\"condition\":\"" + EnteredThisTurn + "\"}" && !a.TryGetProperty("zone", out _) ? new RuleStaticDef(node, While: Str("whileV06")) : null;

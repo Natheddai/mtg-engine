@@ -211,9 +211,9 @@ public sealed partial class GameEngine
     private bool RecheckEffectChoiceAfterLeave(DecisionRequest? asked, int leaver)
     {
         var ec = _effectChoice!;
-        if (ec.Effect.Effect == CardEffect.CastFree) // D100: the same request while the same can be cast
+        if (ec.Effect.Effect is CardEffect.CastFree or CardEffect.PlayExiled) // D100: the same request while the same can be cast
         {
-            if (ec.Player != leaver && asked is FreeCastRequest fr && fr.Options.SequenceEqual(FreeCastOptions(ec.Player, ec.Effect))) { Pending = asked; return false; }
+            if (ec.Player != leaver && asked is FreeCastRequest fr && fr.Options.SequenceEqual(FreeCastOptions(ec))) { Pending = asked; return false; }
             FreeCastAfterLeave(ec, leaver);
             return Pending == null;
         }

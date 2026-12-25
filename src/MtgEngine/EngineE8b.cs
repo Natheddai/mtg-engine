@@ -398,7 +398,8 @@ public sealed partial class GameEngine
         var (cards, eligible) = LookNow(run, e);
         _effectChoice = new PendingEffectChoice(run, e, next, p);
         Pending = new LibraryLookRequest(NextReq(), p, run.SourceId, e.Value, cards, eligible, 1, e.Word == "topOrGraveyard",
-            $"{Cards.Get(run.DefId).Name}: look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library (701.20e)") { CardDefinitions = DefinitionsOf(cards) };
+            Hideaway.Hides(e) ? $"{Cards.Get(run.DefId).Name}: look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library and exile one face down (702.75a)" :
+            $"{Cards.Get(run.DefId).Name}: look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library (701.20e)") { CardDefinitions = DefinitionsOf(cards), Least = Hideaway.Hides(e) ? 1 : 0, FaceDown = Hideaway.Hides(e) };
         return false;
     }
 
@@ -411,6 +412,8 @@ public sealed partial class GameEngine
         var take = resp.Take.IsDefault ? ImmutableArray<int>.Empty : resp.Take;
         var gy = resp.ToGraveyard.IsDefault ? ImmutableArray<int>.Empty : resp.ToGraveyard;
         if (take.Length > 1) return SubmitResult.Fail("You may take at most 1 card.");
+        bool hides = Hideaway.Hides(ec.Effect); // D110: exactly one, unseen by the others
+        if (hides && take.Length != 1) return SubmitResult.Fail("Exile exactly 1 of these cards (702.75a).");
         foreach (int id in take) if (!eligible.Contains(id)) return SubmitResult.Fail($"Card #{id} is not one you can take.");
         if (!gy.IsEmpty && ec.Effect.Word != "topOrGraveyard") return SubmitResult.Fail("This effect puts no looked-at card into your graveyard.");
         if (gy.Distinct().Count() != gy.Length || gy.Any(id => !cards.Contains(id) || take.Contains(id))) return SubmitResult.Fail("Only looked-at cards you don't take can go to your graveyard, each once.");
@@ -418,10 +421,11 @@ public sealed partial class GameEngine
         Pending = null;
         if ((TestE8bAblation & E8bAblation.LookNothingTaken) != 0) take = ImmutableArray<int>.Empty;
         int? cause = ec.Run.StackId < 0 ? null : ec.Run.StackId;
-        if (!take.IsEmpty) Append(new CardsRevealedEvent(0, ec.Player, take, cause)); // 701.20a: revealed, then put into the hand
+        if (!take.IsEmpty && !hides) Append(new CardsRevealedEvent(0, ec.Player, take, cause)); // 701.20a: revealed, then put into the hand
         MoveIntent M(int id, Zone z, string why) => new(id, z, cause, why, null, false, false, null);
-        ContinueMoves(take.Select(id => M(id, Zone.Hand, "put into hand")).Concat(gy.Select(id => M(id, Zone.Graveyard, "put into graveyard"))).ToImmutableArray(),
-            new LookRestTail(ec.Run, ec.Effect, cards.Where(id => !take.Contains(id) && !gy.Contains(id)).ToImmutableArray(), ec.Next));
+        ReplacementTail then = new LookRestTail(ec.Run, ec.Effect, cards.Where(id => !take.Contains(id) && !gy.Contains(id)).ToImmutableArray(), ec.Next);
+        ContinueMoves(take.Select(id => hides ? M(id, Zone.Exile, "exiled face down") : M(id, Zone.Hand, "put into hand")).Concat(gy.Select(id => M(id, Zone.Graveyard, "put into graveyard"))).ToImmutableArray(),
+            hides ? new HideTail(ec.Run, take, then) : then);
         if (Pending != null || Paused()) return SubmitResult.Success();
         AutoAdvance();
         return SubmitResult.Success();

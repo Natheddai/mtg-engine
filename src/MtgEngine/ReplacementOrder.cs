@@ -30,7 +30,11 @@ internal sealed record NoTail : ReplacementTail
 }
 /// <summary>Land play tail: maybe a LandPlayedEvent (when the resumed move
 /// actually landed on the battlefield) + the mover regains priority.</summary>
-internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
+internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail
+{
+    /// <summary>D110 (608.2g): the rest of the ability during whose resolution the land was played, instead of a priority reset.</summary>
+    public ReplacementTail? Then { get; init; }
+}
 /// <summary>Mana-payment tail: the cast announcement (hand->stack move was the
 /// paused event) + caster priority.</summary>
 internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false, bool FromCommandZone = false, ImmutableArray<string> ManaRiders = default) : ReplacementTail

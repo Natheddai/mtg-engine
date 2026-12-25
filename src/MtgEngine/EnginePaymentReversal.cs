@@ -22,7 +22,10 @@ public sealed partial class GameEngine
 
     /// <summary>601.2g-h, 602.2b, 508.1i-j, 118.12: use the chosen sources, then pay.</summary>
     private bool PayWithSources(int pi, ImmutableArray<ManaSourceOption> sources, PayTail then)
-        => CommitSources(pi, sources, then with { Gone = State.Players.Count(p => p.HasLeft) });
+    {
+        if (then is CastPayTail or ActivationPayTail) _paying = true; // 401.5
+        return CommitSources(pi, sources, then with { Gone = State.Players.Count(p => p.HasLeft) });
+    }
 
     /// <summary>Whether this payment may come up short: a chosen source made less than it was chosen for, or someone left while it was being made.</summary>
     private bool MayFallShort(PayTail t) => !TestShortPaymentThrows && (t.MadeLess || State.Players.Count(p => p.HasLeft) > t.Gone);
