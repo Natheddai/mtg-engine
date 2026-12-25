@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.76, ruling ENGINE-2026-12-25-hidden-cards: the top card of the library seen and cast, hideaway (schema v0.46, D110)
-- Mystic Forge, Mosswort Bridge; who may look at a hidden card: this pull request.
+- Mystic Forge, Mosswort Bridge; who may look at a hidden card: `reports/2026-12-25-877d2f8.md`.
 
 ## 0.3.75, ruling ENGINE-2026-12-25-classes-dice-sagas: Class levels, extra dice with the lowest ignored, a permanent put beneath the top X cards, "exile this" as a cost (schema v0.46, D109)
 - Barbarian Class, Underdark Rift; who keeps which creature after a player leaves (The Eternal Wanderer): `reports/2026-12-25-b8fd9c6.md`.
