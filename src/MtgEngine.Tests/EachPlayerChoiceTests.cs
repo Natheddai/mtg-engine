@@ -49,6 +49,20 @@ public static class EachPlayerChoiceTests
     private static bool Creature(GameEngine eng, int id) => EffectHooks.IsCreatureDerived(O(eng, id), eng.State, eng.Cards);
     private static void Settle0(GameEngine eng) => LeaveForced.Until(eng, e => e.Pending is ChooseObjectsRequest);
 
+    /// <summary>800.4a: a creature chosen for player 1 goes back to its owner, player 2, when 1 leaves; it was not chosen for 2, so 2 is still asked about, and both stay (D109; review of PR 51, R1).
+    /// The same creature may be chosen for 2 as well: then only it stays.</summary>
+    [MtgTest]
+    public static void Test_Wanderer_KeptCreatureGoesBackToItsOwner()
+    {
+        void Run(bool again)
+        {
+            var eng = Play(108233, 3, new[] { (0, Wanderer), (1, Bear), (2, "z_wall"), (2, Bear), (2, "z_big") }); int s = One(eng, "z_wall", 2), b = One(eng, Bear, 2); Steal(eng, s, 1); Four(eng); Chooses(eng, s); Settle0(eng);
+            eng.LeavePlayer(1); Assert.True(eng.Pending is ChooseObjectsRequest { ForPlayer: 2 }, "player 2 is still asked about"); Chooses(eng, again ? s : b); Settle(eng);
+            Assert.Equal(string.Join(",", (again ? new[] { s } : new[] { s, b }).OrderBy(x => x)), string.Join(",", eng.State.Battlefield.Where(x => Creature(eng, x)).OrderBy(x => x)), "what was chosen stays"); Done(eng);
+        }
+        Without(GameEngine.EachChoiceAblation.ForAnyone, () => Run(false)); Run(true);
+    }
+
     /// <summary>Nobody has two creatures: nobody is asked and nothing goes. A commander among the sacrificed may go to the command zone (903.9a).</summary>
     [MtgTest]
     public static void Test_Wanderer_NothingToChoose_Commander()

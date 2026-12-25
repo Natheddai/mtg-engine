@@ -105,6 +105,7 @@ public static class DslVocabulary
             or CardEffect.ReturnLinked // 0.3.49: exile to battlefield
             or CardEffect.SacrificeMade or CardEffect.ExileMade // D104: a token
             or CardEffect.Goad or CardEffect.NoCombatDamage // D105
+            or CardEffect.GainLevel // D109
             or CardEffect.GrantAbility or CardEffect.ChangeTypes // D106
             or CardEffect.AdditionalLand // E8a
             or CardEffect.UntapGroup => false, // 0.3.51
@@ -151,7 +152,7 @@ public static class DslVocabulary
             or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive
             or CardEffect.ReturnLinked // 0.3.42; 0.3.49: ReturnLinked (exiled cards are public)
             or CardEffect.SacrificeMade or CardEffect.ExileMade // D104: a token is public
-            or CardEffect.Goad or CardEffect.NoCombatDamage // D105: marks on a permanent
+            or CardEffect.Goad or CardEffect.NoCombatDamage or CardEffect.GainLevel // D105, D109: marks on a permanent
             or CardEffect.GrantAbility or CardEffect.ChangeTypes // D106
             or CardEffect.AdditionalLand // E8a
             or CardEffect.UntapGroup => false, // 0.3.51
@@ -504,7 +505,7 @@ public static class DslVocabulary
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
-    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize", "castAsThoughFlash", CastForManaValue, "extraTrigger", "freeFirstEquip", "equipAtInstantSpeed", LegendRule.Node, CantBeCountered.Node, WholeStatics.AttackLimit, WholeStatics.LoyaltyAtInstantSpeed }; // 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
+    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize", "castAsThoughFlash", CastForManaValue, "extraTrigger", "freeFirstEquip", "equipAtInstantSpeed", LegendRule.Node, CantBeCountered.Node, WholeStatics.AttackLimit, WholeStatics.LoyaltyAtInstantSpeed, WholeStatics.ExtraDice }; // 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -1103,7 +1104,7 @@ public static partial class DslLoader
                         {
                             acts ??= new List<ActivatedDef>();
                             var ad = TryActivated(a, acts.Count, id, oracleId, extra, out string? awhy, v06Words);
-                            if (ad == null) bad = awhy; else acts.Add(LastingGrants.Register(ad, id, ref granted)); // D106
+                            if (ad == null) bad = awhy; else acts.Add(ClassLevels.Marked(a, LastingGrants.Register(ad, id, ref granted))); // D106, D109
                             break;
                         }
                     case "triggered":
@@ -1119,6 +1120,7 @@ public static partial class DslLoader
                                 td = td with { OncePerTurn = trigs.Count };
                             }
                             if (a.TryGetProperty(ChosenWords.Field, out var icEl) && icEl.ValueKind == JsonValueKind.String) td = td with { IfChosen = icEl.GetString() }; // D99
+                            td = ClassLevels.Marked(a, td); // D109
                             trigs.Add(a.TryGetProperty("effects", out var tes) && tes.ValueKind == JsonValueKind.Array && tes.GetArrayLength() == 1
                                 ? td with { Amount = ComputedOfAny(tes[0]) } : td); // 0.3.25 (v0.18)
                         }
@@ -1126,7 +1128,7 @@ public static partial class DslLoader
                     case "static" when a.TryGetProperty("static", out var rsEl) && rsEl.ValueKind == JsonValueKind.String
                                        && DslVocabulary.RuleStaticNodes.Contains(rsEl.GetString()!):
                         if (!TryRuleStatic(a, dslMinor, out var rsd, out string rswhy)) bad = rswhy;
-                        else (ruleStatics ??= new List<RuleStaticDef>()).Add(rsd!);
+                        else (ruleStatics ??= new List<RuleStaticDef>()).Add(ClassLevels.Marked(a, rsd!));
                         break;
                     case "static":
                         if (!TryStatic(a, out StaticDef? sd, out string swhy, v06Words)) bad = swhy;
@@ -1158,7 +1160,7 @@ public static partial class DslLoader
                                 else { bad = $"granted ability kind '{gk}' not implemented"; break; }
                                 sd = sd with { GrantIndex = granted.Count - 1 };
                             }
-                            statics ??= new List<string>(); statics.Add(sd.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(sd);
+                            statics ??= new List<string>(); statics.Add(sd.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(ClassLevels.Marked(a, sd));
                         }
                         break;
                     case "ward":
@@ -1424,7 +1426,7 @@ public static partial class DslLoader
                 if (dslMinor < DslVocabulary.MinorOf(CantBeCountered.Since)) { why = $"static '{node}' needs schema {CantBeCountered.Since}"; return false; }
                 rs = CantBeCountered.Of(a); why = rs == null ? CantBeCountered.Refused : "";
                 return rs != null;
-            case WholeStatics.AttackLimit or WholeStatics.LoyaltyAtInstantSpeed: // D108
+            case WholeStatics.AttackLimit or WholeStatics.LoyaltyAtInstantSpeed or WholeStatics.ExtraDice: // D108, D109
                 if (dslMinor < DslVocabulary.MinorOf(WholeStatics.Since)) { why = $"static '{node}' needs schema {WholeStatics.Since}"; return false; }
                 rs = WholeStatics.Of(node, a); why = rs == null ? WholeStatics.Refused(node) : "";
                 return rs != null;

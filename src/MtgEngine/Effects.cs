@@ -278,6 +278,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
+            case ClassLevels.Condition: return ClassLevels.TestAllLevels || ClassLevels.LevelOf(src) >= c.AtLeast; // D109 (717.2); reads no characteristics
             case WholeStatics.EnteredThisTurn: return src.EnteredTurnNumber == state.TurnNumber; // D108: this object (400.7), whoever controls it
             case "enduringStory": if (TestStoryGateOpen) return true; return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
@@ -749,6 +750,7 @@ public static class EffectHooks
         var list = new List<TriggerDef>();
         if (TryEffectiveDef(obj, state, cards, out var def) && def?.Triggers != null && !AbilityWiped(obj, state, cards)) list.AddRange(def.Triggers);
         if (!TestChosenWordIgnored) list.RemoveAll(t => t.IfChosen != null && t.IfChosen != obj.ChosenWord); // D99 (614.12c): only the chosen ability exists; no choice, neither
+        if (!ClassLevels.TestAllLevels) list.RemoveAll(t => t.AtLevel > ClassLevels.LevelOf(obj)); // D109 (717.2)
         // 0.3.36 (113.10, 613.1f): granted triggers follow the printed ones, in grant timestamp order.
         foreach (var (g, _, _) in GrantedAbilitiesOf(obj, state, cards)) if (g.Trigger != null) list.Add(g.Trigger);
         return list;

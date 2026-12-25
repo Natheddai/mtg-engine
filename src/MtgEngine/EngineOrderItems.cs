@@ -168,7 +168,7 @@ public sealed partial class GameEngine
             case SpellCastEvent sc: return $"{P(sc.Controller)} cast {DefName(sc.DefinitionId)}";
             case SpellCopiedEvent cp: return $"{P(cp.Controller)} copied {DefName(cp.Copy.DefinitionId)}";
             case ObjectTappedEvent { Tapped: true } tp: return $"{NameFor(seat, tp.ObjectId)} became tapped";
-            case DiceRolledEvent dr: return $"{P(dr.PlayerIndex)} rolled {string.Join(", ", dr.Results)}";
+            case DiceRolledEvent dr: return $"{P(dr.PlayerIndex)} rolled {string.Join(", ", dr.Results)}{(dr.Ignored is { } gone ? $" (ignored: {string.Join(", ", gone)})" : "")}";
             default: return null;
         }
     }

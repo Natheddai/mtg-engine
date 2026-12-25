@@ -18,6 +18,8 @@ internal sealed record PendingEffectChoice(AbilityRun Run, AbilityEffect Effect,
     /// <summary>D108 (EachPlayerChoice): the objects chosen so far, in order, and the players who have answered.</summary>
     public ImmutableArray<int> Chosen { get; init; } = ImmutableArray<int>.Empty;
     public ImmutableArray<int> Answered { get; init; } = ImmutableArray<int>.Empty;
+    /// <summary>D109: for "allButChosen", the player each of <see cref="Chosen"/> was chosen for, in the same order.</summary>
+    public ImmutableArray<int> ChosenFor { get; init; } = ImmutableArray<int>.Empty;
 }
 
 public sealed partial class GameEngine

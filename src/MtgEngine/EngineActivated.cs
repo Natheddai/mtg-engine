@@ -683,6 +683,8 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.Goad: // D105 (701.15a)
                 return RunGoad(run, tgt, next);
+            case CardEffect.GainLevel: // D109 (717.2a)
+                return RunGainLevel(run, e, next);
             case CardEffect.NoCombatDamage: // D105 (510.1a)
                 return RunNoCombatDamage(run, next);
             case CardEffect.WhenPaid: // E8b (603.12)

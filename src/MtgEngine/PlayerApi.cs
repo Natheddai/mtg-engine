@@ -83,6 +83,8 @@ public sealed record PermanentView(
 {
     /// <summary>1.28.0 (D107; 306.5c): a planeswalker's loyalty now, null for any other permanent.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Loyalty { get; init; }
+    /// <summary>1.30.0 (D109; 717.2b): a Class's level when it is above 1; null for level 1 and for every other permanent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Level { get; init; }
     /// <summary>1.28.0 (D107; 508.1b): the planeswalker this attacking creature is attacking (AttackingPlayer is then its controller), or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? AttackingPlaneswalker { get; init; }
     /// <summary>1.28.0 (D107): this permanent's own text, when it differs from its card's: a token copy that isn't legendary (Helm of the Host). Null: the card's text holds.</summary>
@@ -346,7 +348,7 @@ public sealed partial class GameEngine
             EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
             EffectHooks.WardPayment(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor ?? o.ChosenWord, o.Transformed, NamedCounters.Visible(o),
             o.GoadedBy == 0 ? null : Goad.Players(o.GoadedBy), o.NoCombatDamageTurn != 0 && o.NoCombatDamageTurn == s.TurnNumber)
-        { Loyalty = types.Contains(Planeswalkers.Type) ? Planeswalkers.LoyaltyOf(o) : null, AttackingPlaneswalker = attackedWalker, Text = OwnTextOf(o) }; // 0.3.38: the face that is up is public (712.8)
+        { Loyalty = types.Contains(Planeswalkers.Type) ? Planeswalkers.LoyaltyOf(o) : null, AttackingPlaneswalker = attackedWalker, Text = OwnTextOf(o), Level = o.ClassLevel > 1 ? o.ClassLevel : null }; // 0.3.38: the face that is up is public (712.8)
     }
 
     // ------------------------------------------------------------------ card facts (ruling f6653ff item 4)

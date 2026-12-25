@@ -83,8 +83,18 @@ public static class Describe
         if (!TestActivatedPartsOff && def.Activated != null)
             foreach (var a in def.Activated) o.Add((new(PartKind.Activated, a.Index), ActivatedSentence(def, a, db)));
         if (Auras.IsAura(def)) return o.Select(p => (p.Item1, EnchantedWords(def, p.Item2))).ToList();
+        if (def.Activated?.Any(a => ClassLevels.Gives(a) != null) == true) return o.OrderBy(p => LevelOfPart(def, p.Item1)).ToList(); // D109: as printed, each level's abilities under its bar
         return o;
     }
+    /// <summary>D109: where a part of a Class stands: twice its level, a bar just before the abilities under it.</summary>
+    private static int LevelOfPart(CardDefinition def, AbilityRef r) => r.Kind switch
+    {
+        PartKind.Activated when ClassLevels.Gives(def.Activated![r.Index]) is int n => 2 * n - 1,
+        PartKind.Trigger => 2 * Math.Max(1, def.Triggers![r.Index].AtLevel),
+        PartKind.Static => 2 * (ClassLevels.LevelOf(def.Statics![r.Index].WhileCond) ?? 1),
+        PartKind.RuleStatic => 2 * (ClassLevels.LevelOf(def.RuleStatics![r.Index].While) ?? 1),
+        _ => 2,
+    };
 
     /// <summary>303.4: an Aura's host is "enchanted [thing]", an Equipment's "equipped creature" (the one host relation renders the latter).</summary>
     private static string EnchantedWords(CardDefinition def, string text)
@@ -154,6 +164,7 @@ public static class Describe
     {
         name ??= def.Name;
         var costs = CostParts(a.Costs, name);
+        if (ClassLevels.Gives(a) is int lvl) return $"{string.Join(", ", costs)}: Level {lvl}"; // D109 (717.2a): the rest is what a level bar means
         bool equip = a.Keyword == "equip";
         string label = "";
         if (equip)
@@ -330,6 +341,7 @@ public static class Describe
     /// <summary>0.3.46 (v0.30, D81): an effect list as its sentences, lower-case start and no final full stop (the caller ends it).</summary>
     private static string? ListText(ImmutableArray<AbilityEffect> list, string name, CardDatabase? db, string? targetSpec, string? eventKind)
     {
+        if (PumpAndKeyword.Is(list) && targetSpec != null) return $"{TargetPhrase(targetSpec)} gets {PumpPT(list[0])} and gains {KeywordPhrase(list[1].Keyword!)} until end of turn"; // D109
         var s = EffectSentences(list, name, db, targetSpec, eventKind);
         if (s.Contains(Marker)) return null;
         string all = string.Join(" ", s);
@@ -435,6 +447,7 @@ public static class Describe
             CardEffect.WhenPaid when e.Word == AttachCreated.Word => $"when you do, attach it to {TargetPhrase(e.ReflexiveTargetSpec!)}", // D105 (603.12)
             CardEffect.AttachSourceTo when e.Word == "triggerObject" && targetSpec != null => $"attach it to {TargetPhrase(targetSpec)}", // D105: that ability in an ordering question
             CardEffect.Goad => Goad.Text, // D105 (701.15)
+            CardEffect.GainLevel => $"this Class becomes level {e.Value}", // D109
             CardEffect.GrantAbility => $"that creature gains bushido {e.Power}", // D106
             CardEffect.ChangeTypes => $"that creature becomes {Article(e.AddSubtypes!.Value[0])} {string.Join(" ", e.AddSubtypes.Value)} in addition to its other creature types",
             CardEffect.NoCombatDamage => $"{name} assigns no combat damage this turn", // D105 (510.1a)
@@ -727,6 +740,8 @@ public static class Describe
             LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
             WholeStatics.AttackLimit => $"No more than {NumberWord(rs.N)} creature{(rs.N == 1 ? "" : "s")} can attack {name} each combat.", // D108 (508.1c)
             WholeStatics.LoyaltyAtInstantSpeed => $"As long as {name} entered this turn, you may activate its loyalty abilities any time you could cast an instant.", // D108 (606.3)
+            WholeStatics.ExtraDice => rs.N == 1 ? "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll." // D109 (706.6)
+                : $"If you would roll one or more dice, instead roll that many dice plus {NumberWord(rs.N)} and ignore the {NumberWord(rs.N)} lowest rolls.",
             "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
             "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
             _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
@@ -782,6 +797,7 @@ public static class Describe
             "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
             "asLongAs" when s.WhileRequiresCommander => " as long as you control your commander",
             "asLongAs" when s.WhileControlsDef != null => $" as long as you control {DefNoun(s.WhileControlsDef, db)}",
+            "asLongAs" when ClassLevels.LevelOf(s.WhileCond) != null => "", // D109: it stands under its level bar
             "asLongAs" when s.WhileCond != null => " " + WhilePhrase(s.WhileCond), // 0.3.36
             _ => "",
         };

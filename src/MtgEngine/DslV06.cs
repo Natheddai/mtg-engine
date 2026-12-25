@@ -85,6 +85,12 @@ public sealed class V06Checker
             }
             return new V06Verdict(all);
         }
+        if (strictVocabulary && ClassLevels.Of(card, minor) is { } leveled) // D109 (717): judged as the card with every ability of every level
+        {
+            if (leveled.Error != null) return new V06Verdict(new[] { new V06Failure(leveled.Cause!, leveled.Error) });
+            using var ld = JsonDocument.Parse(leveled.Judged!.ToJsonString());
+            return Check(ld.RootElement, tables, strictVocabulary, minor, asMode);
+        }
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor, _asMode = asMode };
         c.Card(card);
         if (c.InVersion(XAmounts.Since) && XAmounts.Misplaced(card) is { } noX) c.Fail(RejectionCauses.Unimplemented, noX); // 107.3i-m (D96)
@@ -1865,6 +1871,7 @@ public static partial class DslLoader
             }
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         }
+        if (ClassLevels.Of(c, minor)?.Marked is { } marked) { using var ld = JsonDocument.Parse(marked.ToJsonString()); c = ld.RootElement.Clone(); } // D109: the abilities of each level carry it
         var reduced = V06Checker.Reduce(c, asMode: asMode);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor, asMode: asMode);
