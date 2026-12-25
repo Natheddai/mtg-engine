@@ -27,7 +27,7 @@ public static class SneakTests
     {
         if (_db != null) return _db;
         var all = CombatCards.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape(File)).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
+        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape(File)).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -77,9 +77,9 @@ public static class SneakTests
             ("mana value", "\"stat\":\"power\"", "\"stat\":\"manaValue\""), ("until end of turn", "whileSourceRemains", "untilEndOfTurn"), ("sneak with X", "{2}{W}{W}", "{X}{W}"), ("sneak as a number", "\"{2}{W}{W}\"", "4"), ("sneak on an artifact", "\"types\":[\"Creature\"],\"subtypes\"", "\"types\":[\"Artifact\"],\"subtypes\"") })
         {
             string bad = card.Replace(from, to, StringComparison.Ordinal); Assert.True(bad != card, "setup: " + what);
-            bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + bad + "]}").All.First().Supported, says = oracle.Check(bad, "0.46").Supported; Assert.True(!loads && !says, $"{what}: loader {loads}, oracle {says}");
+            bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + bad + "]}").All.First().Supported, says = oracle.Check(bad, "0.47").Supported; Assert.True(!loads && !says, $"{what}: loader {loads}, oracle {says}");
         }
-        Assert.True(oracle.Check(card, "0.46").Supported, "the oracle takes the card itself");
+        Assert.True(oracle.Check(card, "0.47").Supported, "the oracle takes the card itself");
         Refused(("a finality counter placed by an effect", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"addCounters\",\"counter\":\"finality\",\"count\":1,\"target\":{\"self\":true}}]}"));
     }
 
@@ -179,17 +179,17 @@ public static class SneakTests
             }
         }, "a sneaked creature chooses freely what it attacks");
 
-    /// <summary>Rule 15: a planeswalker, still there or gone, or its player gone; the player gone; the spell countered (17): the creature is tapped and attacks only what is left.</summary>
+    /// <summary>Rule 15: a planeswalker, still there, gone, or gone over to the attacking player (506.3, 508.4a), or its player gone; the player gone; the spell countered (17): the creature is tapped and attacks only what is left.</summary>
     [MtgTest]
     public static void Test_Sneak_WhatIsAttacked()
     {
-        foreach (var how in new[] { "walker", "walkerGone", "playerGone", "countered" })
+        foreach (var how in new[] { "walker", "walkerGone", "walkerMine", "playerGone", "countered" })
         {
             var eng = Game(3, "0:s_22 1:" + Walker, Leo, "z_no"); int h = Put(eng, 0, Leo, Zone.Hand), a = Id(eng, Mid), w = Id(eng, Walker, 1); Combat(eng, new[] { new AttackAssignment(a, 1) { PlaneswalkerId = how == "playerGone" ? null : w } });
-            var st = Cast(eng, h); if (how == "walkerGone") eng.TestMoveObject(w, Zone.Hand); if (how == "playerGone") eng.LeavePlayer(1);
+            var st = Cast(eng, h); if (how == "walkerGone") eng.TestMoveObject(w, Zone.Hand); if (how == "walkerMine") Steal(eng, w, 0); if (how == "playerGone") eng.LeavePlayer(1);
             if (how == "countered") { int no = Put(eng, 1, "z_no", Zone.Hand); PassTo(eng, 1); ModesTests.Say(eng, ModesTests.Start(eng, 1, no, -1), null, null, st.StackId); Resolve(eng); Assert.True(!eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == Leo) && eng.State.Players[0].Hand.Any(x => O(eng, x).DefinitionId == Mid), "it was a cost"); Finish(eng); continue; }
             Resolve(eng); int leo = Id(eng, Leo); Assert.True(O(eng, leo).Tapped, how); Assert.Equal(how == "walker" ? w : null, Decl(eng, leo)?.PlaneswalkerId, how); Assert.Equal(how == "walker", Decl(eng, leo) != null, how + ": attacking"); int life = Life(eng, 1);
-            At(eng, TurnStep.Main2); if (how == "walker") Assert.Equal(3, NamedCounters.CountOf(O(eng, w), "loyalty"), "9 - 6"); Assert.Equal(life, Life(eng, 1), "not the player"); Finish(eng);
+            At(eng, TurnStep.Main2); if (how == "walker") Assert.Equal(3, NamedCounters.CountOf(O(eng, w), "loyalty"), "9 - 6"); if (how == "walkerMine") Assert.Equal(9, NamedCounters.CountOf(O(eng, w), "loyalty"), "nor its own planeswalker"); Assert.Equal(life, Life(eng, 1), "not the player"); Finish(eng);
         }
     }
 
@@ -198,7 +198,7 @@ public static class SneakTests
     public static void Test_Sneak_FromTheGraveyard_AndTakenBack()
     {
         var small = "leonardo_small"; string card = System.Text.Json.Nodes.JsonNode.Parse(AuraTests.Shape(File))!["cards"]![0]!.ToJsonString().Replace(Leo, small, StringComparison.Ordinal).Replace("Leonardo, Sewer Samurai", "Small", StringComparison.Ordinal).Replace("\"power\":3", "\"power\":1", StringComparison.Ordinal).Replace("[\"double_strike\"]", "[\"flash\"]", StringComparison.Ordinal);
-        var db = new CardDatabase(Db().All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + card + "]}").All)); Assert.True(db.Get(small).Supported, db.Get(small).UnsupportedReason ?? "");
+        var db = new CardDatabase(Db().All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + card + "]}").All)); Assert.True(db.Get(small).Supported, db.Get(small).UnsupportedReason ?? "");
         var eng = BoardOn(db, 31, new int[2], new[] { (0, Leo), (0, Mid), (0, Weak) }, new[] { small }); Rested(eng); int c = Put(eng, 0, small, Zone.Graveyard), m = Id(eng, Mid), w = Id(eng, Weak); Combat(eng, new[] { m, w });
         int Facts() => eng.Log.Count(e => e is not DecisionLoggedEvent); int log = Facts(); Ok(ModesTests.Start(eng, 0, c, -1)); var q = (AlternativeCostRequest)eng.Pending!; Assert.Equal("printed sneak", string.Join(" ", q.Options.Select(o => o.Kind)), "both ways");
         Ok(eng.SubmitDecision(new CancelResponse(q.RequestId, 0))); Assert.True(Facts() == log && Offered(eng, c), "taken back at the way");

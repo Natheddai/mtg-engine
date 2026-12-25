@@ -1,6 +1,6 @@
 {
   "engine": "0.3.77",
-  "dsl": "0.46",
+  "dsl": "0.47",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -47,7 +47,8 @@
     "0.43",
     "0.44",
     "0.45",
-    "0.46"
+    "0.46",
+    "0.47"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -835,7 +836,7 @@
       "costModifier": "0.16",
       "colors": "0.17",
       "attachOnlyTo": "0.45",
-      "sneak": "0.46"
+      "sneak": "0.47"
     },
     "adventure": {
       "since": "0.13",
@@ -1888,7 +1889,7 @@
       ]
     },
     "sneak": {
-      "since": "0.46",
+      "since": "0.47",
       "type": "Creature",
       "notBeside": [
         "adventure",
@@ -2178,7 +2179,7 @@
         "value": true
       },
       "abilitySelfSince": "0.17",
-      "keywordSelfSince": "0.46",
+      "keywordSelfSince": "0.47",
       "notExpressible": []
     },
     "printedColors": {
@@ -3548,7 +3549,7 @@
             ]
           },
           "positionsSince": {
-            "anyOfMember": "0.46",
+            "anyOfMember": "0.47",
             "attachment": "0.21",
             "triggerSource": "0.26"
           }
@@ -4631,7 +4632,7 @@
             "interveningIf"
           ],
           "supported": true,
-          "since": "0.46"
+          "since": "0.47"
         },
         "step": {
           "params": {
@@ -5589,7 +5590,7 @@
               "extraDice": "0.46",
               "seeTopCard": "0.46",
               "castFromTop": "0.46",
-              "castFromGraveyard": "0.46"
+              "castFromGraveyard": "0.47"
             }
           },
           "players": {
@@ -5625,7 +5626,7 @@
               "yourTurn"
             ],
             "nonEmpty": false,
-            "since": "0.46"
+            "since": "0.47"
           },
           "withCounter": {
             "type": "enum",
@@ -5634,7 +5635,7 @@
               "finality"
             ],
             "nonEmpty": false,
-            "since": "0.46"
+            "since": "0.47"
           },
           "extra": {
             "type": "int",
@@ -5955,7 +5956,7 @@
                 "nonEmpty": false
               }
             },
-            "since": "0.46"
+            "since": "0.47"
           }
         },
         "effects": [],
@@ -14756,7 +14757,7 @@
         {
           "name": "becomeMonarch",
           "kind": "triggered",
-          "since": "0.46",
+          "since": "0.47",
           "effects": [
             {
               "node": "becomeMonarch",

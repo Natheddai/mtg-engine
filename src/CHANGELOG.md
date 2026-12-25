@@ -3,7 +3,7 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.77, ruling ENGINE-2026-12-25-monarch-sneak: what a leaving player still controlled, the monarch, finality counters, casts from the graveyard, sneak (schema v0.46, D111 to D114)
+## [Unreleased] — 0.3.77, ruling ENGINE-2026-12-25-monarch-sneak: what a leaving player still controlled, the monarch, finality counters, casts from the graveyard, sneak (schema v0.47, D111 to D114)
 - Crown of Gondor, Leonardo, Sewer Samurai: `reports/2026-12-25-547dc16.md`.
 
 ## 0.3.76, ruling ENGINE-2026-12-25-hidden-cards: the top card of the library seen and cast, hideaway (schema v0.46, D110)

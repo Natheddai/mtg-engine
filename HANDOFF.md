@@ -5,7 +5,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.77, `PlayerApi` 1.32.0, .NET 10 (D66). `dist/` at 0.3.77. Last: D114.
-- **DSL:** v0.46, open (since 0.3.71): the next slice adds to it until the compiler takes it. v0.45 is frozen as 0.3.70 shipped it.
+- **DSL:** v0.47, open (since 0.3.77): the next slice adds to it until the compiler takes it. v0.46 is frozen as 0.3.76 shipped it.
 - **Next:** `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes`; `Test_Fuzz_1000` fails on one never played.
 - **Play:** a re-pin brings `Monarch`, `sneak`, `return` (1.32.0), `LibraryTop`, `FaceDown` (1.31.0), `PermanentView.Level` (1.30.0), `Min` 0 on `AbilityTargetsRequest` and `ChooseObjectsRequest`, `ForPlayer`, `MaxAttackers`, `MustAttackTogether` (1.29.0), `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items`, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), and those of 1.18.0 and before (PLAYER_API.md).

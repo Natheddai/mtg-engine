@@ -26,7 +26,7 @@ public static class MonarchTests
     {
         if (_db != null) return _db;
         var all = CombatCards.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape("monarch-crown-of-gondor")).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
+        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape("monarch-crown-of-gondor")).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -57,11 +57,31 @@ public static class MonarchTests
         foreach (var (what, mod) in new[] { ("no gate", "{\"direction\":\"reduce\",\"amount\":{\"mana\":\"{3}\"}}"), ("gate false", "{\"direction\":\"reduce\",\"amount\":{\"mana\":\"{3}\"},\"ifMonarch\":false}"), ("more", "{\"direction\":\"increase\",\"amount\":{\"mana\":\"{3}\"},\"ifMonarch\":true}"),
             ("a colour", "{\"direction\":\"reduce\",\"amount\":{\"mana\":\"{W}\"},\"ifMonarch\":true}"), ("a turn too", "{\"direction\":\"reduce\",\"turn\":\"casterTurn\",\"amount\":{\"mana\":\"{3}\"},\"ifMonarch\":true}") })
         {
-            string card = C("k_miss", "Artifact", "{1}", ",\"subtypes\":[\"Equipment\"],\"abilities\":[" + eq + mod + "}]"); bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + card + "]}").All.First().Supported, says = oracle.Check(card, "0.46").Supported;
+            string card = C("k_miss", "Artifact", "{1}", ",\"subtypes\":[\"Equipment\"],\"abilities\":[" + eq + mod + "}]"); bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + card + "]}").All.First().Supported, says = oracle.Check(card, "0.47").Supported;
             Assert.True(!loads && !says, $"{what}: loader {loads}, oracle {says}");
         }
         string granted = C("k_grant", "Enchantment", "{1}", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"grantAbility\",\"affected\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Equipment\"]},\"duration\":\"whileSourceRemains\",\"ability\":" + eq + "{\"direction\":\"reduce\",\"amount\":{\"mana\":\"{3}\"},\"ifMonarch\":true}}}]");
-        Assert.True(!DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + granted + "]}").All.First().Supported && !oracle.Check(granted, "0.46").Supported, "a granted one");
+        Assert.True(!DslLoader.LoadFromJson("{\"schemaVersion\":\"0.47\",\"cards\":[" + granted + "]}").All.First().Supported && !oracle.Check(granted, "0.47").Supported, "a granted one");
+    }
+
+    /// <summary>Each word of 0.3.77 is there from v0.47: the loader and the oracle take it, and both refuse it under v0.46, which is frozen as 0.3.76 shipped it.</summary>
+    [MtgTest]
+    public static void Test_NewWords_From047()
+    {
+        const string you = "\"target\":{\"controller\":\"you\",\"of\":\"player\"}", enters = "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},", small = "{\"types\":[\"Creature\"],\"stats\":[{\"stat\":\"power\",\"op\":\"<=\",\"value\":1}]}",
+            draw = "\"effects\":[{\"node\":\"draw\",\"count\":1," + you + "}]}", rest = "\"players\":\"you\",\"spells\":{\"of\":\"spell\",", always = "},\"duration\":\"whileSourceRemains\"";
+        string On(string ability) => C("k_word", "Creature", "{1}", Body("Dwarf", 2, 2, ",\"abilities\":[" + ability + "]")); var oracle = new ManifestOracle(DslCapabilities.ToJson()); var wrong = new List<string>();
+        foreach (var (what, card) in new[] { ("becomeMonarch", On(enters + "\"effects\":[{\"node\":\"becomeMonarch\"," + you + "}]}")), ("noMonarch", On(enters + "\"interveningIf\":{\"condition\":\"noMonarch\"}," + draw)),
+            ("ifMonarch", C("k_word", "Artifact", "{1}", ",\"subtypes\":[\"Equipment\"],\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{4}\"}],\"costModifier\":{\"direction\":\"reduce\",\"amount\":{\"mana\":\"{3}\"},\"ifMonarch\":true}}]")),
+            ("castFromGraveyard", On("{\"kind\":\"static\",\"static\":\"castFromGraveyard\"," + rest + "\"types\":[\"Creature\"]" + always + ",\"during\":\"yourTurn\",\"withCounter\":\"finality\"}")),
+            ("stats in anyOf", On("{\"kind\":\"static\",\"static\":\"seeTopCard\",\"players\":\"you\",\"duration\":\"whileSourceRemains\"},{\"kind\":\"static\",\"static\":\"castFromTop\"," + rest + "\"anyOf\":[" + small + ",{\"types\":[\"Artifact\"]}]" + always + "}")),
+            ("sneak", C("k_word", "Creature", "{1}", ",\"sneak\":\"{W}\"" + Body("Dwarf", 2, 2))) })
+            foreach (var (v, good) in new[] { ("0.47", true), ("0.46", false) })
+            {
+                var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(); var o = oracle.Check(card, v);
+                if (d.Supported != good || o.Supported != good) wrong.Add($"{what} under {v}: loader {d.Supported} ({d.UnsupportedReason}), oracle {o.Supported} ({o.Cause})");
+            }
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
 
     /// <summary>726.1, 603.4: a legendary creature, itself, a token; not another legendary permanent, a plain creature or an opponent's; two at once make two triggers and the second does nothing.</summary>
@@ -108,7 +128,7 @@ public static class MonarchTests
         {
             foreach (var (who, n) in new[] { (new[] { Bear, "z_big" }, 2), (new[] { "z_double" }, 2), (new[] { Bear }, 1) })
             {
-                var eng = Game(3, who.Select(w => (0, w)).ToArray()); Crowned(eng, 1); Attacks(eng, 0, who.Select(w => (Id(eng, w), 1)).ToArray()); TestHelpers.AutoOptionalUse = false; try { At(eng, TurnStep.Main2); } finally { TestHelpers.AutoOptionalUse = null; }
+                var eng = Game(3, who.Select(w => (0, w)).ToArray()); Crowned(eng, 1); Attacks(eng, 0, who.Select(w => (Id(eng, w), 1)).ToArray()); var use = TestHelpers.AutoOptionalUse; TestHelpers.AutoOptionalUse = false; try { At(eng, TurnStep.Main2); } finally { TestHelpers.AutoOptionalUse = use; }
                 Assert.Equal(0, eng.State.Monarch, "the attacker's controller"); int hits = who[0] == "z_double" ? 1 : n; // after the first strike the crown is theirs already
                 Assert.Equal(hits, Triggers(eng), "triggers"); Assert.Equal(1, eng.Log.OfType<MonarchEvent>().Count(e => e.Reason == "726.2"), "it moves once"); Finish(eng);
             }

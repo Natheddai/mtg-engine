@@ -93,7 +93,7 @@ public sealed partial class GameEngine
 /// its form. `finality` is placed by nothing else, so it stays refused as a counter name.</summary>
 internal static class GraveyardStatic
 {
-    internal const string Node = "castFromGraveyard", Since = DslVocabulary.Batch14Since, Counter = ReplacementEngine.Finality, During = "during", With = "withCounter", YourTurn = "yourTurn";
+    internal const string Node = "castFromGraveyard", Since = DslVocabulary.Batch15Since, Counter = ReplacementEngine.Finality, During = "during", With = "withCounter", YourTurn = "yourTurn";
     internal static readonly string[] Without = { "affected", "while", "zone" };
     internal static string Refused => $"{Node}: `spells` (of: spell) cast from `you`r graveyard {During} {YourTurn} {With} {Counter}, for as long as its source remains, without affected, while or zone, only";
     internal static RuleStaticDef? Of(JsonElement a)

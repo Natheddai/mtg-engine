@@ -1,4 +1,4 @@
-// The monarch (725 to 726; 0.3.77, schema v0.46, DECISIONS D112; ruling ENGINE-2026-12-25-monarch-sneak, row 1): "you become the monarch", "if there is no monarch", and an equip ability that costs less
+// The monarch (725 to 726; 0.3.77, schema v0.47, DECISIONS D112; ruling ENGINE-2026-12-25-monarch-sneak, row 1): "you become the monarch", "if there is no monarch", and an equip ability that costs less
 // "if you're the monarch": Crown of Gondor. The two abilities every monarch has belong to no object (726.2).
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ namespace MtgEngine;
 
 internal static class Monarch
 {
-    internal const string Since = DslVocabulary.Batch14Since, Node = "becomeMonarch", ShapeName = "becomeMonarch", NoMonarch = "noMonarch", CostGate = "ifMonarch";
+    internal const string Since = DslVocabulary.Batch15Since, Node = "becomeMonarch", ShapeName = "becomeMonarch", NoMonarch = "noMonarch", CostGate = "ifMonarch";
     internal static AbilityShapes.Shape Shape => new(ShapeName, "triggered", Since, JsonDocument.Parse("[{\"node\":\"" + Node + "\",\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]").RootElement.Clone());
     internal static ImmutableArray<AbilityEffect>? Lower(string name) => name == ShapeName ? ImmutableArray.Create(new AbilityEffect(CardEffect.BecomeMonarch, 0, 0, "", "you", null, "you")) : null;
 

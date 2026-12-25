@@ -1,4 +1,4 @@
-// Sneak (0.3.77, schema v0.46, DECISIONS D114; ruling ENGINE-2026-12-25-monarch-sneak, rules 13 to 17; 702.190, 506.3, 508.4): Leonardo, Sewer Samurai.
+// Sneak (0.3.77, schema v0.47, DECISIONS D114; ruling ENGINE-2026-12-25-monarch-sneak, rules 13 to 17; 702.190, 506.3, 508.4): Leonardo, Sewer Samurai.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,7 +11,7 @@ namespace MtgEngine;
 /// <summary>The card field `sneak`: the mana part of the cost, on a creature card (manifest `v06.sneak`). The other part, an unblocked attacker returned to its owner's hand, is the keyword's own.</summary>
 internal static class SneakField
 {
-    internal const string Name = "sneak", Since = DslVocabulary.Batch14Since, Refused = "sneak on a card that isn't a creature, on a card with an Adventure or faces, or with a cost other than plain mana symbols not implemented";
+    internal const string Name = "sneak", Since = DslVocabulary.Batch15Since, Refused = "sneak on a card that isn't a creature, on a card with an Adventure or faces, or with a cost other than plain mana symbols not implemented";
     internal static bool Fits(JsonElement card, JsonElement v)
         => v.ValueKind == JsonValueKind.String && Regex.IsMatch(v.GetString()!, CastWaysShape.ManaPattern)
            && card.TryGetProperty("types", out var ty) && ty.ValueKind == JsonValueKind.Array && ty.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "Creature")
