@@ -5830,7 +5830,6 @@
         "costsImplemented": [
           "discard",
           "exert",
-          "exile",
           "mana",
           "payLife",
           "removeCounters",
@@ -5839,7 +5838,7 @@
           "untap"
         ],
         "implementedCosts": 1,
-        "implementedCostsMax": 9
+        "implementedCostsMax": 8
       }
     },
     "effects": {

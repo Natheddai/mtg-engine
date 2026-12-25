@@ -153,7 +153,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryAbilityEffect 1865-1868, 1984-1996, TrySpellEffect 2864-2867, 2989-2992, 2998-3001, TryTriggerEffect 2638-2641, 2650-2653, 2676-2679, TryEffectList 1539-1544, DefinedDurations 492, Durations 491, ListDuration 1604-1605; DslV06Tables.cs: Build 495-498, 506-509, 540-543, 554-559, 593-596 (+2); +3
 - rules: AbilityShapes.cs: Lower 288-294, 298-306, Build 73-79, 94-97, You 21-25; Engine.cs: ResolveTop 4834-4837, 5083-5086, 5107-5110, AutoAdvanceCore 3995-4001, GrantToObject 2011-2021, RunTail 933-936; EngineClassLevels.cs: Lower 117-119; +13
 - describe: Describe.cs: DurationTail 622, ReplacementSentence 954-1013, StaticSentence 797-800
-- tests: AttachCreatedTests.cs: Test_AttachCreated_NearMisses_Refused 19-29; BatchE7aTests.cs: Extra 29-41; CheckCard.cs: ValidateStoredReplacements 1329-1332, 1340-1343, 1349-1352, 1359-1362, 1394-1397; PlayFromExileTests.cs: Db 34-60; +78
+- tests: AttachCreatedTests.cs: Test_AttachCreated_NearMisses_Refused 19-29; BatchE7aTests.cs: Extra 29-41; CheckCard.cs: ValidateStoredReplacements 1329-1332, 1340-1343, 1349-1352, 1359-1362, 1394-1397; PlayFromExileTests.cs: Db 34-60; +79
 
 ## duration whileSourceRemains
 - load: Dsl.cs: TryRuleStatic 1388-1391, 1399-1402, 1406-1409, 1413-1416, 1421-1424 (+2), DefinedDurations 492, Durations 491, TryReplacement 3546-3549; DslV06.cs: StaticParams 424-476; DslV06Tables.cs: ToManifest 1069-1072, 1082-1085
@@ -325,7 +325,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryStatic 3214-3221, 3290-3296, TryAbilityEffect 1922-1925, 1985-1993, TryEffectList 1536-1541, BuildSpellTriples 513-539, TrySpellEffect 2982-2985, 2991-2994, TryTrigger 2260-2263, 2440-2443, TryTriggerEffect 2673-2676, 2683-2686; DslV06Tables.cs: Build 494-497, 505-508, 601-604, 641-646, 684-689 (+1); +26
 - rules: AbilityShapes.cs: Lower 299-306; Engine.cs: GrantToObject 2011-2021, LegalTargetOptions 3784-3838, ValidateTarget 3869-3872, 3877-3880, ResolveTop 5071-5074, SpellTargetSelector 3744-3761; EngineActivated.cs: CreateResolutionEffect 961-1018, RunAbilityEffect 841-848; +8
 - describe: Describe.cs: EffectClause 397-400, 481-484, StaticSentence 807-812, SpellSentence 1317-1320, TriggerWhat 1204-1255
-- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2168-2171, 2181-2184; ConvokeTests.cs: Test_Convoke_Refusals 391-410; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +55
+- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2168-2171, 2181-2184; ConvokeTests.cs: Test_Convoke_Refusals 391-410; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +56
 
 ## effect lookTop
 - load: Dsl.cs: EffectMovesLibraryCard 90-125, ListWordOf 1582-1594, ReadsHiddenOrRandom 130-160, TryEffectList 1517-1520, TryTrigger 2340-2343; DslV06.cs: Effects 1192-1195, ListWordOfEffect 1254-1265; DslV06Tables.cs: Build 596-599, 642-645, 683-687; +1
@@ -372,7 +372,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryTriggerEffect 2635-2647, 2655-2663, TryAbilityEffect 1982-1986, TryEffectList 1536-1543, TrySpellEffect 2993-2996, 3000-3003, TryStatic 3203-3206, 3269-3272, ActivatedEffectNodes 85, ActivatedExtraTargets 167-182; DslV06Tables.cs: Build 607-610, 641-646, 684-687, 805-808; +21
 - rules: AbilityShapes.cs: Lower 288-294, 298-301; Engine.cs: ResolveTop 4849-4852, 5097-5100, LegalTargetOptions 3784-3838, SpellTargetSelector 3744-3761, ValidateTarget 3870-3873; EngineActivated.cs: AbilityAsSpell 129-141, CreateResolutionEffect 961-1018, RunAbilityEffect 844-847; +2
 - describe: Describe.cs: EffectClause 387-390, 479-482, SpellSentence 1319-1322, StaticSentence 818-821, TriggerWhat 1204-1255
-- tests: CheckCard.cs: AssertStaticsLive 2150-2156, 2160-2163, 2193-2196; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; ComputedAmountTests.cs: Test_CA_Manifest_And_OracleGrid 386-412; ReplayTests.cs: Test_Replay_Pre029PumpEntriesFold 125-168; +38
+- tests: CheckCard.cs: AssertStaticsLive 2150-2156, 2160-2163, 2193-2196; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; ComputedAmountTests.cs: Test_CA_Manifest_And_OracleGrid 386-412; ReplayTests.cs: Test_Replay_Pre029PumpEntriesFold 125-168; +39
 
 ## effect reflexive
 - load: Dsl.cs: TryTrigger 2295-2298, 2306-2311, EffectMovesLibraryCard 90-125, ReadsHiddenOrRandom 130-160, ListWordOf 1582-1594, NonStringEnumField 1733-1736, TryEffectList 1516-1519; DslV06.cs: Effects 1190-1193; DslV06Tables.cs: Build 548-551, 642-645, 684-687; +4
@@ -600,7 +600,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 
 ## keyword lifelink
 - rules: Engine.cs: DealEffectDamagePausable 1246-1259, EmitCombatAttackers 3598-3601, EmitCombatBlockersFrom 3654-3675; EngineActivated.cs: DealAbilityDamage 1037-1051
-- tests: B3CheckerTests.cs: Sejiri 67-69; BCards.cs: V06 40-63; BatchE8bTests.cs: Build 23-53; PlaneswalkerTests.cs: Extra 26-43; +5
+- tests: B3CheckerTests.cs: Sejiri 67-69; BCards.cs: V06 40-63; BatchE8bTests.cs: Build 23-53; PlaneswalkerTests.cs: Extra 26-43; +6
 
 ## keyword livingWeapon
 - load: DslV06Tables.cs: Build 756-759, 810-813
@@ -772,7 +772,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryStatic 3214-3221, 3290-3296, BuildSpellTriples 513-539, TryAbilityEffect 1922-1925, 1985-1988, TryEffectList 1536-1540, ActivatedEffectNodes 85, ActivatedExtraTargets 167-182, DefinedStaticEffects 504-505; DslV06Tables.cs: Build 494-497, 505-508, 601-604, 641-646, 684-689 (+1); +22
 - rules: AbilityShapes.cs: Build 102-109; Effects.cs: WalkKeywords 640-681, LayerOf 72-82; Engine.cs: GrantToObject 2011-2021, ResolveTop 5082-5085, RunTail 932-935; EngineActivated.cs: CreateResolutionEffect 961-1018; EngineAttachCreated.cs: GroupShape 21-22; +5
 - describe: Describe.cs: StaticSentence 807-812
-- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2168-2171, 2181-2184; ConvokeTests.cs: Test_Convoke_Refusals 391-410; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +53
+- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2168-2171, 2181-2184; ConvokeTests.cs: Test_Convoke_Refusals 391-410; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +54
 
 ## static loyaltyAtInstantSpeed
 - rules: EngineAttackLimit.cs: AttackLimit 13

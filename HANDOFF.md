@@ -15,7 +15,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   PlayerApi minors (`EventsFor`, O-46, JSON `Payable`).
 
 ## Sagas, not started <!-- budget 500 -->
-No Saga code is in the engine: the subtype is refused by name. Where each part fits (entry counter, the turn's lore counter, chapters, 704.5s, the attack tax on a player), looked up for row 4: last section of `reports/2026-12-25-HEADSHA.md`.
+No Saga code is in the engine: the subtype is refused by name. Where each part fits (entry counter, the turn's lore counter, chapters, 704.5s, the attack tax on a player), looked up for row 4: last section of `reports/2026-12-25-b8fd9c6.md`.
 
 ## Batch 5 cards left to later slices <!-- budget 500 -->
 Sword of the Animist.
