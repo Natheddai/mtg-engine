@@ -1685,7 +1685,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
-        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (triggered ? AbilityShapes.Of("triggered", sd.RootElement) != null : AbilityShapes.Any(sd.RootElement, _asMode)) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
+        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Of(triggered ? "triggered" : spell ? "spell" : "activated", sd.RootElement, mode: spell && _asMode) != null) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;

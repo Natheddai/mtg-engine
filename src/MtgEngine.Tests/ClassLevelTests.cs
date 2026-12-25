@@ -145,6 +145,19 @@ public static class ClassLevelTests
         var q = Declares(eng, 0); Assert.True(q.LegalAttackers.Any(a => a.CreatureId == b), "haste"); Done(eng); eng.TestMoveObject(c, Zone.Graveyard); Assert.True(!Has(eng, b, Keywords.Haste), "the Class is gone"); Done(eng);
     }
 
+    /// <summary>A shape of triggered abilities leaves the same words on a spell as they were (62 supported cards; the reducer judged shapes of any kind).</summary>
+    [MtgTest]
+    public static void Test_PumpAndKeyword_OnASpellAsBefore()
+    {
+        const string both = "[{\"node\":\"pump\",\"power\":3,\"toughness\":1,\"duration\":\"untilEndOfTurn\",\"target\":T},{\"node\":\"grantKeyword\",\"keyword\":\"lifelink\",\"duration\":\"untilEndOfTurn\",\"target\":T}]";
+        string t = both.Replace("T}", "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}", StringComparison.Ordinal);
+        foreach (var v in new[] { "0.45", "0.46" })
+        {
+            var db = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[{\"id\":\"sp\",\"oracleId\":\"sp\",\"name\":\"Sp\",\"manaCost\":\"{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":" + t + "}}]}");
+            Assert.True(db.Get("sp").Supported, v + ": " + db.Get("sp").UnsupportedReason);
+        }
+    }
+
     /// <summary>Every other form of a level bar and of the dice static is refused, by the loader and by the oracle that reads the manifest only.</summary>
     [MtgTest]
     public static void Test_Class_NearMisses_Refused()
