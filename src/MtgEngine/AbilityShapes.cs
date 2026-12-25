@@ -30,7 +30,7 @@ internal static class AbilityShapes
     {
         ["$colors"] = "a non-empty array of colour letters (W U B R G C)",
         [LastingGrants.TypesToken] = "a non-empty array of different creature types (205.3m)",
-        [UpToOne.TypesToken] = "a non-empty array of different card types (cardTypes)",
+        [UpToOne.TypesToken] = "a non-empty array of different permanent types (cardTypes and Planeswalker, not Instant or Sorcery)",
         [UpToOne.NameToken] = "a non-empty string",
         ["$counter"] = "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         ["$counterRows"] = "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
@@ -157,7 +157,7 @@ internal static class AbilityShapes
                     && v.TryGetProperty("anyOf", out var any) && Words(any, m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Any() && m.EnumerateObject().All(p => p.Name == "types" && Words(p.Value, t => CardType(t) || t.ValueKind == JsonValueKind.String && t.GetString() == "Planeswalker")
                         || p.Name == "subtypes" && Words(p.Value, Text) || p.Name is "keywords" or "notKeywords" && Words(p.Value, k => k.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(k.GetString()!, true)))) && any.GetArrayLength() >= 2,
                 LastingGrants.TypesToken => Words(v, t => t.ValueKind == JsonValueKind.String && GameEngine.CreatureTypeNames.Contains(SubtypeTable.Normalize(t.GetString()!))) && v.EnumerateArray().Select(t => t.GetString()).Distinct().Count() == v.GetArrayLength(),
-                UpToOne.TypesToken => Words(v, CardType) && v.EnumerateArray().Select(t => t.GetString()).Distinct().Count() == v.GetArrayLength(),
+                UpToOne.TypesToken => Words(v, t => t.ValueKind == JsonValueKind.String && t.GetString() is not ("Instant" or "Sorcery") && (t.GetString() == Planeswalkers.Type || CardType(t))) && v.EnumerateArray().Select(t => t.GetString()).Distinct().Count() == v.GetArrayLength(),
                 UpToOne.NameToken => Text(v) && v.GetString()!.Trim().Length > 0,
                 "$die" => IsInt(v, 2),
                 "$generic" => IsInt(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind", out var gk) && gk == "statOf"

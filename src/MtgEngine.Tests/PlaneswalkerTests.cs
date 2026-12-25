@@ -15,13 +15,14 @@ namespace MtgEngine.Tests;
 public static class PlaneswalkerTests
 {
     internal const string Ro = "emberwise_ro", File1 = "walker-emberwise";
-    private const string W3 = "w_three", W5 = "w_five", W1 = "w_one", Leg = "w_legend", Both = "w_both", You = "{\"of\":\"player\",\"controller\":\"you\"}", AnyT = "{\"of\":\"any\",\"mode\":\"target\"}";
-    private static string L(int n, string effects) => "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"loyalty\",\"amount\":" + n + "}],\"effects\":[" + effects + "]}";
-    private static string GainN(int n) => "{\"node\":\"gainLife\",\"amount\":" + n + ",\"target\":" + You + "}";
+    internal const string W3 = "w_three", W5 = "w_five", W1 = "w_one", Leg = "w_legend", Both = "w_both", You = "{\"of\":\"player\",\"controller\":\"you\"}", AnyT = "{\"of\":\"any\",\"mode\":\"target\"}";
+    internal static string L(int n, string effects) => "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"loyalty\",\"amount\":" + n + "}],\"effects\":[" + effects + "]}";
+    internal static string GainN(int n) => "{\"node\":\"gainLife\",\"amount\":" + n + ",\"target\":" + You + "}";
     private static string Hit(int n) => "{\"node\":\"damage\",\"amount\":" + n + ",\"target\":" + AnyT + "}";
-    private static string Walker(int loyalty, string more = "", params string[] abilities) => ",\"loyalty\":" + loyalty + more + ",\"abilities\":[" + string.Join(",", abilities) + "]";
+    internal static string Walker(int loyalty, string more = "", params string[] abilities) => ",\"loyalty\":" + loyalty + more + ",\"abilities\":[" + string.Join(",", abilities) + "]";
     private static string Toll(string id, string cost) => C(id, "Enchantment", "{1}", ",\"abilities\":[" + Batch4AttackCostTests.AttackCost(cost).Replace("\"defender\":\"you\"", "\"defender\":\"youOrPlaneswalkers\"") + "]");
     private static string Shot(string id, int n, string more = "") => C(id, "Instant", "{1}", ",\"colors\":[\"R\"]" + more + ",\"spell\":{\"targets\":\"targetAny\",\"effects\":[" + Hit(n) + "]}");
+    private static readonly string Mourns = Gain("dies", "{\"of\":\"permanent\",\"types\":[\"Creature\"]}", 1);
     private static readonly string[] Extra =
     {
         C(W3, "Planeswalker", "{2}", Walker(3, "", L(1, GainN(1)), L(-3, GainN(5)))), C(W5, "Planeswalker", "{2}", Walker(5, "", L(-2, GainN(2)))), C(W1, "Planeswalker", "{1}", Walker(1)),
@@ -34,8 +35,14 @@ public static class PlaneswalkerTests
         C("w_quick", "Creature", "{1}", Body("Dwarf", 3, 3, ",\"keywords\":[\"first_strike\"]")), C("w_twice", "Creature", "{1}", Body("Dwarf", 2, 2, ",\"keywords\":[\"double_strike\"]")),
         C("w_ward", "Enchantment", "{1}", ",\"abilities\":[{\"kind\":\"replacement\",\"replaces\":{\"event\":\"damage\",\"scope\":\"you\"},\"instead\":{\"node\":\"gainLife\",\"amount\":1},\"duration\":\"whileSourceRemains\"}]"),
         Toll("w_annex", "{W/P}"), Toll("w_safety", "{2}"),
+        // D108: UpToOneTests, AttackLimitTests, EachPlayerChoiceTests
+        C("v_hex", "Creature", "{1}", Body("Elf", 1, 1, ",\"keywords\":[\"hexproof\"]")), C("v_tough", "Creature", "{1}", Body("Elf", 1, 1, ",\"keywords\":[\"indestructible\"]")), C("v_mourner", "Creature", "{1}", Body("Elf", 1, 1, ",\"abilities\":[" + Mourns + "]")),
+        C("v_mournbot", "Artifact Creature", "{1}", Body("Golem", 1, 1, ",\"abilities\":[" + Mourns + "]")), C("v_both", "Artifact Enchantment", "{1}", ""), C("v_hexrock", "Artifact", "{1}", ",\"keywords\":[\"hexproof\"]"), C("v_hardrock", "Artifact", "{1}", ",\"keywords\":[\"indestructible\"]"),
+        C("v_aura", "Enchantment", "{1}", ",\"subtypes\":[\"Aura\"],\"abilities\":[" + AuraTests.Enchant(",\"types\":[\"Creature\"]") + "]"),
+        C("v_dusk", "Creature", "{1}", Body("Elf", 1, 1, ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"endStep\",\"source\":{\"of\":\"any\"}},\"effects\":[" + GainN(1) + "]}]")),
     };
-    private static readonly string[] Shapes = { File1, "b5-surge", "b5-cleaver", "b5-torbran", "b5-tempest", "e7a-sword-of-fire-and-ice", "x-magmaquake", "aura-ossification", "b6a3-banishing", "modes-tarrasque", "e9b-auron", "b4-card-blade-of-selves" };
+    internal const string Emperor = "the_wandering_emperor", Wanderer = "the_eternal_wanderer", Slash = "banishing_slash", Druid = "druid_of_purification";
+    private static readonly string[] Shapes = { File1, "walker-wandering-emperor", "walker-eternal-wanderer", "walker-banishing-slash", "walker-druid-of-purification", "b5-surge", "b5-cleaver", "b5-torbran", "b5-tempest", "e7a-sword-of-fire-and-ice", "x-magmaquake", "aura-ossification", "b6a3-banishing", "modes-tarrasque", "e9b-auron", "b4-card-blade-of-selves" };
     private static CardDatabase? _db;
     internal static CardDatabase Db2()
     {
@@ -46,22 +53,22 @@ public static class PlaneswalkerTests
         return _db = new CardDatabase(all.Values);
     }
     /// <summary>Player 0's main phase; everything listed has been there since before this turn. Player 0 has six Plateaus.</summary>
-    private static GameEngine Play(ulong seed, int players, (int P, string Id)[] perms, params string[] spells)
+    internal static GameEngine Play(ulong seed, int players, (int P, string Id)[] perms, params string[] spells)
     { var eng = BoardOn(Db2(), seed, Enumerable.Range(0, players).Select(p => p == 0 ? 6 : 0).ToArray(), perms, spells); Rested(eng); return eng; }
-    private static void With(Planeswalkers.Ablation a, Action run) { Planeswalkers.Test = a; try { run(); } finally { Planeswalkers.Test = 0; } }
+    internal static void With(Planeswalkers.Ablation a, Action run) { Planeswalkers.Test = a; try { run(); } finally { Planeswalkers.Test = 0; } }
     /// <summary>The scenario holds, and fails with this part of the rule taken out.</summary>
-    private static void Holds(Planeswalkers.Ablation without, Action run) { run(); With(without, () => B1ProtectionTests.Fails(run, without.ToString())); }
-    private static int Loyal(GameEngine eng, int id) => OnBf(eng, id) ? Planeswalkers.LoyaltyOf(O(eng, id)) : -1;
-    private static void Set(GameEngine eng, int id, int n) => eng.TestSetCounters(id, n, Planeswalkers.Counter);
-    private static SubmitResult Use(GameEngine eng, int id, int idx, int? target = null, int p = 0) { PassTo(eng, p); return ActivatedAbilityTests.Act(eng, p, id, idx, target); }
-    private static void No(SubmitResult r, string why, string what) => Assert.True(!r.Ok && r.Rejection!.Reason.Contains(why, StringComparison.Ordinal), $"{what}: refused with {why}, not {(r.Ok ? "accepted" : r.Rejection!.Reason)}");
-    private static List<int> Offered(GameEngine eng, int id) => ((PriorityActionRequest)eng.Pending!).Available.Where(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == id).Select(a => a.AbilityIndex).ToList();
+    internal static void Holds(Planeswalkers.Ablation without, Action run) { run(); With(without, () => B1ProtectionTests.Fails(run, without.ToString())); }
+    internal static int Loyal(GameEngine eng, int id) => OnBf(eng, id) ? Planeswalkers.LoyaltyOf(O(eng, id)) : -1;
+    internal static void Set(GameEngine eng, int id, int n) => eng.TestSetCounters(id, n, Planeswalkers.Counter);
+    internal static SubmitResult Use(GameEngine eng, int id, int idx, int? target = null, int p = 0) { PassTo(eng, p); return ActivatedAbilityTests.Act(eng, p, id, idx, target); }
+    internal static void No(SubmitResult r, string why, string what) => Assert.True(!r.Ok && r.Rejection!.Reason.Contains(why, StringComparison.Ordinal), $"{what}: refused with {why}, not {(r.Ok ? "accepted" : r.Rejection!.Reason)}");
+    internal static List<int> Offered(GameEngine eng, int id) => ((PriorityActionRequest)eng.Pending!).Available.Where(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == id).Select(a => a.AbilityIndex).ToList();
     private static void Shoot(GameEngine eng, string spell, int target) { int h = Put(eng, 0, spell, Zone.Hand); PassTo(eng, 0); TestHelpers.TapAllLands(eng, 0); TestHelpers.Cast(eng, 0, h, target); Settle(eng); }
-    private static AttackAssignment To(GameEngine eng, int attacker, int walker) => new(attacker, EffectHooks.DerivedController(O(eng, walker), eng.State, eng.Cards)) { PlaneswalkerId = walker };
-    private static AttackAssignment At(int attacker, int player) => new(attacker, player);
-    private static SubmitResult Tries(GameEngine eng, params AttackAssignment[] with) => eng.SubmitDecision(new DeclareAttackersResponse(Declares(eng, 0).RequestId, 0, with.ToImmutableArray()));
-    private static void Sends(GameEngine eng, params AttackAssignment[] with) => Ok(Tries(eng, with));
-    private static void AfterCombat(GameEngine eng) => CombatCards.At(eng, TurnStep.Main2, eng.State.TurnNumber);
+    internal static AttackAssignment To(GameEngine eng, int attacker, int walker) => new(attacker, EffectHooks.DerivedController(O(eng, walker), eng.State, eng.Cards)) { PlaneswalkerId = walker };
+    internal static AttackAssignment At(int attacker, int player) => new(attacker, player);
+    internal static SubmitResult Tries(GameEngine eng, params AttackAssignment[] with) => eng.SubmitDecision(new DeclareAttackersResponse(Declares(eng, 0).RequestId, 0, with.ToImmutableArray()));
+    internal static void Sends(GameEngine eng, params AttackAssignment[] with) => Ok(Tries(eng, with));
+    internal static void AfterCombat(GameEngine eng) => CombatCards.At(eng, TurnStep.Main2, eng.State.TurnNumber);
     private static int Dealt(GameEngine eng, int to) => eng.Log.OfType<DamageDealtEvent>().Where(d => d.RecipientObjectId == to).Sum(d => d.Amount);
     private static int DealtTo(GameEngine eng, int player) => eng.Log.OfType<DamageDealtEvent>().Where(d => d.RecipientPlayerIndex == player && d.RecipientObjectId == null).Sum(d => d.Amount);
 

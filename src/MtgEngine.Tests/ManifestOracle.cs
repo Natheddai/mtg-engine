@@ -1346,7 +1346,7 @@ public sealed class ManifestOracle
                 case "$n": return Number(v, 1);
                 case "$creatureTypes": return Strings(v) is { Count: > 0 } cts && cts.Distinct().Count() == cts.Count && cts.All(t => SubtypeTable.Creature.Contains(t.Replace('\u2019', '\''))); // D106
                 case "$nat": return Number(v, 0);
-                case "$cardTypes": return Strings(v) is { } cty && cty.Distinct().Count() == cty.Count && cty.All(t => Has(M.GetProperty("cardTypes"), t)); // D108
+                case "$cardTypes": return Strings(v) is { } cty && cty.Distinct().Count() == cty.Count && cty.All(t => t is not ("Instant" or "Sorcery") && (t == "Planeswalker" || Has(M.GetProperty("cardTypes"), t))); // D108
                 case "$name": return v.ValueKind == JsonValueKind.String && v.GetString()!.Trim().Length > 0;
                 case "$x": return Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
                 case "$amount": return Number(v, 1) || Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));

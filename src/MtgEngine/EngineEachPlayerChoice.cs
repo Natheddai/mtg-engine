@@ -37,7 +37,7 @@ internal static class EachPlayerChoice
 
 public sealed partial class GameEngine
 {
-    /// <summary>TEST-ONLY ablations (EachPlayerChoiceTests): the sacrifices, or the destructions, are one event after another; a choice is lost when somebody leaves.</summary>
+    /// <summary>TEST-ONLY ablations (EachPlayerChoiceTests): the sacrifices are one event after another; a choice is lost when somebody leaves.</summary>
     [Flags] internal enum EachChoiceAblation { None = 0, OneByOne = 1, ForgetOnLeave = 2 }
     internal static EachChoiceAblation TestEachChoiceAblation { get; set; }
 

@@ -276,7 +276,7 @@ public static partial class FuzzTests
         {
             if (d.TriggerId >= s.NextTriggerId) throw new Exception($"Delayed trigger {d.TriggerId} >= watermark.");
             if (!s.Players[d.Controller].IsAlive) throw new Exception($"Delayed trigger {d.TriggerId} for dead player.");
-            if (d.YourStep ? d.FireTurnNumber <= s.TurnNumber && s.ActivePlayer == d.Controller && s.Step > d.FireStep : d.FireTurnNumber < s.TurnNumber) throw new Exception($"Delayed trigger {d.TriggerId} missed turn {d.FireTurnNumber} (now {s.TurnNumber}).");
+            if (d.YourStep || d.StepOf != null ? d.FireTurnNumber <= s.TurnNumber && s.ActivePlayer == (d.StepOf ?? d.Controller) && s.Step > d.FireStep : d.FireTurnNumber < s.TurnNumber) throw new Exception($"Delayed trigger {d.TriggerId} missed turn {d.FireTurnNumber} (now {s.TurnNumber}).");
         }
         foreach (var p in s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty) // D99
         {
