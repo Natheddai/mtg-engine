@@ -364,6 +364,7 @@ public sealed partial class GameEngine
                 }
             }
             CommitReveals(outcome);
+            CommitRiotHaste(outcome); // D106
             if (outcome.Event is LifeChangedEvent lifeEv) DetectLifeChange(lifeEv, s0); // E8b (119.9)
             var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
             if (emission != null)
@@ -775,6 +776,7 @@ public sealed partial class GameEngine
             }
         }
         CommitReveals(outcome);
+        CommitRiotHaste(outcome); // D106
         if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
             FinishMoveZone(mv, mr.Copy ?? AnsweredCopy(entry), deferEnter: mr.Batch != null);
         else if (staged is DrawResume dr && main is CardDrawnEvent dw)
@@ -1931,6 +1933,9 @@ public sealed partial class GameEngine
     /// battlefield unless its duration says otherwise — none outlast exit).</summary>
     private void RetireSourceEffects(int sourceObjectId, string reason)
     {
+        // D106 (400.7, 611.2a): an effect with no end on objects that have all left can never do anything again; kept, it would be read for every permanent for the rest of the game.
+        foreach (var e in State.ContinuousEffects.Where(e => e.Origin == "resolution" && e.Duration == "indefinite" && e.AffectedIds is { } on && on.Contains(sourceObjectId) && !on.Any(State.Objects.ContainsKey)).ToArray())
+            Append(new ContinuousRetiredEvent(0, e.Id, reason));
         foreach (var e in State.ContinuousEffects.Where(e => e.SourceObjectId == sourceObjectId && e.Origin != "resolution").ToArray())
             Append(new ContinuousRetiredEvent(0, e.Id, reason)); // 0.3.2: resolution effects don't depend on their source (611.2c)
         // Spell-anchored entries (0.2.12, explicit controller) name no
@@ -4902,6 +4907,12 @@ public sealed partial class GameEngine
                     foreach (var st in State.Stack)
                         if (st.StackId == targetStack && st.Kind == StackItemKind.Spell) tst = st;
                     if (tst == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    if (SpellCantBeCountered(tst)) // D106: the counterspell resolves, and that spell isn't countered
+                    {
+                        MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, null, null));
+                        if (Paused()) return;
+                        break;
+                    }
                     MoveSpellToGraveyardOrCeasePausable(tst.SourceObjectId, top.StackId, "countered");
                     if (Paused())
                     {

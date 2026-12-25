@@ -25,6 +25,7 @@ internal static class AbilityShapes
     internal static readonly SortedDictionary<string, string> Tokens = new(StringComparer.Ordinal)
     {
         ["$colors"] = "a non-empty array of colour letters (W U B R G C)",
+        [LastingGrants.TypesToken] = "a non-empty array of different creature types (205.3m)",
         ["$counter"] = "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         ["$counterRows"] = "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         ["$die"] = "an integer, 2 or more",
@@ -119,7 +120,8 @@ internal static class AbilityShapes
             .Add(S("payXRevealTakeAll", "triggered", "[{\"node\":\"pay\",\"mana\":\"{X}\",\"optional\":true},{\"node\":\"lookTop\",\"count\":{\"kind\":\"x\"},\"reveal\":true,\"take\":{\"all\":\"$cardFilters\"},"
                 + "\"destination\":\"hand\",\"rest\":\"bottomRandom\",\"ifYouDid\":true}]") with { Since = DslVocabulary.Batch13Since })
             // 707.2, 707.9b, 603.7: "create a token that's a copy of [the equipped creature, it or this]", and what is said of that token
-            .AddRange(CopyTokens.Shapes()).Add(Unblocked.Shape).Add(Goad.Shape).Add(AttachCreated.GroupShape); // D105
+            .AddRange(CopyTokens.Shapes()).Add(Unblocked.Shape).Add(Goad.Shape).Add(AttachCreated.GroupShape) // D105
+            .Add(LastingGrants.Shape); // D106
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -147,6 +149,7 @@ internal static class AbilityShapes
                 "$damageEachAnyOf" => v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "of", out var ao) && ao == "permanent" && Str(v, "mode", out var am) && am == "each"
                     && v.TryGetProperty("anyOf", out var any) && Words(any, m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Any() && m.EnumerateObject().All(p => p.Name == "types" && Words(p.Value, t => CardType(t) || t.ValueKind == JsonValueKind.String && t.GetString() == "Planeswalker")
                         || p.Name == "subtypes" && Words(p.Value, Text) || p.Name is "keywords" or "notKeywords" && Words(p.Value, k => k.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(k.GetString()!, true)))) && any.GetArrayLength() >= 2,
+                LastingGrants.TypesToken => Words(v, t => t.ValueKind == JsonValueKind.String && GameEngine.CreatureTypeNames.Contains(SubtypeTable.Normalize(t.GetString()!))) && v.EnumerateArray().Select(t => t.GetString()).Distinct().Count() == v.GetArrayLength(),
                 "$die" => IsInt(v, 2),
                 "$generic" => IsInt(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind", out var gk) && gk == "statOf"
                     && Str(v, "of", out var go) && go == "source" && Str(v, "stat", out var gs) && gs is "power" or "toughness" or "manaValue",
@@ -176,7 +179,7 @@ internal static class AbilityShapes
         }
     }
     private static bool CardType(JsonElement x) => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!);
-    private static bool Keyword(JsonElement v) => v.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(v.GetString()!, true) && !DslVocabulary.ParamKeywords.Contains(v.GetString()!) && v.GetString() != "ward" && !v.GetString()!.Contains(':');
+    private static bool Keyword(JsonElement v) => v.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(v.GetString()!, true) && !DslVocabulary.OwnKeywords.Contains(v.GetString()!) && !DslVocabulary.ParamKeywords.Contains(v.GetString()!) && v.GetString() != "ward" && !v.GetString()!.Contains(':');
     private static bool Text(JsonElement x) => x.ValueKind == JsonValueKind.String && x.GetString()!.Length > 0;
     private static bool X(JsonElement v) => XAmounts.IsX(v) && v.EnumerateObject().All(p => p.Name == "kind" || p.Name is "plus" or "times" && IsInt(p.Value, 1));
     /// <summary>D96: the most targets of a listed "up to X target" shape's effects, or null.</summary>
@@ -236,7 +239,7 @@ internal static class AbilityShapes
                 Amount: n.ValueKind == JsonValueKind.Number ? null : ComputedAmount.FromJson(n), SpendOnlyCast: Only("cast"), SpendOnlyActivate: Only("activate"), KeepMana: e.TryGetProperty("keep", out _)));
         }
         if (shape.Name.StartsWith(CopyTokens.Prefix, StringComparison.Ordinal) || shape.Name.StartsWith(CopyTokens.PayPrefix, StringComparison.Ordinal)) return CopyTokens.Lower(ef); // D104
-        switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); } // D105
+        switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); case LastingGrants.ShapeName: return LastingGrants.Lower(ef); } // D105
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)
         {

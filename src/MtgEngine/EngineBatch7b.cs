@@ -100,7 +100,7 @@ internal static class Batch7bAmounts
                     foreach (var o in Amounts.Matching(sel, src.Id, you, state, cards))
                     {
                         if (o.Id == affected.Id && !Off(Ablation.CountsItself)) continue;
-                        int shared = CreatureTypes(o, state, cards).Count(mine.Contains);
+                        int shared = Changeling.Shares(CreatureTypes(o, state, cards), mine);
                         n += Off(Ablation.OncePerType) ? shared : Math.Min(1, shared);
                     }
                     return times * n;
@@ -110,6 +110,5 @@ internal static class Batch7bAmounts
     }
 
     internal static HashSet<string> CreatureTypes(GameObject o, GameState state, CardDatabase cards)
-        => EffectHooks.DerivedTypes(o, state, cards).subtypes.Select(SubtypeTable.Normalize).Where(GameEngine.CreatureTypeNames.Contains)
-            .ToHashSet(StringComparer.Ordinal);
+        => Changeling.Of(EffectHooks.DerivedTypes(o, state, cards).subtypes); // D106
 }

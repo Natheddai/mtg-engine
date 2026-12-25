@@ -204,9 +204,9 @@ public static class Selectors
         if (!s.AnyTypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyTypes.Any(t => c.View.Types.Contains(t)))) return false; // G1
         // E1: subtypes/supertypes/token read the caller's view (I21). A player has none of them.
         var subs = c.View.Subtypes ?? Array.Empty<string>();
-        if (!s.Subtypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Subtypes.All(t => subs.Contains(t)))) return false;
-        if (!s.NotSubtypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotSubtypes.Any(t => subs.Contains(t))) return false;
-        if (!s.AnySubtypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnySubtypes.Any(t => subs.Contains(t)))) return false; // I
+        if (!s.Subtypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Subtypes.All(t => Changeling.Has(subs, t, c.Kind)))) return false;
+        if (!s.NotSubtypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotSubtypes.Any(t => Changeling.Has(subs, t, c.Kind))) return false;
+        if (!s.AnySubtypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnySubtypes.Any(t => Changeling.Has(subs, t, c.Kind)))) return false; // I
         if (s.Name != null && (c.Kind == CandidateKind.Player || !string.Equals(c.View.Name, s.Name, StringComparison.Ordinal))) return false; // I: 201.2
         var cols = c.View.Colors ?? Array.Empty<string>(); // 0.3.21: a player and a permanent view carry none (costAffected only)
         if (!s.Colors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.Colors.All(x => cols.Contains(x)))) return false;

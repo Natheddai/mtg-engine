@@ -132,7 +132,7 @@ public sealed partial class GameEngine
         // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; the last known when the source is gone, D100),
         // which the target check reads for protection.
         var cols = SourceColorsNow(sourceId).ToList();
-        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget or CardEffect.Goad ? CardEffect.AddCounters : p.Effect;
+        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget or CardEffect.Goad or CardEffect.GrantAbility or CardEffect.ChangeTypes ? CardEffect.AddCounters : p.Effect;
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
@@ -720,6 +720,8 @@ public sealed partial class GameEngine
                 return RunCountersOn(e.Word == "self" ? run.SourceId : run.TriggerObject, e, next);
             case CardEffect.AddCounters when e.Word == "self": // E9b (603.12)
                 return RunCounterOnSource(run, e, next);
+            case CardEffect.AddCounters when tgt != null && e.CounterKind is not (null or "p1p1"): // D106: a named counter on the target
+                return RunCountersOn(tgt.Id, e, next);
             case CardEffect.AddCounters:
                 if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
@@ -834,6 +836,8 @@ public sealed partial class GameEngine
             case CardEffect.GrantKeyword:
             case CardEffect.RemoveKeyword: // batch 7b (113.10b, 611.2c)
             case CardEffect.GainControl:
+            case CardEffect.GrantAbility: // D106
+            case CardEffect.ChangeTypes:
                 CreateResolutionEffect(run, e, tgt);
                 return RunTail(next, null);
             case CardEffect.PreventDamageShield when e.Word == PreventChosenColor:
@@ -990,16 +994,16 @@ public sealed partial class GameEngine
                     break;
                 }
         }
-        string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", CardEffect.RemoveKeyword => "removeKeyword", _ => "setController" };
+        string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", CardEffect.RemoveKeyword => "removeKeyword", CardEffect.GrantAbility => "grantAbility", CardEffect.ChangeTypes => "changeTypes", _ => "setController" };
         // 0.3.51 (v0.35): "gains A and B": one layer-6 entry per keyword, each with its own creating event's Seq (as GrantToObject).
         var kws = e.Effect is CardEffect.GrantKeyword or CardEffect.RemoveKeyword && e.Keywords is { Length: > 1 } ks ? ks : ImmutableArray.Create(e.Keyword ?? "");
         foreach (var kw in kws)
         {
             int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)
-            var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, node, e.Power, e.Toughness, e.Word,
+            var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, e.GrantFrom ?? run.DefId, node, e.GrantIndex != null ? 0 : e.Power, e.Toughness, e.Word,
                 e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: kws.Length > 1 ? kw : e.Keyword, // one keyword: as before (byte-identical)
                 Origin: "resolution", AffectedIds: ids.ToImmutableOrNull(), ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
-                CreatedTurn: State.TurnNumber);
+                CreatedTurn: State.TurnNumber, AddSubtypes: e.AddSubtypes, GrantIndex: e.GrantIndex); // the last two: D106
             Append(new ContinuousCreatedEvent(0, entry));
         }
     }

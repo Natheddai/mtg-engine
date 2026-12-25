@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.26.0)
+# Player surface (`PlayerApi` 1.27.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -601,6 +601,12 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
   also when a cost can't be paid or was taken back. The previews refuse such a proposal with the same reason, and make the suggested attacks for the other seats.
 - **`PermanentView.GoadedBy`** (public): the players who goaded it and whose next turn hasn't begun; left out when none. **`PermanentView.NoCombatDamage`** (public): it assigns no combat damage this turn (510.1a; Dwarven Vigilantes); left out when false.
 - Events: `PermanentGoadedEvent`, `CombatDamageWithheldEvent`. A mark's end has no event of its own: it is part of `TurnStartedEvent`.
+
+## 4v. Riot and changeling (1.27.0; D106)
+
+- **`EntryChoiceRequest` with `EntryKind` `riot`** (702.136a; Rhythm of the Wild): the creature is about to enter and its controller picks one of `Options`: `+1/+1 counter` or `haste`. `AllowNone` is false. A creature with riot twice gets the question twice. The answer is a word of `Options`, as for a color.
+- **The subtype `every creature type`** (702.73a; changeling): a card or permanent with changeling lists it among its subtypes, after the printed ones. Show it as it is, and treat it as having each creature type.
+- **"Can't be countered"** (101.2): a counterspell may still target such a spell. It resolves, and the spell stays on the stack.
 
 ## 5. Runner checks without `State`
 ```csharp

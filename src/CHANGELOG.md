@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.71, ruling ENGINE-2026-12-24-small-shapes, slice A: goad and attack requirements, "attacks and isn't blocked", "assigns no combat damage this turn", "when you do" after a token (schema v0.46, D105)
+## [Unreleased] — 0.3.72, ruling ENGINE-2026-12-24-small-shapes, slice B: changeling, riot, "creature spells you control can't be countered", an ability and a creature type gained for good (schema v0.46, D106)
+- Taurean Mauler, Rhythm of the Wild, Sensei Golden-Tail: `reports/2026-12-25-edfc9e6.md`.
+
+## 0.3.71, ruling ENGINE-2026-12-24-small-shapes, slice A: goad and attack requirements, "attacks and isn't blocked", "assigns no combat damage this turn", "when you do" after a token (schema v0.46, D105)
 - Dáin Ironfoot, Dwarven Vigilantes, Glóin, Dwarf Emissary: `reports/2026-12-25-1040f2a.md`.
 
 ## 0.3.70, ruling ENGINE-2026-12-24-token-copies: token copies made by an ability, beginning of combat, no legend rule for some permanents (schema v0.45, D104)

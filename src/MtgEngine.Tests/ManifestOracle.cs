@@ -576,6 +576,7 @@ public sealed class ManifestOracle
             if (Prop(ie, "amount", out var am) && am.ValueKind == JsonValueKind.Object && !(InVersion(ct) && Str(am, "kind") == Str(ct, "amountKind") && am.EnumerateObject().Count() == 2 && Prop(am, "of", out var aof) && OwnPermanents(aof))) Bad("Unimplemented");
         }
         if (scope == "other" && Prop(er, "otherScopeNodes", out var osn) && !Has(osn, node)) Bad("Unimplemented");
+        if (scope != "other" && Prop(er, "otherScopeOnlyNodes", out var oso) && Has(oso, node)) Bad("Unimplemented"); // D106
         if (Prop(a, "unless", out var u) && Str(u, "condition") is string uc && Prop(er, "unlessConditionsSince", out var ucs) && !In(ucs, uc)) Bad("Unimplemented");
         if (Prop(a, "optionalCost", out var oc) && Prop(er, "optionalCost", out var ocs))
         {
@@ -1325,6 +1326,7 @@ public sealed class ManifestOracle
             switch (p.GetString())
             {
                 case "$n": return Number(v, 1);
+                case "$creatureTypes": return Strings(v) is { Count: > 0 } cts && cts.Distinct().Count() == cts.Count && cts.All(t => SubtypeTable.Creature.Contains(t.Replace('\u2019', '\''))); // D106
                 case "$nat": return Number(v, 0);
                 case "$x": return Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
                 case "$amount": return Number(v, 1) || Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
@@ -1352,11 +1354,11 @@ public sealed class ManifestOracle
                 case "$damageEach": { using var dn = JsonDocument.Parse("{\"node\":\"damage\"}"); return v.ValueKind == JsonValueKind.Object && ModeTarget(v, dn.RootElement, "spell") && Str(v, "mode") == "each" && !v.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Array && p.Value.GetArrayLength() == 0); }
                 case "$graveyardCard": return Str(v, "of") == "card" && Str(v, "zone") == "graveyard" && Str(v, "mode") == "target" && v.EnumerateObject().All(f => f.Name is "of" or "zone" or "mode"
                     || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent" || f.Name == "types" && Strings(f.Value) is { } gts && gts.All(t => Has(M.GetProperty("cardTypes"), t)));
-                case "$keyword": return v.ValueKind == JsonValueKind.String && v.GetString() is string kw && Has(M.GetProperty("keywords"), kw) && !kw.Contains(':') && kw != "ward" && kw is not ("protection" or "landwalk");
+                case "$keyword": return v.ValueKind == JsonValueKind.String && v.GetString() is string kw && Has(M.GetProperty("keywords"), kw) && !Has(M.GetProperty("ownKeywords"), kw) && !kw.Contains(':') && kw != "ward" && kw is not ("protection" or "landwalk");
                 case "$counterRows": return CounterRows(v, all[0]);
                 case "$copied": return Canon(v) is "{\"self\":true}" || Str(v, "of") == "permanent" && v.EnumerateObject().Count() == 2 && (Str(v, "relation") == "host" || Str(v, "ref") == "triggerObject"); // D104
                 case "$mana": return v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("resolutionPayment").GetProperty("pattern").GetString()!);
-                case "$keywords": return Strings(v) is { } gk && gk.Distinct().Count() == gk.Count && gk.All(k => Has(M.GetProperty("keywords"), k) && !k.Contains(':') && k is not ("ward" or "protection" or "landwalk"));
+                case "$keywords": return Strings(v) is { } gk && gk.Distinct().Count() == gk.Count && gk.All(k => Has(M.GetProperty("keywords"), k) && !Has(M.GetProperty("ownKeywords"), k) && !k.Contains(':') && k is not ("ward" or "protection" or "landwalk"));
                 case "$leaves": return v.ValueKind == JsonValueKind.String && v.GetString() is "sacrifice" or "exile";
                 default: return false;
             }
