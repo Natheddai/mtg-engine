@@ -32,7 +32,7 @@ public static class ClassLevelTests
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
-    private static readonly string[] Files = { "class-barbarian", "e10-vexing-puzzlebox" };
+    private static readonly string[] Files = { "class-barbarian", "e10-vexing-puzzlebox", "rift-underdark-rift" };
     /// <summary>As PlaneswalkerTests.Play, with these cards too.</summary>
     internal static GameEngine Play3(ulong seed, int players, (int P, string Id)[] perms, params string[] spells)
     { var eng = BoardOn(Db3(), seed, Enumerable.Range(0, players).Select(p => p == 0 ? 8 : 0).ToArray(), perms, spells); Rested(eng); return eng; }

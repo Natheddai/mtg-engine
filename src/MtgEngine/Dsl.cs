@@ -194,7 +194,7 @@ public static class DslVocabulary
     /// <summary>The spell-triple "targets" operand for an activated (node, word): the triple is unique per pair.</summary>
     public static string ActivatedSpellTargets(string node, string word) => SpellTriples.Single(t => t.Node == node && t.Target == word).Targets;
     // Cost kinds a non-mana activated ability may combine (each at most once), and the timing/limit/zone values implemented.
-    public static readonly string[] ActivatedCostKinds = { "discard", "exert", "loyalty", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" };
+    public static readonly string[] ActivatedCostKinds = { "discard", "exert", LibraryDepth.ExileCost, "loyalty", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" };
     /// <summary>The costs a keyword ability (equip) can have: all but loyalty (606.2; D107).</summary>
     public static readonly string[] KeywordCostKinds = ActivatedCostKinds.Where(k => k != Planeswalkers.CostKind).ToArray();
     // Target words a triggered ability's effect node accepts (0.3.0: TryTrigger reads this table; the v0.6 tables project it).
@@ -2049,6 +2049,9 @@ public static partial class DslLoader
                 case "tap": k = k with { Tap = true }; break;
                 case "untap": k = k with { Untap = true }; break;
                 case "exert": k = k with { Exert = true }; break; // E10 (701.43a)
+                case LibraryDepth.ExileCost: // D109
+                    if (!self || !v06Words) { why = "an exile cost of anything but this permanent not implemented"; return null; }
+                    k = k with { ExileSelf = true }; break;
                 case Planeswalkers.CostKind: // D107 (606.4): its card and its ability are judged by Planeswalkers.Refusal
                     if (!v06Words || !co.TryGetProperty("amount", out var ly) || !ly.TryGetInt32(out int change)) { why = "a loyalty cost needs a whole number 'amount'"; return null; }
                     k = k with { Loyalty = change }; break;

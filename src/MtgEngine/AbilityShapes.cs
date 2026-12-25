@@ -129,7 +129,7 @@ internal static class AbilityShapes
             .AddRange(CopyTokens.Shapes()).Add(Unblocked.Shape).Add(Goad.Shape).Add(AttachCreated.GroupShape) // D105
             .Add(LastingGrants.Shape) // D106
             .AddRange(UpToOne.Shapes()).AddRange(EachPlayerChoice.Shapes()) // D108
-            .AddRange(PumpAndKeyword.Shapes()); // D109
+            .AddRange(PumpAndKeyword.Shapes()).Add(LibraryDepth.Shape); // D109
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -254,6 +254,7 @@ internal static class AbilityShapes
         if (UpToOne.Lower(shape.Name, ef) is { } one) return one; // D108
         if (EachPlayerChoice.Lower(shape.Name, ef) is { } each) return each;
         if (PumpAndKeyword.Lower(shape.Name, ef) is { } both) return both; // D109
+        if (LibraryDepth.Lower(shape.Name, ef) is { } deep) return deep;
         switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); case LastingGrants.ShapeName: return LastingGrants.Lower(ef); } // D105
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)

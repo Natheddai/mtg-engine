@@ -214,6 +214,8 @@ public sealed record AbilityCosts(
 {
     /// <summary>D107 (606.4): a loyalty ability's cost: how many loyalty counters are put on (+) or removed (−) from this permanent; null: not a loyalty ability.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Loyalty { get; init; }
+    /// <summary>D109: "exile this" (LibraryDepth.CostRefusal).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ExileSelf { get; init; }
 }
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell

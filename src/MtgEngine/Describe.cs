@@ -222,6 +222,7 @@ public static class Describe
         if (c.DiscardSelf) l.Add($"Discard {name}");
         if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
         if (c.SacrificeSelf) l.Add($"Sacrifice {name}");
+        if (c.ExileSelf) l.Add($"Exile {name}"); // D109
         if (c.SacrificeSelector != null && c.SacrificeCount > 1) l.Add($"Sacrifice {NumberWord(c.SacrificeCount)} {Noun(ParseSelector(c.SacrificeSelector), true, false)}"); // E8a row 5
         else if (c.SacrificeSelector != null) { var n = Noun(ParseSelector(c.SacrificeSelector), false, false); l.Add($"Sacrifice {Article(n)} {n}"); } // 0.3.49 (v0.33)
         return l;
@@ -396,7 +397,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e)) is { } d108) return d108;
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;

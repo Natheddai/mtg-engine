@@ -185,7 +185,11 @@ public sealed record CombatDamageWithheldEvent(int Seq, int ObjectId, int TurnNu
 /// the resolving stack object that caused the move (null for SBA/turn actions).
 /// LastKnown snapshots the object as it was before the move.
 /// </summary>
-public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject NewObject, Zone FromZone, int? CauseStackId, string Reason, LastKnownInfo LastKnown, bool InsertLibraryTop = false) : GameEvent(Seq);
+public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject NewObject, Zone FromZone, int? CauseStackId, string Reason, LastKnownInfo LastKnown, bool InsertLibraryTop = false) : GameEvent(Seq)
+{
+    /// <summary>D109 (401.7): into a library: how many cards stay above it (all of them when there are fewer). Null: the bottom, or the top with InsertLibraryTop.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? LibraryBeneath { get; init; }
+}
 /// <summary>One discrete draw: top-of-library OldObjectId becomes hand object NewObjectId.</summary>
 public sealed record CardDrawnEvent(int Seq, int PlayerIndex, int OldObjectId, int NewObjectId) : GameEvent(Seq);
 public sealed record DrawAttemptedEmptyEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
@@ -845,7 +849,9 @@ public static class EventApplier
                 {
                     // Engine appends to bottom (end); libraryTop effects state InsertLibraryTop.
                     var pl = players[e.NewObject.OwnerIndex];
-                    players = players.SetItem(e.NewObject.OwnerIndex, e.InsertLibraryTop
+                    players = players.SetItem(e.NewObject.OwnerIndex, e.LibraryBeneath is int above
+                        ? pl with { Library = pl.Library.Insert(Math.Min(above, pl.Library.Count()), e.NewObject.Id) } // D109
+                        : e.InsertLibraryTop
                         ? pl with { Library = pl.Library.Insert(0, e.NewObject.Id) }
                         : pl with { Library = pl.Library.Add(e.NewObject.Id) });
                     break;

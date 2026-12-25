@@ -319,6 +319,7 @@ public sealed class V06Checker
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
         if (kind == "activated" && InVersion(DslVocabulary.Batch6a3Since)) ZoneReturnActivated(obj);
+        if (kind == "activated" && InVersion(LibraryDepth.Since) && LibraryDepth.CostRefusal(obj) is { } noExile) Fail(RejectionCauses.Unimplemented, noExile); // D109
     }
 
     /// <summary>0.3.49 (v0.33, D84; manifest zoneReturns.sacrificeChosen / selfFromGraveyard): a sacrifice-a-[selector] cost is not

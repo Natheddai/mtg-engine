@@ -251,7 +251,7 @@ public sealed partial class GameEngine
                         }
                         // Needs mana first: the plan may not tap or sacrifice the ability's own source.
                         var k = ab.Costs;
-                        var src = k.Tap || k.Untap || k.SacrificeSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
+                        var src = k.Tap || k.Untap || k.SacrificeSelf || k.ExileSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
                         ImmutableArray<ManaStep>? plan = null;
                         if (!ab.NeedsTarget) plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
                         else

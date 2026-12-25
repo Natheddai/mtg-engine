@@ -128,7 +128,7 @@ public sealed partial class GameEngine
 
     /// <summary>The object an activation can't use for mana while paying: its own source when the ability taps, untaps or
     /// sacrifices it (the cost needs it untapped / present, 601.2h).</summary>
-    private static int? PaymentExclude(int sourceId, ActivatedDef ab) => ab.Costs.Tap || ab.Costs.Untap || ab.Costs.SacrificeSelf ? sourceId : null;
+    private static int? PaymentExclude(int sourceId, ActivatedDef ab) => ab.Costs.Tap || ab.Costs.Untap || ab.Costs.SacrificeSelf || ab.Costs.ExileSelf ? sourceId : null;
 
     /// <summary>The {T}-only and (0.3.40, D75) sacrifice-self sources (PLAYER_API.md §4's set and order) usable while paying.</summary>
     private List<PlanSource> PaymentSources(int pi, int? exclude) => PlanSources(pi, ManaSourceOffers(pi), exclude);

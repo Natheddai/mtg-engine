@@ -2091,6 +2091,10 @@ public sealed class ManifestOracle
     /// graveyard, exactly selfFromGraveyard.effects effect(s), the moveZone of the self target, and none of the costs listed.</summary>
     private void ZrActivated(JsonElement a)
     {
+        // D109 (manifest exileSelfCost): the cost "exile this": not with these fields or effects
+        if (V.TryGetProperty("exileSelfCost", out var xc) && InVersion(xc) && Prop(a, "costs", out var xcs) && xcs.ValueKind == JsonValueKind.Array && xcs.EnumerateArray().Any(c => Str(c, "cost") == Str(xc, "cost"))
+            && (xc.GetProperty("notWithFields").EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))
+                || Prop(a, "effects", out var xes) && xes.ValueKind == JsonValueKind.Array && xes.EnumerateArray().Any(e => Str(e, "node") is string xn && Has(xc.GetProperty("notWithEffects"), xn)))) Bad("Unimplemented");
         if (!ZrOn(out var zr)) return;
         var costs = Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array ? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object).ToList() : new();
         var effs = Prop(a, "effects", out var es) && es.ValueKind == JsonValueKind.Array ? es.EnumerateArray().ToList() : new();

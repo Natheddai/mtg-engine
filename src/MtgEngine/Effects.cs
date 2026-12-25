@@ -1291,7 +1291,7 @@ public static class ReplacementEngine
         if (!cz.Answers[p.Next++]) return true;
         cur = cur switch
         {
-            ObjectMovedZoneEvent mv => mv with { NewObject = mv.NewObject with { Zone = Zone.Command }, InsertLibraryTop = false },
+            ObjectMovedZoneEvent mv => mv with { NewObject = mv.NewObject with { Zone = Zone.Command }, InsertLibraryTop = false, LibraryBeneath = null },
             CardDrawnEvent dw => (cz.DrawAsMove ?? throw new InvalidOperationException("903.9b: a redirected draw needs its move (engine bug)")) with { Seq = dw.Seq },
             _ => cur,
         };
@@ -1834,7 +1834,7 @@ public static class ReplacementEngine
                         // 614.12: a permanent redirected onto the battlefield enters as its definition says (enters tapped,
                         // with counters): C1's self entries become applicable here and run in the post-pass (616.1f).
                         var nn = mv.NewObject with { Zone = dest };
-                        cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop };
+                        cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop, LibraryBeneath = null };
                         applied.Add(new ReplacementApplication(e.Id, "moveZone", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) moved to {e.InsteadDestination} instead"));
                     }

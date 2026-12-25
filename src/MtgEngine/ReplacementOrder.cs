@@ -138,7 +138,11 @@ internal sealed record MoveResume(
     int OldObjectId, Zone ToZone, int? CauseStack, string Reason,
     int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy, int PostEnterCounters,
     ImmutableArray<int>? Batch = null) // J A1: the paused move's simultaneous batch (earlier entrants), null outside one
-    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth)
+{
+    /// <summary>D109: the move's LibraryBeneath.</summary>
+    public int? Beneath { get; init; }
+}
 internal sealed record DrawResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
     ReplacementTail Tail, ReplacementRemainder? Remainder,
