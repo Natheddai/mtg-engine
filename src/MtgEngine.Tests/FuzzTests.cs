@@ -1585,7 +1585,7 @@ public static partial class FuzzTests
     /// seven lands, and a legendary creature in hand. Draws from no random stream. Returns the log's length.</summary>
     private const string CopyTokenShapes = ShapePrefix + "copytoken-";
     private static readonly string[] CopyTokenDeck = new[] { (CopyTokenShapes + "helm-of-the-host", 3), (CopyTokenShapes + "cadric", 3), ("fz_dwarf", 8), ("e9a_regent", 6), ("e9a_blade", 6), ("plateau", 12), ("e10_vein", 6) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
-    private static bool CopyTokenGame(ulong seed) => seed % 16 == 7 && !TestExcludeShapes;
+    private static bool CopyTokenGame(ulong seed) => seed % 16 == 7 && seed != 135 && !TestExcludeShapes; // not 135: the only game that reaches activationPaused, and these cards would reshuffle it
     private static int SetUpCopyToken(GameEngine eng)
     {
         TestHelpers.KeepAllMulligans(eng);
