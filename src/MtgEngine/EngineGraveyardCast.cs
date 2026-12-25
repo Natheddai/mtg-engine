@@ -61,14 +61,19 @@ public sealed partial class GameEngine
            && (State.PlayPermissions?.Any(p => p.ObjectId == cardId && p.Player == player && p.FromGraveyard) ?? false);
 
     /// <summary>D113 (601.3): "during your turn, you may cast creature spells with power or toughness 1 or less from your graveyard": read afresh, nothing is granted.</summary>
-    private bool GraveyardStaticAllows(int cardId, int player)
-        => Cards.AnyCastFromGraveyard && State.ActivePlayer == player && State.Objects.TryGetValue(cardId, out var o) && o.Zone == Zone.Graveyard && State.Players[player].Graveyard.Contains(cardId)
+    private bool GraveyardStaticAllows(int cardId, int player) => Cards.AnyCastFromGraveyard && State.ActivePlayer == player && StaticAllows(cardId, player); // the first two are asked for every card, without a closure
+    private bool StaticAllows(int cardId, int player)
+        => State.Objects.TryGetValue(cardId, out var o) && o.Zone == Zone.Graveyard && State.Players[player].Graveyard.Contains(cardId)
            && Cards.TryGet(o.DefinitionId, out var d) && d is { IsLand: false } && HasRule(player, rs => rs.Node == GraveyardStatic.Node && SpellMatches(rs.Spells!, d, player));
 
     /// <summary>D113 (614.12): the counter a spell's permanent enters with, read from the stack at the move and again at the resume of a paused one (I18).</summary>
     private GameObject WithCastCounter(GameObject entering, GameObject old)
-        => old.Zone == Zone.Stack && entering.Zone == Zone.Battlefield && State.Stack.FirstOrDefault(s => s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id)?.Choices?.EntersWith is { } c
-            ? NamedCounters.Set(entering, c, NamedCounters.CountOf(entering, c) + 1) : entering;
+    {
+        if (old.Zone != Zone.Stack || entering.Zone != Zone.Battlefield) return entering;
+        foreach (var s in State.Stack)
+            if (s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id && s.Choices?.EntersWith is { } c) return NamedCounters.Set(entering, c, NamedCounters.CountOf(entering, c) + 1);
+        return entering;
+    }
 
     /// <summary>The CastSpell offers for the player's graveyard permissions (never a land: cast only).</summary>
     private void AddGraveyardCastOffers(int pi, ImmutableArray<AvailableAction>.Builder avail)

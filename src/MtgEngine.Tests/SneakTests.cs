@@ -206,4 +206,17 @@ public static class SneakTests
         Assert.True(!eng.SubmitDecision(new AbilityCostChoiceResponse(r.RequestId, 0, 2)).Ok, "not offered"); Ok(eng.SubmitDecision(new CancelResponse(r.RequestId, 0))); Assert.True(Facts() == log && OnBf(eng, m) && OnBf(eng, w) && Offered(eng, c), "taken back at the creature");
         Cast(eng, c, "sneak", w); Resolve(eng); int id = Id(eng, small); Assert.True(O(eng, id).Tapped && Decl(eng, id) is { DefenderPlayerIndex: 1 } && Finality(eng, id) == 1 && !OnBf(eng, w), "tapped, attacking, with a counter"); At(eng, TurnStep.Main2); Finish(eng);
     }
+
+    /// <summary>903.9b in the middle of paying: the returned creature is a commander and its owner is asked where it goes; the payment goes on after either answer, and Leonardo attacks what it attacked.</summary>
+    [MtgTest]
+    public static void Test_Sneak_ReturnsACommander()
+    {
+        foreach (bool command in new[] { true, false })
+        {
+            var eng = BoardOn(Db(), 41, new int[2], Array.Empty<(int, string)>(), new[] { Leo }, new List<List<string>> { new() { Mid }, new() }); eng.TestMoveObject(eng.State.Command.Single(), Zone.Battlefield); int boss = Id(eng, Mid); Rested(eng); int h = Put(eng, 0, Leo, Zone.Hand); Combat(eng, new[] { boss }); int life = Life(eng, 1);
+            Ok(ModesTests.Start(eng, 0, h, -1)); while (eng.Pending is ManaSourcesRequest or ManaPaymentRequest) Ok(eng.SubmitDecision(eng.Pending is ManaSourcesRequest ms ? ManaSourcesBot.Respond(ms, null) : new ManaPaymentResponse(eng.Pending.RequestId, 0, null)));
+            Assert.True(eng.Pending is CommanderZoneChoiceRequest && eng.State.Stack.IsEmpty, "asked while paying: " + eng.Pending?.GetType().Name); FuzzTests.ValidateState(eng); Ok(eng.SubmitDecision(new CommanderZoneChoiceResponse(eng.Pending!.RequestId, 0, command))); Assert.True(eng.State.Stack.Single().Choices?.Way == Ways.Sneak, "cast"); Resolve(eng);
+            Assert.Equal(command ? 1 : 0, eng.State.Command.Count(x => O(eng, x).DefinitionId == Mid), "where it went"); Assert.True(Decl(eng, Id(eng, Leo)) is { DefenderPlayerIndex: 1 }, "attacking"); At(eng, TurnStep.Main2); Assert.Equal(life - 6, Life(eng, 1), "twice"); Finish(eng);
+        }
+    }
 }
