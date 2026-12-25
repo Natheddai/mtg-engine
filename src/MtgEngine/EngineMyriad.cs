@@ -80,17 +80,7 @@ public sealed partial class GameEngine
         OpenGroup("tokens", State);
         foreach (int p in players)
         {
-            int nid = State.NextObjectId;
-            var nobj = new GameObject(nid, snap.CopiedDefId, m.Controller, m.Controller, Zone.Battlefield, !TestMyriadNotAttacking, 0, 0, State.TurnNumber)
-                { IsToken = true, ExileMark = tid }; // 707.2, 111.1
-            nobj = ReplacementEngine.TokenEntering(nobj, State, Cards, (TestEntryAblation & EntryAblation.TokenNoSelfEntries) != 0);
-            var s0 = State;
-            var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name}: myriad token copy", top.StackId));
-            Append(new CopiedEvent(0, new CopyEntry(State.NextCopyId, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
-            DetectStaticEntry(nobj, tev.Seq);
-            DetectReplacementEntry(nobj, tev.Seq);
-            DetectTokenEntryTriggers(State.Objects[nid], tev.Seq);
-            WatchCreated(tev, s0);
+            int nid = MakeTokenCopy(snap, m.Controller, !TestMyriadNotAttacking, $"{def.Name}: myriad token copy", top.StackId, exileMark: tid); // 707.2, 111.1
             // Ruling 2015-11-04: a token that isn't a creature enters but isn't attacking.
             if (!TestMyriadNotAttacking && State.Combat != null && State.Objects.TryGetValue(nid, out var tok) && tok.Zone == Zone.Battlefield && IsCreature(tok))
                 Append(new AttackerAddedEvent(0, nid, p));

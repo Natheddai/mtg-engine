@@ -554,8 +554,7 @@ public sealed partial class GameEngine
     private CopyIntent? AnsweredCopy(EntryContext? entry)
     {
         if (entry?.AnsweredCopyObjectId is not int cid || !State.Objects.TryGetValue(cid, out var t)) return null;
-        var snap = EffectHooks.CopySnapshot(t, State, null, null);
-        return new CopyIntent(snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes);
+        return EffectHooks.CopySnapshot(t, State, null, null);
     }
 
     /// <summary>0.3.38 (D71, 701.20a): log the pass's reveals, after the move and its applications.</summary>
@@ -992,11 +991,7 @@ public sealed partial class GameEngine
         if (ev.FromZone == Zone.Battlefield && State.Combat != null && IsCombatant(ev.OldObjectId))
             Append(new RemovedFromCombatEvent(0, ev.OldObjectId, ev.Reason));
         if (copy != null && ev.NewObject.Zone == Zone.Battlefield)
-        {
-            int cid = State.NextCopyId;
-            Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
-                copy.CopiedDefId, copy.ExceptKeywords.ToImmutableOrNull(), copy.ExceptTypes.ToImmutableOrNull(), ev.Seq)));
-        }
+            Append(new CopiedEvent(0, copy.Entry(State.NextCopyId, ev.NewObject.Id, ev.Seq)));
         CheckStory(); // E8a (702.195c): before this move's own triggers
         DetectZoneTriggers(ev, deferEnter && (TestJAblation & JAblation.PerMoveEntryTriggers) == 0 ? EnterMode.SkipEnter : EnterMode.All);
         if (ev.FromZone == Zone.Battlefield)
@@ -1062,7 +1057,7 @@ public sealed partial class GameEngine
             if (batch is { IsEmpty: false } && State.Objects.TryGetValue(m.OldObjectId, out var mo) && mo.Zone == Zone.Battlefield)
                 throw new InvalidOperationException("J A1: a simultaneous event that also removes a permanent needs a real before-state (ruling a47c668)");
             var ev = MoveZone(m.OldObjectId, m.ToZone, m.CauseStack, m.Reason, m.ControllerOverride, m.Tapped, m.ToTop,
-                m.Copy == null ? null : (m.Copy.CopiedDefId, m.Copy.ExceptKeywords, m.Copy.ExceptTypes), batch: batch);
+                m.Copy, batch: batch);
             if (Paused())
             {
                 _pendingReplacement!.SetRemainder(new MoveListRemainder(moves.Skip(i + 1).ToImmutableArray(), tail, batch));
@@ -1836,7 +1831,7 @@ public sealed partial class GameEngine
     /// actually enters the battlefield, the CopiedEvent is appended BEFORE
     /// trigger detection, so copied ETB abilities fire (and entry creation
     /// for statics/replacements reads the copied box).</summary>
-    private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, (string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes)? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0,
+    private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, CopyIntent? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0,
         ImmutableArray<int>? batch = null)
     {
         if (!State.Objects.TryGetValue(oldId, out var old))
@@ -1850,8 +1845,7 @@ public sealed partial class GameEngine
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         nobj = Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)); // D98 (608.3c)
-        CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
-        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
+        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, copy, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
         {
@@ -1859,7 +1853,7 @@ public sealed partial class GameEngine
             if (tail.RunOnSkip && !RunTail(tail, null)) return null; // fast-path skip: tail (nested pause possible)
             return null;
         }
-        FinishMoveZone(ev, ci, deferEnter: batch != null);
+        FinishMoveZone(ev, copy, deferEnter: batch != null);
         if (!RunTail(tail, ev)) return null; // tail itself paused
         return ev;
     }
@@ -4130,6 +4124,7 @@ public sealed partial class GameEngine
         // G1 (505.1a, 505.1b): "your first main phase" is Main1, the turn's only precombat main phase; Main2 is never it.
         TriggerEvent want = step == TurnStep.Upkeep ? TriggerEvent.Upkeep
             : step == TurnStep.End ? TriggerEvent.EndStep
+            : step == TurnStep.BeginningOfCombat ? TriggerEvent.BeginningOfCombat // D104 (507.1): every combat phase of the turn
             : step == TurnStep.Main1 || (step == TurnStep.Main2 && (TestGAblation & GAblation.NotOnlyFirstMain) != 0) ? TriggerEvent.FirstMainPhase
             : TriggerEvent.None;
         if (want == TriggerEvent.None) return;
@@ -4287,11 +4282,15 @@ public sealed partial class GameEngine
                 l.Add(id);
             }
             foreach (var kv in groups)
+            {
+                // D104: a permanent the rule doesn't apply to is in no group; read on the state before the batch (only where the rule would act, so it costs nothing elsewhere).
+                if (kv.Value.Count > 1) kv.Value.RemoveAll(id => LegendRule.Exempts(s0.Objects[id], s0, Cards));
                 if (kv.Value.Count > 1)
                 {
                     kv.Value.Sort();
                     foreach (var id in kv.Value.Skip(1)) Gather(id, "704.5j: legend rule");
                 }
+            }
         }
         foreach (var (id, why) in StrandedAuras(s0)) Gather(id, why); // 704.5m (D98)
         if ((TestSbaAblation & SbaAblation.OnePerPass) != 0)
@@ -4661,6 +4660,7 @@ public sealed partial class GameEngine
             if (top.Effect == CardEffect.DelayedDamage) { ResolveDelayedDamage(top); return; } // D99 (603.7)
             if (top.Effect == CardEffect.ReturnLinked) { ResolveReturnLinked(top); return; } // 0.3.49 (v0.33, D84; 603.7): Eerie Interlude's return
             if (top.Effect == CardEffect.AttackingCopies) { ResolveAttackingCopies(top); return; } // 0.3.42 (§9; 702.116a): myriad
+            if (top.Effect is CardEffect.SacrificeMade or CardEffect.ExileMade) { ResolveMadeLeaves(top); return; } // D104 (603.7)
             if (top.Effect == CardEffect.ExileMarkedTokens) { ResolveExileMarked(top); return; } // 0.3.42 (§9): its end-of-combat exile
             if (top.Effect is CardEffect.ExtraCombat or CardEffect.UntapTriggerObject)
             {
@@ -5135,7 +5135,7 @@ public sealed partial class GameEngine
                     var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
                     var mv = MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, false, // tapped: read from the copied definition in MoveZone (614.12)
-                        copy: (snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes),
+                        copy: snap,
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null),
                         postEnterCounters: def.CopyPlusCounters);
                     if (Paused()) return;
@@ -5161,19 +5161,7 @@ public sealed partial class GameEngine
                     if (!State.Objects.TryGetValue(tgt.Id, out var to) || to.Zone != Zone.Battlefield)
                     { FizzleSpell(top); if (Paused()) return; break; }
                     var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
-                    int nid = State.NextObjectId;
-                    var nobj = new GameObject(nid, snap.CopiedDefId, top.ControllerIndex, top.ControllerIndex,
-                        Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber) { IsToken = true }; // E1: a token copy is a token (707.2, 111.1); 614.12: the copy's definition, not the spell's
-                    nobj = ReplacementEngine.TokenEntering(nobj, State, Cards, (TestEntryAblation & EntryAblation.TokenNoSelfEntries) != 0); // 0.3.38 (O-16 closed, 707.5): the copied entries
-                    int cid = State.NextCopyId;
-                    var ts0 = State;
-                    var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));
-                    Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
-                    DetectStaticEntry(nobj, tev.Seq);
-                    DetectReplacementEntry(nobj, tev.Seq);
-                    CheckStory(); // E8a (702.195c)
-                    DetectTokenEntryTriggers(nobj, tev.Seq);
-                    WatchCreated(tev, ts0); // E1: after the CopiedEvent, so watchers see the copy (603.6a, 707.2)
+                    int nid = MakeTokenCopy(snap, top.ControllerIndex, Cards.Get(snap.CopiedDefId).EntersTapped, $"{def.Name} creates a token copy", top.StackId); // 614.12: the copy's definition, not the spell's
                     var ttail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.CopyToken, null, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ttail);
                     if (Paused()) return;

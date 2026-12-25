@@ -144,13 +144,10 @@ public sealed partial class GameEngine
                     {
                         // 603.7a-b: a delayed triggered ability, created now; "the next end step" is this turn's unless it has begun.
                         var link = (ExileLinkCreatedEvent)Append(new ExileLinkCreatedEvent(0, -1, run.Controller, moved, under, "603.7"));
-                        int fireTurn = State.TurnNumber;
-                        int order = TurnStructure.AllSteps.IndexOf(State.Step), fireOrder = TurnStructure.AllSteps.IndexOf(step);
-                        if (order >= 0 && fireOrder >= 0 && order >= fireOrder) fireTurn++;
                         var def = Cards.Get(run.DefId);
                         LastKnownInfo lki = State.Objects.TryGetValue(run.SourceId, out var dso) ? EffectHooks.LastKnownOf(dso, State, Cards) : FallbackLKI(run.DefId, run.Controller);
                         Append(new DelayedTriggerCreatedEvent(0, new DelayedTrigger(State.NextTriggerId, run.Controller, run.DefId, run.SourceId,
-                            $"{def.Name}: return the exiled cards", CardEffect.ReturnLinked, link.Seq, fireTurn, step, lki)));
+                            $"{def.Name}: return the exiled cards", CardEffect.ReturnLinked, link.Seq, TurnOfNext(step), step, lki)));
                         result = RunTail(next, null); return true;
                     }
                     // Cloudshift: now, together (610.3d), each a new object (400.7).

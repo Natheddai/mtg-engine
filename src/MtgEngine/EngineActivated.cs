@@ -654,6 +654,8 @@ public sealed partial class GameEngine
             case CardEffect.DiscardHand: // E10 (701.9a)
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.CopyPermanent when e.Copy != null: // D104 (707.2)
+                return RunCopyToken(run, e, next);
             case CardEffect.CounterStackItem: // ward (701.6a)
                 return RunCounterStackItem(run, e, next);
             case CardEffect.DoubleCounters: // E10 (701.10e)

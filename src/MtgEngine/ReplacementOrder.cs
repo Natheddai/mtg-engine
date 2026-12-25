@@ -97,7 +97,12 @@ internal sealed record InsteadEmissionRemainder(ReplacementEmission Emission, Re
 /// <summary>One zone move's intent (rebuilt fresh at resume; no Seq, no outcome).</summary>
 internal sealed record MoveIntent(int OldObjectId, Zone ToZone, int? CauseStack, string Reason,
     int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy);
-internal sealed record CopyIntent(string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes);
+/// <summary>The copiable values of a permanent (707.2): the card it ultimately is, less the exceptions gathered along the chain of copies (707.9b).</summary>
+internal sealed record CopyIntent(string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes, List<string>? ExceptSupertypes = null)
+{
+    internal CopyEntry Entry(int id, int objectId, int seq)
+        => new(id, objectId, CopiedDefId, ExceptKeywords.ToImmutableOrNull(), ExceptTypes.ToImmutableOrNull(), seq, ExceptSupertypes is { Count: > 0 } s ? s.ToImmutableArray() : null);
+}
 
 /// <summary>Staged 616.1 choice: inputs only. The base event is rebuilt from
 /// the Resume at answer time; the Apply pass runs then, in the chosen order.

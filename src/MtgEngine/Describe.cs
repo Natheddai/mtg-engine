@@ -424,6 +424,7 @@ public static class Describe
                 : $". {Cap(PlayFromExile.Words(e.Word))}, you may play {(e.Amount == null && e.Value == 1 ? "that card" : "those cards")}"),
             CardEffect.DelayedDamage => $"at the beginning of your next end step, {name} deals {e.Value} damage to each opponent for each of those cards that are still exiled", // D99
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
+            CardEffect.CopyPermanent when e.Copy != null => CopyTokens.Text(e, name, KeywordPhrase), // D104 (707.2)
             CardEffect.Proliferate => "proliferate", // E9b (701.34a)
             CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
@@ -708,6 +709,7 @@ public static class Describe
         "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
         "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
         "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
+        LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
         "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
@@ -1100,6 +1102,7 @@ public static class Describe
         {
             TriggerEvent.Upkeep => scoped("At the beginning of your upkeep", "At the beginning of each upkeep"),
             TriggerEvent.EndStep => scoped("At the beginning of your end step", "At the beginning of each end step"),
+            TriggerEvent.BeginningOfCombat => scoped("At the beginning of combat on your turn", "At the beginning of each combat"), // D104 (507.1)
             TriggerEvent.Draw => scoped("Whenever you draw a card", "Whenever a player draws a card"),
             TriggerEvent.FirstMainPhase => scoped("At the beginning of your first main phase", "At the beginning of each player's first main phase"), // G1: 505.1
             TriggerEvent.RollsDice => scoped("Whenever you roll one or more dice", "Whenever a player rolls one or more dice"), // 0.3.30 (706)
@@ -1168,7 +1171,7 @@ public static class Describe
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
-                && t.Event is not (TriggerEvent.CastSpell or TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.RollsDice or TriggerEvent.GainsLife))
+                && t.Event is not (TriggerEvent.CastSpell or TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.BeginningOfCombat or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.RollsDice or TriggerEvent.GainsLife))
                 return EffectClause(p, "it", db, t.TargetSpec, eventKind)?.Replace("it get ", "it gets ").Replace("it gain ", "it gains ");
             return EffectClause(p, name, db, t.TargetSpec, eventKind);
         }

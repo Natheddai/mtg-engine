@@ -131,6 +131,7 @@ public static class EffectHooks
         if (!cards.TryGet(e.CopiedDefId, out var copied) || copied == null) return false;
         var noKw = e.ExceptKeywords;
         var noTy = e.ExceptTypes;
+        bool plain = e.ExceptSupertypes is { } noSu && noSu.Contains(CopyTokens.Legendary); // D104 (707.9b)
         def = copied with
         {
             Keywords = copied.Keywords == null ? null
@@ -139,6 +140,7 @@ public static class EffectHooks
                 : copied.Types.Where(t => noTy == null || !noTy.Value.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
             Subtypes = copied.Subtypes == null ? null
                 : copied.Subtypes.Where(t => noTy == null || !noTy.Value.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
+            IsLegendary = copied.IsLegendary && !plain,
         };
         return true;
     }
@@ -146,23 +148,17 @@ public static class EffectHooks
     /// <summary>Snapshot the copiable values of a copy target (CR 707.2):
     /// the ULTIMATE printed definition (copy chains resolve here, exceptions
     /// union across the chain) plus this copy's own 707.2 exceptions.</summary>
-    public static (string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes) CopySnapshot(
-        GameObject target, GameState state, List<string>? exceptKeywords, List<string>? exceptTypes)
+    internal static CopyIntent CopySnapshot(GameObject target, GameState state, List<string>? exceptKeywords, List<string>? exceptTypes)
     {
-        string defId = target.DefinitionId;
-        var kw = new List<string>();
-        var ty = new List<string>();
-        var e = CopyEntryFor(target, state);
-        if (e != null)
-        {
-            defId = e.CopiedDefId;
-            if (e.ExceptKeywords != null) kw.AddRange(e.ExceptKeywords);
-            if (e.ExceptTypes != null) ty.AddRange(e.ExceptTypes);
-        }
-        if (exceptKeywords != null) kw.AddRange(exceptKeywords);
-        if (exceptTypes != null) ty.AddRange(exceptTypes);
-        return (defId, kw, ty);
+        var c = CopyValues(target.DefinitionId, CopyEntryFor(target, state));
+        if (exceptKeywords != null) c.ExceptKeywords.AddRange(exceptKeywords);
+        if (exceptTypes != null) c.ExceptTypes.AddRange(exceptTypes);
+        return c;
     }
+
+    /// <summary>The same from a definition and the copy effect on it, live or last known (D104).</summary>
+    internal static CopyIntent CopyValues(string definitionId, CopyEntry? e)
+        => new(e?.CopiedDefId ?? definitionId, e?.ExceptKeywords?.ToList() ?? new(), e?.ExceptTypes?.ToList() ?? new(), e?.ExceptSupertypes?.ToList());
 
     /// <summary>Static-entry match (0.3.0, slice A2): the entry's pre-0.6 word stands for its `staticAffected` selector
     /// (v06 shorthand table), evaluated by `Selectors` over the caller's characteristics view (I21). The entry keeps the word,
@@ -998,7 +994,7 @@ public static class EffectHooks
         return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, Ctl(obj, state, cards, StoredCtl.Lki), // I23: who controlled it (603.10a)
             obj.Tapped, obj.Damage, FullPower(obj, state, cards), FullToughness(obj, state, cards),
             obj.PlusOneCounters, leg,
-            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att, obj.Zone == Zone.Battlefield ? HostOf(obj, state)?.Id : null, colors);
+            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att, obj.Zone == Zone.Battlefield ? HostOf(obj, state)?.Id : null, colors, obj.Zone == Zone.Battlefield ? CopyEntryFor(obj, state) : null);
     }
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as

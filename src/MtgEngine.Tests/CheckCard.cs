@@ -797,7 +797,7 @@ public static class CheckCard
         if (blockedOrHurt && cantAttack && !blocks) throw new Exception("creature has a becomes-blocked/damage trigger but cannot attack");
         if (blockedOrHurt && !cantAttack && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: true);
         if (blocks && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: false);
-        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase)) // G1: FirstMainPhase
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.BeginningOfCombat)) // G1: FirstMainPhase
         {
             int t0 = eng.State.TurnNumber;
             TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t0 + 2 && e.State.Step == TurnStep.Main1
@@ -945,9 +945,11 @@ public static class CheckCard
         var t = triggers[0];
         string sub = First(t.Source!.Subtypes, t.Source.AnySubtypes), type = First(t.Source.Types, t.Source.AnyTypes);
         if (type == "") type = SubtypeTable.Normalize(sub) == SubtypeTable.Normalize("Equipment") ? "Artifact" : "Creature";
+        var sups = t.Source.Supertypes.IsDefaultOrEmpty ? Array.Empty<string>() : t.Source.Supertypes.ToArray(); // D104: "another nontoken legendary permanent"
+        if (sups.Length > 0 && t.TargetSpec != null) return null; // it may have nothing to target (603.3d): Loran, Disciple of History
         var blank = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.40\",\"cards\":[{\"id\":\"check_blank\",\"oracleId\":\"check_blank\",\"name\":\"Check Blank\",\"manaCost\":\"{1}\",\"types\":[\"" + type + "\"]"
-            + (sub == "" ? "" : ",\"subtypes\":[\"" + sub + "\"]") + (type == "Creature" ? ",\"power\":1,\"toughness\":3" : "") + "}]}").All.First();
-        var view = new CharView(0, blank.Types ?? new List<string>(), (blank.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), Array.Empty<string>(), false);
+            + (sups.Length == 0 ? "" : ",\"supertypes\":[\"" + string.Join("\",\"", sups) + "\"]") + (sub == "" ? "" : ",\"subtypes\":[\"" + sub + "\"]") + (type == "Creature" ? ",\"power\":1,\"toughness\":3" : "") + "}]}").All.First();
+        var view = new CharView(0, blank.Types ?? new List<string>(), (blank.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), sups, false);
         if (!blank.Supported || !Selectors.Matches(t.Source with { Controller = null, Other = false }, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0))) return null;
         var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005, oppDeck: t.Source.Controller == "opponent" ? OppDeck.Concat(TestHelpers.Deck((blank.Id, 6))).ToList() : null); // the entry must be the opponent's for "an opponent controls"
         TestHelpers.KeepAllMulligans(eng);
