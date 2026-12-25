@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.27.0)
+# Player surface (`PlayerApi` 1.28.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -607,6 +607,20 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - **`EntryChoiceRequest` with `EntryKind` `riot`** (702.136a; Rhythm of the Wild): the creature is about to enter and its controller picks one of `Options`: `+1/+1 counter` or `haste`. `AllowNone` is false. A creature with riot twice gets the question twice. The answer is a word of `Options`, as for a color.
 - **The subtype `every creature type`** (702.73a; changeling): a card or permanent with changeling lists it among its subtypes, after the printed ones. Show it as it is, and treat it as having each creature type.
 - **"Can't be countered"** (101.2): a counterspell may still target such a spell. It resolves, and the spell stays on the stack.
+
+## 4w. Planeswalkers (1.28.0; D107)
+
+Nothing changes for a program while no opponent has a planeswalker: every new field is then null and left out of the JSON.
+
+- **`AttackerOption.Planeswalkers`** (508.1b): the planeswalkers this creature may be declared as attacking instead of a player: `ObjectId`, `Defender` (the opponent who controls it) and `Cost` (null: free). To attack one, answer `new AttackAssignment(creature, Defender) { PlaneswalkerId = ObjectId }`. A planeswalker with another
+  player's index, or something that isn't one, is refused with a reason.
+- **A program that rebuilds an attack must copy `PlaneswalkerId`**: from `Suggested`, from `AttackCostRequest.Assignments`, and into a `CombatProposal` for a declared attack (otherwise the preview answers that it isn't the attack that was declared).
+- **`AttackerOption.MustAttackPlaneswalkers`**: with `MustAttack`, the planeswalkers that obey as many requirements. The first player of `MustAttack` is then not always free to attack; `Suggested` always is. `MustAttack` itself is still never empty.
+- **Loyalty abilities** are ordinary `ActivateAbility` offers at sorcery speed, with `AvailableAction.LoyaltyChange` (+1, 0, −2). After one, that permanent offers none this turn. One that adds mana is no mana ability.
+- **`PermanentView.Loyalty`**, **`AttackingPlaneswalker`** (`AttackingPlayer` is its controller; null again once it has left combat), **`AttackerInfo.PlaneswalkerId`** for the blocking player; **`CardFactsView.Loyalty`** and **`AbilityLoyalty`** (one entry for each of `Abilities`).
+- **`CombatPreview.Planeswalkers`**: loyalty before and after, the damage dealt and whether it dies. A planeswalker that is no creature isn't listed among `Creatures`, and damage to it is no damage to a player.
+- **`PermanentView.Text`**: this permanent's own text when it differs from its card's: a token of Helm of the Host "isn't legendary". Null: show the card's text.
+- Events: `DamageDealtEvent.LoyaltyLost` and `Unmarked`; `CounterChangedEvent` with the kind `loyalty`; `Loyalty` on `AbilityActivatedEvent`; the state-based action `704.5i`.
 
 ## 5. Runner checks without `State`
 ```csharp
