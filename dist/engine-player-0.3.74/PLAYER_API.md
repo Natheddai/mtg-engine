@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.28.0)
+# Player surface (`PlayerApi` 1.29.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -621,6 +621,17 @@ Nothing changes for a program while no opponent has a planeswalker: every new fi
 - **`CombatPreview.Planeswalkers`**: loyalty before and after, the damage dealt and whether it dies. A planeswalker that is no creature isn't listed among `Creatures`, and damage to it is no damage to a player.
 - **`PermanentView.Text`**: this permanent's own text when it differs from its card's: a token of Helm of the Host "isn't legendary". Null: show the card's text.
 - Events: `DamageDealtEvent.LoyaltyLost` and `Unmarked`; `CounterChangedEvent` with the kind `loyalty`; `Loyalty` on `AbilityActivatedEvent`; the state-based action `704.5i`.
+
+## 4x. The first planeswalker cards (1.29.0; D108)
+
+Every new field is null and left out of the JSON unless one of these cards asks.
+
+- **`AbilityTargetsRequest.Min` 0** ("up to one target"): `Targets` may be empty, and that is a real choice. Absent: exactly one, as before. With no legal target there is no question.
+- **`ChooseObjectsRequest.Min` 0** ("each player may choose"): `Chosen` may be empty. Absent: exactly `Count`. **`Earlier`**: what the players before chose; the same may be chosen again.
+- **`ChooseObjectsRequest.ForPlayer`**: whose creatures the options are. The player asked chooses the one that player **keeps**; the others are sacrificed. So choose your best for yourself and the weakest for an opponent.
+- **`AttackablePlaneswalker.MaxAttackers`**: the most creatures that can attack this planeswalker in this combat; more are refused with 508.1c, and the same question stands.
+- **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these goaded creatures must attack; no `AttackerOption.MustAttack` is set then. `Suggested` is one legal declaration.
+- **Loyalty abilities at instant speed**: The Wandering Emperor offers hers on any player's turn while she entered this turn. A program that looks for loyalty offers only in its own main phase misses them.
 
 ## 5. Runner checks without `State`
 ```csharp

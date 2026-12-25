@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.74, ruling ENGINE-2026-12-24-planeswalkers, slice 2: the first planeswalker cards: "up to one target", exile until its owner's end step, one creature kept for each player, each player may choose, an attack limit (schema v0.46, D108)
-- The Wandering Emperor, The Eternal Wanderer, Banishing Slash, Druid of Purification; the time 0.3.73 cost is won back: REPORT.
+- The Wandering Emperor, The Eternal Wanderer, Banishing Slash, Druid of Purification; the time 0.3.73 cost is won back: `reports/2026-12-25-9424c89.md`.
 
 ## 0.3.73, ruling ENGINE-2026-12-24-planeswalkers, slice 1: planeswalkers, the rule: loyalty, loyalty abilities, attacking and damaging them (schema v0.46, D107)
 - The rule for the cards of slice 2; the text of a token copy that isn't legendary: `reports/2026-12-25-71d62ca.md`.
