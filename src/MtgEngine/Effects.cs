@@ -33,7 +33,7 @@ public interface IReplacementEffect
 /// <summary>I23 site groups (ablation seams).</summary>
 [Flags] internal enum StoredCtl { None = 0, Triggers = 1, Combat = 2, Protection = 4, Actions = 8, Conditions = 16, Replacement = 32, Layers = 64, Lki = 128 }
 
-public static class EffectHooks
+public static partial class EffectHooks
 {
     private static readonly List<IContinuousEffect> _continuous = new();
     private static readonly List<IReplacementEffect> _replacement = new();
@@ -280,6 +280,17 @@ public static class EffectHooks
             return new StaticCond(k, r.TryGetProperty("selector", out var s) ? Selectors.Parse(s) : null,
                 r.TryGetProperty("whose", out var w) ? w.GetString() : null, r.TryGetProperty("atLeast", out var al) ? al.GetInt32() : 1);
         });
+        // Only these two read characteristics (the others are cheaper than a look in the memo); the layer-2/4 pass answers for its own running values.
+        var memo = !inPass && c.Kind is "host" or "controls" ? ReadMemoFor(src, state, cards) : null;
+        if (memo == null) return ConditionHoldsNow(c, src, you, state, cards, inPass);
+        if (memo.Condition(src.Id, you, c) is bool known) return known;
+        bool holds = ConditionHoldsNow(c, src, you, state, cards, inPass);
+        memo.KeepCondition(src.Id, you, c, holds);
+        return holds;
+    }
+
+    private static bool ConditionHoldsNow(StaticCond c, GameObject src, int you, GameState state, CardDatabase cards, bool inPass)
+    {
         var ctx = new SelectorContext(src.Id, you, HostOf(src, state)?.Id);
         switch (c.Kind)
         {
@@ -320,26 +331,38 @@ public static class EffectHooks
     /// agree. L5+ see the fully derived values.</summary>
     public static bool EntryAppliesTo(ContinuousEffectEntry e, GameObject obj, GameState state, CardDatabase cards)
     {
-        int layer = LayerOf(e.Node);
+        int layer = e.Layer;
         if (layer is 2 or 4) return AppliedLayerEntries(obj, layer, state, cards).Any(a => a.Id == e.Id);
         return EntryAppliesTo(e, obj, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
     }
 
     /// <summary>Entries of layer 5, 6 or 7 for one object, in timestamp order (613.7). Layers 2 and 4 are ordered only by
-    /// `LayerPass` (613.8, I11); asking for them here is an engine bug.</summary>
-    private static List<ContinuousEffectEntry> LayerEntriesFor(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
+    /// `LayerPass` (613.8, I11); asking for them here is an engine bug. <paramref name="controller"/> and <paramref name="types"/> are
+    /// the object's derived ones, so the answer is one per (state, object, layer) and the memo may keep it: callers only read it.</summary>
+    private static ContinuousEffectEntry[] LayerEntriesFor(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
     {
         if (layer is 2 or 4) throw new ArgumentException("layers 2 and 4 are ordered by LayerPass only (613.8, I11)", nameof(layer));
-        var ops = new List<ContinuousEffectEntry>();
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).Entries(layer) is { } known) return known;
+        var ops = LayerEntriesNow(obj, layer, controller, types, state, cards);
+        memo?.Of(obj.Id).Keep(layer, ops);
+        return ops;
+    }
+
+    private static ContinuousEffectEntry[] LayerEntriesNow(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
+    {
+        List<ContinuousEffectEntry>? ops = null;
         foreach (var e in state.ContinuousEffects)
         {
             // Layer 7 groups 7a/7b/7c (71/72/73) so define/set/modify order together.
-            if (layer == 7 ? LayerOf(e.Node) is not (71 or 72 or 73) : LayerOf(e.Node) != layer) continue;
+            if (layer == 7 ? e.Layer is not (71 or 72 or 73) : e.Layer != layer) continue;
             if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
-            ops.Add(e);
+            (ops ??= new()).Add(e);
         }
-        return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToList() // TEST-ONLY ablation (Batch6bTests)
-            : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToList();
+        if (ops == null) return Array.Empty<ContinuousEffectEntry>();
+        if (ops.Count == 1) return new[] { ops[0] };
+        return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToArray() // TEST-ONLY ablation (Batch6bTests)
+            : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToArray();
     }
     /// <summary>TEST-ONLY ablations (0.3.51, Batch6bTests): a resolution group entry applies to every permanent (its set read live, not
     /// locked, 611.2c); layer 5-7 entries in reverse timestamp order (613.7).</summary>
@@ -372,7 +395,7 @@ public static class EffectHooks
 
     private static bool HasLayer24(GameState state)
     {
-        foreach (var e in state.ContinuousEffects) if (LayerOf(e.Node) is 2 or 4) return true;
+        foreach (var e in state.ContinuousEffects) if (e.Layer is 2 or 4) return true;
         return false;
     }
 
@@ -445,7 +468,7 @@ public static class EffectHooks
             }
             return false;
         }
-        var rem2 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 2).ToList();
+        var rem2 = state.ContinuousEffects.Where(e => e.Layer == 2).ToList();
         while (rem2.Count > 0)
         {
             var afters = rem2.ToDictionary(f => f.Id, f => After2(f, R));
@@ -474,7 +497,7 @@ public static class EffectHooks
             foreach (var x in objs) if (A4(f, x, tt)) n[x] = ChangeTypes(tt[x], f.RemoveTypes, f.AddTypes);
             return n;
         }
-        var rem4 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 4).ToList();
+        var rem4 = state.ContinuousEffects.Where(e => e.Layer == 4).ToList();
         while (rem4.Count > 0)
         {
             var afters = rem4.ToDictionary(f => f.Id, f => After4(f, T));
@@ -639,7 +662,14 @@ public static class EffectHooks
     /// Imprisoned / Song intra-application tiebreak, stated globally: no real
     /// card needs grant-then-retract, so no per-effect flag). Later-timestamp
     /// strippers clear earlier grants; later grants re-add after strippers.</summary>
-    public static HashSet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards) => WalkKeywords(obj, state, cards, null);
+    public static IReadOnlySet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).Keywords is { } known) return known; // read-only for every caller: it is the memo's own
+        var now = WalkKeywords(obj, state, cards, null);
+        if (memo != null) memo.Of(obj.Id).Keywords = now;
+        return now;
+    }
 
     /// <summary>The one layer-6 keyword walk. <paramref name="wards"/>, when given, receives each instance of ward ("ward:{cost}") with the
     /// application that granted it: the set returned keeps one of two equal grants.</summary>
@@ -655,8 +685,8 @@ public static class EffectHooks
         if (wards != null && def0?.WardCost is { } printedWard) wards.Add((Keywords.WardPrefix + printedWard, "printed"));
         var ops = LayerEntriesFor(obj, 6, controller, types, state, cards);
         // Same-application ties: grants before that application's own removals.
-        var grantsFirst = ops.OrderBy(e => EffectiveTimestamp(e, state))
-            .ThenBy(e => e.Node is "grantKeyword" ? 0 : 1).ToList();
+        var grantsFirst = ops.Length < 2 ? ops : ops.OrderBy(e => EffectiveTimestamp(e, state))
+            .ThenBy(e => e.Node is "grantKeyword" ? 0 : 1).ToArray();
         foreach (var e in grantsFirst)
         {
             string g = AbilityGroup(e);
@@ -889,9 +919,21 @@ public static class EffectHooks
     /// timestamp. A list, because equal grants are separate abilities (Plate Armor, Wizards ruling 2021-07-23).</summary>
     public static List<ManaCost> WardCosts(GameObject obj, GameState state, CardDatabase cards)
     {
+        if (!AnyWard(obj, state, cards)) return new List<ManaCost>();
         var wards = new List<(string Keyword, string Group)>();
         WalkKeywords(obj, state, cards, wards);
         return wards.Select(w => ManaCost.Parse(w.Keyword.Substring(Keywords.WardPrefix.Length))).ToList();
+    }
+
+    /// <summary>Whether anything gives this permanent ward at all, before removals: its card, or a layer-6 grant. Not read from the keyword set, which
+    /// keeps one of two equal grants, so it can be empty of ward while one is left.</summary>
+    private static bool AnyWard(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (TryEffectiveDef(obj, state, cards, out var def) && def?.WardCost != null) return true;
+        var (types, _) = DerivedTypes(obj, state, cards);
+        foreach (var e in LayerEntriesFor(obj, 6, DerivedController(obj, state, cards), types, state, cards))
+            if (e.Node == "grantKeyword" && e.Keyword?.StartsWith(Keywords.WardPrefix, StringComparison.Ordinal) == true) return true;
+        return false;
     }
 
     /// <summary>Information for a player (TargetOption, PermanentView): what an opponent who targets this permanent will be asked to pay in all,
@@ -912,6 +954,15 @@ public static class EffectHooks
     /// a 7b set, so Humility-then-Rancor and Rancor-then-Humility are both 3/1;
     /// only the layer-6 grant (trample) differs by timestamp.</summary>
     public static (int power, int toughness) LayeredPT(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).PT is { } known) return known;
+        var now = LayeredPTNow(obj, state, cards);
+        if (memo != null) memo.Of(obj.Id).PT = now;
+        return now;
+    }
+
+    private static (int power, int toughness) LayeredPTNow(GameObject obj, GameState state, CardDatabase cards)
     {
         int p = 0, t = 0;
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null)

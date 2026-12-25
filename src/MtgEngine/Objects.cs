@@ -245,9 +245,9 @@ public sealed record DelayedTrigger(
 /// are deltas for pump/modifyPT and constants for definePT/setPT. New optional
 /// fields default to null so older v2 logs (pump-only entries) still fold.</summary>
 public sealed record ContinuousEffectEntry(
-    int Id, // deterministic, stated in ContinuousCreatedEvent (validated like trigger ids)
-    int SourceObjectId, // permanent whose static ability generated this entry
-    string SourceDefId, // definition id of the source (diagnostics; behavior reads the entry)
+    [property: JsonPropertyOrder(-4)] int Id, // deterministic, stated in ContinuousCreatedEvent (validated like trigger ids)
+    [property: JsonPropertyOrder(-3)] int SourceObjectId, // permanent whose static ability generated this entry
+    [property: JsonPropertyOrder(-2)] string SourceDefId, // definition id of the source (diagnostics; behavior reads the entry)
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
     int Power, // power delta/constant (+N)
     int Toughness, // toughness delta/constant (+N)
@@ -272,7 +272,14 @@ public sealed record ContinuousEffectEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceZone = null,      // 0.3.36: "graveyard" (113.6b, Anger); null = battlefield
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GrantIndex = null,         // 0.3.36: grantAbility: index into the source definition's GrantedAbilities
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Amounts = null          // 0.3.45: modifyPT's computed amounts (v0.6 JSON), read in layer 7c
-);
+)
+{
+    [JsonPropertyOrder(-1)] // written out here it would come last: the JSON keeps its order
+    public string Node { get; init { field = value; Layer = EffectHooks.LayerOf(value); } } = Node;
+    /// <summary>The node's layer (EffectHooks.LayerOf), settled whenever the node is, so never a value that comes later (this record is compared by value).
+    /// Not in the JSON (not public).</summary>
+    internal int Layer { get; private init; } = EffectHooks.LayerOf(Node);
+}
 
 /// <summary>One active replacement effect (CR 614-616; hook slice carries the
 /// permanent-based replacements). Lives in GameState.ReplacementEffects, which
