@@ -20,7 +20,11 @@ public sealed record BlockerOrderProposal(int AttackerId, ImmutableArray<int> Or
 /// Unexpected in Flags) and the outcomes are as far as it got.</summary>
 public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvanced,
     ImmutableArray<CreatureOutcome> Creatures, ImmutableArray<PlayerOutcome> Players,
-    ImmutableArray<PreviewChoice> Choices, ImmutableArray<PreviewFlag> Flags, bool Complete);
+    ImmutableArray<PreviewChoice> Choices, ImmutableArray<PreviewFlag> Flags, bool Complete)
+{
+    /// <summary>1.28.0 (D107): each planeswalker attacked or damaged in this combat; empty when there is none.</summary>
+    public ImmutableArray<PlaneswalkerOutcome> Planeswalkers { get; init; } = ImmutableArray<PlaneswalkerOutcome>.Empty;
+}
 public sealed record CreatureOutcome(int ObjectId, string DefinitionId, int Controller,
     int? PowerWhenDamageBegins, int? ToughnessWhenDamageBegins,
     ImmutableArray<DamageLine> Dealt, ImmutableArray<DamageLine> Taken,
@@ -277,12 +281,13 @@ public sealed partial class GameEngine
         if (Pending is not DeclareAttackersRequest && State.ActivePlayer == p.AttackingSeat && CombatStep(State.Step)
             && State.Combat is { } c0 && c0.AttackingPlayer == p.AttackingSeat)
         {
-            var declared = c0.Attackers.Select(a => new AttackAssignment(a.AttackerId, a.DefenderPlayerIndex)).ToHashSet();
+            var declared = c0.Attackers.Select(a => new AttackAssignment(a.AttackerId, a.DefenderPlayerIndex) { PlaneswalkerId = a.PlaneswalkerId }).ToHashSet(); // D107
             var asked = p.Attacks.ToHashSet();
             if (!declared.SetEquals(asked))
             {
-                var missing = declared.Except(asked).Select(a => $"#{a.AttackerId}→{a.DefenderPlayerIndex}");
-                var extra = asked.Except(declared).Select(a => $"#{a.AttackerId}→{a.DefenderPlayerIndex}");
+                static string Name(AttackAssignment a) => $"#{a.AttackerId}→{a.DefenderPlayerIndex}{(a.PlaneswalkerId is int w ? $" (planeswalker #{w})" : "")}";
+                var missing = declared.Except(asked).Select(Name);
+                var extra = asked.Except(declared).Select(Name);
                 res.Illegal = $"Attackers are already declared this combat; the proposal must name them (missing: {string.Join(", ", missing)}; not declared: {string.Join(", ", extra)}).";
                 return res;
             }
@@ -568,7 +573,7 @@ public sealed partial class GameEngine
             if (_log[k] is DamageDealtEvent dd)
             {
                 if (at.Objects.TryGetValue(dd.SourceObjectId, out var so) && so.Zone == Zone.Battlefield) Add(dd.SourceObjectId);
-                if (dd.RecipientObjectId is int ro) Add(ro);
+                if (dd.RecipientObjectId is int ro && !dd.Unmarked) Add(ro); // D107: a planeswalker is in Planeswalkers, not among the creatures
             }
 
         var creatures = ImmutableArray.CreateBuilder<CreatureOutcome>();
@@ -645,7 +650,7 @@ public sealed partial class GameEngine
             players.Add(new PlayerOutcome(ps.Index, at.Players[ps.Index].Life, ps.Life, combatTaken, gained, cd, ps.PoisonCounters, lose, reason, lostBefore));
         }
         return new CombatPreview(true, null, d.TurnsAdvanced, creatures.ToImmutable(), players.ToImmutable(),
-            run.Choices.ToImmutableArray(), run.Flags.ToImmutableArray(), d.Complete);
+            run.Choices.ToImmutableArray(), run.Flags.ToImmutableArray(), d.Complete) { Planeswalkers = PlaneswalkerOutcomes(at, combatFrom) };
     }
 
     private static int StepNumber(TurnStep s) => s switch { TurnStep.FirstStrikeDamage => 1, TurnStep.CombatDamage => 2, _ => 0 };
@@ -658,7 +663,7 @@ public sealed partial class GameEngine
         FlagSuffix();
         var list = ImmutableArray.CreateBuilder<AttackerBlockOptions>();
         if (State.Combat is { } c && c.AttackingPlayer == p.AttackingSeat)
-            foreach (var a in c.Attackers.Where(a => !a.RemovedFromCombat))
+            foreach (var a in c.Attackers.Where(c.InCombat))
             {
                 if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
                 var req = d.BlockRequests.LastOrDefault(r => r.PlayerIndex == a.DefenderPlayerIndex);

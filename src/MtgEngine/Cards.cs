@@ -208,7 +208,11 @@ public sealed record AbilityCosts(
     string? SacrificeSelector = null, // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Exert = false, // E10 (701.43a): "exert this permanent"
     NamedCounter? RemoveNamed = null,    // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RemoveXKind = null); // D102 (107.3a): "remove X [kind] counters from ~"; once X is chosen it reads as RemoveNamed or RemoveP1P1
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RemoveXKind = null) // D102 (107.3a): "remove X [kind] counters from ~"; once X is chosen it reads as RemoveNamed or RemoveP1P1
+{
+    /// <summary>D107 (606.4): a loyalty ability's cost: how many loyalty counters are put on (+) or removed (−) from this permanent; null: not a loyalty ability.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Loyalty { get; init; }
+}
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
 /// (Effect/Value/TargetsRequired/TargetType/TargetPlayer/CounterKind, via the spell triple table); AddMana carries a color or a
@@ -659,6 +663,9 @@ public sealed record CardDefinition(
     /// <summary>D101 (702.34a): the flashback cost, or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public FlashbackDef? Flashback { get; init; }
 
+    /// <summary>D107 (306.5a): a planeswalker's printed loyalty, or null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Loyalty { get; init; }
+
     /// <summary>D103 (301.5b): "can be attached only to a [selector]" (JSON) on an Equipment, or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AttachOnlyTo { get; init; }
 
@@ -677,6 +684,7 @@ public sealed record CardDefinition(
     public bool IsLand => HasType("Land");
     public bool IsCreature => HasType("Creature");
     public bool IsArtifact => HasType("Artifact"); // AE (301)
+    public bool IsPlaneswalker => HasType(Planeswalkers.Type); // D107 (306)
     public bool IsEnchantment => HasType("Enchantment"); // T1: a non-Aura enchantment (303.1, 303.2)
     public bool IsInstant => HasType("Instant");
     public bool IsSpell => IsInstant || HasType("Sorcery");

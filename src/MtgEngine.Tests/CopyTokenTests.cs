@@ -78,7 +78,7 @@ public static class CopyTokenTests
         try { LeaveForced.Until(eng, e => e.Pending is OptionalEffectRequest); } finally { TestHelpers.AutoOptionalUse = was; }
         return (OptionalEffectRequest)eng.Pending!;
     }
-    private static void Pay(GameEngine eng, bool yes = true)
+    internal static void Pay(GameEngine eng, bool yes = true)
     {
         var q = Asked(eng); Ok(eng.SubmitDecision(new OptionalEffectResponse(q.RequestId, q.PlayerIndex, yes)));
         if (eng.Pending is ManaSourcesRequest ms) Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested)));

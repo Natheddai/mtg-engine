@@ -23,8 +23,8 @@ public sealed partial class GameEngine
     internal static bool TestAttackCostReread { get; set; }
 
     /// <summary>508.1d, 508.1h: what one creature attacking <paramref name="defender"/> costs: every attackCost of a permanent that
-    /// player controls (several add up, Norn's Annex ruling 2011-06-01).</summary>
-    internal ManaCost AttackCostOf(int defender)
+    /// player controls (several add up, Norn's Annex ruling 2011-06-01). D107: attacking a planeswalker of theirs costs only what covers "you or planeswalkers you control".</summary>
+    internal ManaCost AttackCostOf(int defender, bool planeswalker = false)
     {
         var total = ManaCost.Zero;
         if (TestNoAttackCost) return total;
@@ -32,7 +32,7 @@ public sealed partial class GameEngine
         {
             if (!State.Objects.TryGetValue(id, out var o) || Ctl(o) != defender) continue;
             foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards))
-                if (rs.Node == "attackCost" && rs.Cost != null)
+                if (rs.Node == "attackCost" && rs.Cost != null && (!planeswalker || rs.Player == Planeswalkers.Covers || Planeswalkers.Off(Planeswalkers.Ablation.YouCoversThem)))
                     for (int n = rs.Per == null ? 1 : CountMatching(rs.Per, id, defender); n > 0; n--) total = Costs.Add(total, rs.Cost); // E10 (508.1h): "{X}, where X is the number of ..."
         }
         return total;
@@ -42,10 +42,11 @@ public sealed partial class GameEngine
     private ManaCost AttackCostTotal(ImmutableArray<AttackAssignment> assignments)
     {
         var total = ManaCost.Zero;
-        var perDefender = new Dictionary<int, ManaCost>();
+        var perDefender = new Dictionary<(int, bool), ManaCost>();
         foreach (var a in assignments)
         {
-            if (!perDefender.TryGetValue(a.DefenderPlayerIndex, out var c)) perDefender[a.DefenderPlayerIndex] = c = AttackCostOf(a.DefenderPlayerIndex);
+            var what = (a.DefenderPlayerIndex, a.PlaneswalkerId != null);
+            if (!perDefender.TryGetValue(what, out var c)) perDefender[what] = c = AttackCostOf(what.DefenderPlayerIndex, what.Item2);
             if (!c.IsZero) total = Costs.Add(total, c);
         }
         return total;
@@ -142,7 +143,7 @@ public sealed partial class GameEngine
     /// <summary>The AttackCosts an AttackerOption carries (null when no foe has an attackCost).</summary>
     private ImmutableArray<ManaCost>? AttackCostsFor(ImmutableArray<int> foes)
     {
-        var costs = foes.Select(AttackCostOf).ToImmutableArray();
+        var costs = foes.Select(p => AttackCostOf(p)).ToImmutableArray();
         return costs.All(c => c.IsZero) ? null : costs;
     }
 }

@@ -101,7 +101,7 @@ public static class ModesTests
     }
     private static void Rich(GameEngine eng, int p) { foreach (var c in new[] { ManaColor.White, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, p, c, 6)); }
     /// <summary>The player casts the card with these choices; its stack id.</summary>
-    private static int CastM(GameEngine eng, int p, string id, int[]? modes, int? gift = null, params int[] targets)
+    internal static int CastM(GameEngine eng, int p, string id, int[]? modes, int? gift = null, params int[] targets)
     {
         int h = Put(eng, p, id, Zone.Hand); PassTo(eng, p); Rich(eng, p);
         Say(eng, Start(eng, p, h, -1), modes, gift, targets);

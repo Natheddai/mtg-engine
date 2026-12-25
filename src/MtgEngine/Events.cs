@@ -118,7 +118,11 @@ public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq
 
 /// <summary>D98 (734.1): an activation that could no longer be paid was taken back: what the activation event (<paramref name="ActivationSeq"/>) did is undone.
 /// StackId is null for a mana ability. The mana made meanwhile stays.</summary>
-public sealed record ActivationReversedEvent(int Seq, int ActivationSeq, int? StackId, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn, bool Equip, ImmutableArray<int> DroppedTriggers) : GameEvent(Seq);
+public sealed record ActivationReversedEvent(int Seq, int ActivationSeq, int? StackId, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn, bool Equip, ImmutableArray<int> DroppedTriggers) : GameEvent(Seq)
+{
+    /// <summary>D107 (606.3): a loyalty ability: the permanent's one loyalty activation this turn (a fact, I3).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Loyalty { get; init; }
+}
 /// <summary>D98 (734.1, 508.1): a declaration of attackers whose cost could no longer be paid was taken back; the player declares again.</summary>
 public sealed record AttackReversedEvent(int Seq, int DeclaredSeq, int Player, ImmutableArray<AttackedBefore> Attackers, ImmutableArray<int> DroppedTriggers) : GameEvent(Seq);
 /// <summary>One attacker as it was before: the turn it last attacked, and whether the declaration tapped it.</summary>
@@ -135,6 +139,8 @@ public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePer
 {
     /// <summary>E9a: an equip ability (702.6), counted for "the first equip ability you activate each turn" (a fact, I3).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Equip { get; init; }
+    /// <summary>D107 (606.3): a loyalty ability: the permanent's one loyalty activation this turn (a fact, I3).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Loyalty { get; init; }
 }
 /// <summary>0.3.2 (slice B2): a mana ability was activated (605.3b: no stack). Logged before its costs, for the audit trail
 /// and the once-each-turn use (602.5b).</summary>
@@ -302,6 +308,10 @@ public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceCon
 {
     /// <summary>D100 (608.2h, 113.7a): the colours a source that has left last had, stated by the engine; absent while the source is there, and for a colourless one.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? GoneColors { get; init; }
+    /// <summary>D107 (120.3c, 306.8): how many loyalty counters a planeswalker loses to it (never more than it has); absent for any other recipient.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? LoyaltyLost { get; init; }
+    /// <summary>D107 (120.3e): no damage is marked: the recipient is a planeswalker and not a creature. Absent otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Unmarked { get; init; }
 }
 /// <summary>
 /// A token entered the battlefield under a player's control (one-shot createToken).
@@ -904,6 +914,7 @@ public static class EventApplier
             throw new InvalidOperationException($"AbilityActivated: item kind {it.Kind}.");
         var uses = s.ActivationsThisTurn;
         if (e.OncePerTurn) uses = (uses ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(it.SourceObjectId, it.AbilityIndex));
+        if (e.Loyalty) uses = (uses ?? ImmutableList<ActivationUse>.Empty).Add(ActivationUse.OfLoyalty(it.SourceObjectId)); // D107 (606.3)
         if (e.Equip) s = s with { Players = s.Players.SetItem(it.ControllerIndex, s.Players[it.ControllerIndex] with { EquipsThisTurn = s.Players[it.ControllerIndex].EquipsThisTurn + 1 }) }; // E9a
         return s with { NextStackId = s.NextStackId + 1, Stack = s.Stack.Add(it), ActivationsThisTurn = uses };
     }
@@ -913,6 +924,7 @@ public static class EventApplier
     {
         s = DropTriggers(s, e.DroppedTriggers);
         if (e.OncePerTurn) s = s with { ActivationsThisTurn = s.ActivationsThisTurn?.Remove(new ActivationUse(e.SourceObjectId, e.AbilityIndex)) is { IsEmpty: false } left ? left : null };
+        if (e.Loyalty) s = s with { ActivationsThisTurn = s.ActivationsThisTurn?.Remove(ActivationUse.OfLoyalty(e.SourceObjectId)) is { IsEmpty: false } rest ? rest : null }; // D107
         if (e.Equip) s = s with { Players = s.Players.SetItem(e.Player, s.Players[e.Player] with { EquipsThisTurn = s.Players[e.Player].EquipsThisTurn - 1 }) };
         return e.StackId is int id ? s with { Stack = s.Stack.RemoveAll(i => i.StackId == id) } : s;
     }
@@ -1166,7 +1178,7 @@ public static class EventApplier
 
     private static GameState ApplyAttackers(GameState s, AttackersDeclaredEvent e)
     {
-        var attackers = e.Assignments.Select(a => new AttackerDecl(a.AttackerId, a.DefenderPlayerIndex)).ToImmutableArray();
+        var attackers = e.Assignments.Select(a => new AttackerDecl(a.AttackerId, a.DefenderPlayerIndex) { PlaneswalkerId = a.PlaneswalkerId }).ToImmutableArray();
         // 0.3.38 (v0.27, §5): each declared attacker records the turn it attacked ("attacked this turn"; 508.1).
         var objs = s.Objects;
         foreach (var a in e.Assignments)
@@ -1217,8 +1229,9 @@ public static class EventApplier
         {
             if (!objs.TryGetValue(e.RecipientObjectId.Value, out var o))
                 throw new InvalidOperationException($"Damage: recipient {e.RecipientObjectId} missing.");
-            objs = objs.SetItem(e.RecipientObjectId.Value,
-                o with { Damage = o.Damage + e.Amount, DeathtouchDamage = o.DeathtouchDamage || (e.Deathtouch && e.Amount > 0) });
+            if (!e.Unmarked) o = o with { Damage = o.Damage + e.Amount, DeathtouchDamage = o.DeathtouchDamage || (e.Deathtouch && e.Amount > 0) };
+            if (e.LoyaltyLost is int lost) o = NamedCounters.Set(o, Planeswalkers.Counter, NamedCounters.CountOf(o, Planeswalkers.Counter) - lost); // D107: as the event states
+            objs = objs.SetItem(e.RecipientObjectId.Value, o);
         }
         else if (e.RecipientPlayerIndex.HasValue)
         {
@@ -1295,8 +1308,9 @@ public static class EventApplier
             {
                 bool attackerGone = !s2.Objects.TryGetValue(a.AttackerId, out var ao) || ao.OwnerIndex == playerIndex;
                 if (attackerGone) { atk = atk.Remove(a); continue; }
-                // Defender left the game: attacker is removed from combat (stays on battlefield).
-                if (a.DefenderPlayerIndex == playerIndex && !a.RemovedFromCombat)
+                // Defender left the game: attacker is removed from combat (stays on battlefield). D107 (506.4c): one that attacks their planeswalker stays an
+                // attacking creature that attacks nothing.
+                if (a.DefenderPlayerIndex == playerIndex && !a.RemovedFromCombat && a.PlaneswalkerId == null)
                     atk = atk.Replace(a, a with { RemovedFromCombat = true });
             }
             var blk = combat.Blockers;

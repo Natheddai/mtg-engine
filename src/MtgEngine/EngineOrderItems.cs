@@ -153,8 +153,8 @@ public sealed partial class GameEngine
             case AttackersDeclaredEvent at:
                 var att = at.Assignments.Where(a => ids.Contains(a.AttackerId)).ToList();
                 if (att.Count == 0) return $"{P(at.AttackingPlayer)} attacked";
-                var whom = att.Select(a => a.DefenderPlayerIndex).Distinct().ToList();
-                return $"{NamesFor(seat, att.Select(a => a.AttackerId))} attacked {(whom.Count == 1 ? P(whom[0]) : $"{whom.Count} players")}";
+                var whom = att.Select(a => (a.DefenderPlayerIndex, a.PlaneswalkerId)).Distinct().ToList();
+                return $"{NamesFor(seat, att.Select(a => a.AttackerId))} attacked {(whom.Count > 1 ? $"{whom.Count} {(whom.All(w => w.PlaneswalkerId == null) ? "players" : "players and planeswalkers")}" : whom[0].PlaneswalkerId is int pw ? NameFor(seat, pw) : P(whom[0].DefenderPlayerIndex))}"; // D107
             case BlockersDeclaredEvent bl:
                 var blocked = bl.Assignments.Where(b => ids.Contains(b.BlockerId)).Select(b => b.AttackerId).ToList();
                 if (blocked.Count > 0) return $"{Seen()} blocked {NamesFor(seat, blocked)}";

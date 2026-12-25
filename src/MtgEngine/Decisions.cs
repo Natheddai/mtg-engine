@@ -85,6 +85,8 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     /// <summary>0.3.39 (PlayerApi 1.3.0, D74): for an ActivateAbility entry, printed or granted, the ability as a player reads it
     /// ("{2}, Sacrifice Wrench: Draw a card."); null for every other entry. Never serialized: null on a request read back from a log.</summary>
     [JsonIgnore] public string? Sentence { get; init; }
+    /// <summary>1.28.0 (D107; 606): for a loyalty ability, the change of loyalty its cost is (+1, 0, −2); null for every other action. Never serialized.</summary>
+    [JsonIgnore] public int? LoyaltyChange { get; init; }
     /// <summary>0.3.41 (PlayerApi 1.5.0, ask 1; 605.1a): true for every ActivateManaAbility entry and for an ActivateAbility entry
     /// whose ability is a mana ability by the engine's own test (ActivatedDef.IsManaAbility); false otherwise. Never serialized.</summary>
     [JsonIgnore] public bool IsManaAbility { get; init; }
@@ -372,6 +374,13 @@ public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray
     /// <summary>1.26.0 (D105; 508.1d, 701.15b): the players this creature must be declared as attacking one of, because it is goaded: any of them obeys as many of its requirements as
     /// it can. Those it attacks for free come first, and the first always is one. Null: it may stay home. A declaration that leaves it out, or sends it elsewhere, is rejected.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? MustAttack { get; init; }
+
+    /// <summary>1.28.0 (D107; 508.1b): the planeswalkers this creature may be declared as attacking instead of a player (AttackAssignment.PlaneswalkerId); null when no opponent has one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<AttackablePlaneswalker>? Planeswalkers { get; init; }
+
+    /// <summary>1.28.0 (D107; 701.15b): with MustAttack, the planeswalkers it may be declared as attacking instead of one of those players: they obey as many of its requirements. Null:
+    /// none. With them, the first player of MustAttack is no longer always one it attacks for free: DeclareAttackersRequest.Suggested is.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? MustAttackPlaneswalkers { get; init; }
 }
 
 /// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d-j): attacking with the declared creatures costs <paramref name="Cost"/> (the total
@@ -391,7 +400,11 @@ public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, Imm
 }
 
 /// <summary>Declare blockers (509.1). One request per defending player with attackers.</summary>
-public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPlayerIndex);
+public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPlayerIndex)
+{
+    /// <summary>1.28.0 (D107): the planeswalker of yours it is attacking, or null: you (or nothing any more: that planeswalker has left combat, 506.4c).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PlaneswalkerId { get; init; }
+}
 
 public sealed record BlockerOption(int CreatureId, string Label, ImmutableArray<int> CanBlockAttackerIds);
 
@@ -533,7 +546,12 @@ public sealed record ReplacementOrderRequest(int RequestId, int PlayerIndex, int
 
 public sealed record ReplacementOrderResponse(int RequestId, int PlayerIndex, ImmutableArray<int> OrderedReplacementIds) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record DiscardResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardObjectIdsToDiscard) : DecisionResponse(RequestId, PlayerIndex);
-public sealed record AttackAssignment(int AttackerId, int DefenderPlayerIndex);
+/// <summary>DefenderPlayerIndex: the player attacked, or the controller of the planeswalker attacked.</summary>
+public sealed record AttackAssignment(int AttackerId, int DefenderPlayerIndex)
+{
+    /// <summary>1.28.0 (D107; 508.1b): the planeswalker attacked (AttackerOption.Planeswalkers), or null: the player.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PlaneswalkerId { get; init; }
+}
 public sealed record DeclareAttackersResponse(int RequestId, int PlayerIndex, ImmutableArray<AttackAssignment> Assignments) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record BlockAssignment(int BlockerId, int AttackerId);
 public sealed record DeclareBlockersResponse(int RequestId, int PlayerIndex, ImmutableArray<BlockAssignment> Assignments) : DecisionResponse(RequestId, PlayerIndex);

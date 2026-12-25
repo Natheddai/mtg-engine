@@ -813,6 +813,7 @@ public static class PreviewTests
             "DiceResultOf",
             // 0.3.55 (E8a row 4; 400.7e): where the permanent that died went, a public move; guarded by HiddenPrefixMove as LastKnownFromLog is
             "DiedCardInGraveyard",
+            "PlaneswalkerOutcomes", // D107: from the sandbox's own suffix on, public facts only
             // 0.3.68 (D102): what an ordering question says of its items; in a preview they are null (EngineOrderItems)
             "MayName", "EventAt" /* 0.3.69: TriggerCause and RiderOf read through it */, "TriggerCause", "EntryById",
         };

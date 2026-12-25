@@ -73,7 +73,7 @@ public static class XCostTests
     { int h = Put(eng, 0, card, Zone.Hand); PassTo(eng, 0); Pool(eng, 0, mana); Ok(Start(eng, 0, h, -1)); return eng; }
     private static void AnswerX(GameEngine eng, int x) { var q = (ChooseXRequest)eng.Pending!; Ok(eng.SubmitDecision(new ChooseXResponse(q.RequestId, q.PlayerIndex, x))); }
     /// <summary>Cast with this X; the usual answers for the rest. The spell's stack item.</summary>
-    private static StackItem CastX(GameEngine eng, string card, int x, int[]? modes = null, params int[] targets)
+    internal static StackItem CastX(GameEngine eng, string card, int x, int[]? modes = null, params int[] targets)
     {
         int h = Put(eng, 0, card, Zone.Hand); PassTo(eng, 0); Pool(eng, 0, (ManaColor.Red, 4), (ManaColor.Green, 4), (ManaColor.Colorless, 12));
         SayX = x; Say(eng, Start(eng, 0, h, -1), modes, null, targets.Length == 0 && modes?.Contains(1) == true ? new[] { -1 } : targets);

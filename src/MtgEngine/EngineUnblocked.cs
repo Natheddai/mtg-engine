@@ -29,7 +29,7 @@ public sealed partial class GameEngine
     /// block only what attacks that defender (802.4a), so each declaration settles its own attackers. Empty when no card in the game reads it.</summary>
     private List<int> UnblockedBy(BlockersDeclaredEvent dev)
         => !Cards.AnyUnblockedTrigger || State.Combat is not { } c || dev.Assignments.IsEmpty && (TestUnblockedAblation & UnblockedAblation.EmptyDeclarationSkipped) != 0 ? new()
-            : DeclaredAttackersOn(dev.DefendingPlayer).Select(a => a.AttackerId).Where(id => !c.RemovedFromCombat.Contains(id) && !c.Attackers.First(a => a.AttackerId == id).WasBlocked).ToList();
+            : DeclaredAttackersOn(dev.DefendingPlayer).Select(a => a.AttackerId).Where(id => !c.Attackers.First(a => a.AttackerId == id).WasBlocked).ToList();
 
     /// <summary>510.1a: this permanent assigns no combat damage this turn. Gone: nothing to mark (400.7).</summary>
     private bool RunNoCombatDamage(AbilityRun run, ReplacementTail next)
