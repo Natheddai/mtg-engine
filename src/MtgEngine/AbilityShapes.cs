@@ -38,7 +38,7 @@ internal static class AbilityShapes
         ["$graveyardCard"] = "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone's) and types",
         ["$amount"] = "an integer, 1 or more, or an $x",
         ["$cardFilters"] = "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \"a [filter] card\"",
-        ["$damageEachAnyOf"] = "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too: no such card loads yet), subtypes, keywords and notKeywords (non-empty arrays)}",
+        ["$damageEachAnyOf"] = "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too), subtypes, keywords and notKeywords (non-empty arrays)}",
         ["$namedCounter"] = "a plain counter name (namedCounters)",
         ["$mixColors"] = "two to five different colours (W U B R G)",
         ["$mixAmount"] = "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",

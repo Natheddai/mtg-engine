@@ -1,0 +1,5 @@
+{"schemaVersion":"0.46","cards":[{"id":"emberwise_ro","oracleId":"emberwise_ro","name":"Ro, the Emberwise","manaCost":"{2}{R}","supertypes":["Legendary"],"types":["Planeswalker"],"loyalty":4,"colorIdentity":["R"],"text":"+1: You gain 3 life.\n0: Draw a card.\n−1: Add {R}{R}.\n−2: Ro deals 2 damage to any target.","abilities":[
+{"kind":"activated","costs":[{"cost":"loyalty","amount":1}],"effects":[{"node":"gainLife","amount":3,"target":{"of":"player","controller":"you"}}]},
+{"kind":"activated","costs":[{"cost":"loyalty","amount":0}],"effects":[{"node":"draw","count":1,"target":{"of":"player","controller":"you"}}]},
+{"kind":"activated","costs":[{"cost":"loyalty","amount":-1}],"effects":[{"node":"addMana","color":"R","amount":2,"target":{"of":"player","controller":"you"}}]},
+{"kind":"activated","costs":[{"cost":"loyalty","amount":-2}],"effects":[{"node":"damage","amount":2,"target":{"of":"any","mode":"target"}}]}]}]}

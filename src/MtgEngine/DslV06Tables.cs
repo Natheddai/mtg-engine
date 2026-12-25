@@ -215,7 +215,7 @@ public sealed record V06Tables(
                 PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch1Since }), // 0.3.36: Konda's Hatamoto ("~ gets ... as long as")
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
             ["types"] = new("enumlist", DslVocabulary.CardTypeNames.Append("Planeswalker").OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos))),
-                ValuesSince: new() { ["Planeswalker"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30): "or planeswalker" (a damage recipient; no planeswalker card loads yet)
+                ValuesSince: new() { ["Planeswalker"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30): "or planeswalker" (a damage recipient)
             ["notTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
             ["subtypes"] = new("enumlist", SubtypeTable.All, WithTgt(WithCost(WithSearch(allPos)))),
             ["notSubtypes"] = new("enumlist", SubtypeTable.All, WithCost(WithSearch(allPos))),
@@ -438,6 +438,7 @@ public sealed record V06Tables(
             ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
             ["exert"] = new(new(), Array.Empty<string>(), new[] { "activated" }, DslVocabulary.Batch10Since), // E10 (701.43a): this permanent
             ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
+            [Planeswalkers.CostKind] = new(new() { ["amount"] = Int(true) }, Array.Empty<string>(), new[] { "activated" }, Planeswalkers.Since), // D107 (606.4): a signed number; its card and ability: manifest planeswalkers
             ["removeCounters"] = new(new() { ["kind"] = Counter(new[] { "p1p1" }), ["count"] = Int(true, 1) with { OrXSince = XAmounts.CountersSince } }, Array.Empty<string>(), new[] { "activated" }),
         };
 
@@ -695,7 +696,7 @@ public sealed record V06Tables(
                     ["zone"] = Enum(new[] { "battlefield", "graveyard", "hand" }, false, new[] { "battlefield", "graveyard", "hand" }) with { ValuesSince = new() { ["graveyard"] = DslVocabulary.Batch6a3Since } },
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").Append("proliferate").ToArray(), 2, 1,
-                new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
+                new[] { "discard", "exert", Planeswalkers.CostKind, "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
                 EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
@@ -724,8 +725,8 @@ public sealed record V06Tables(
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
-                    // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack; no planeswalker attacks).
-                    ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
+                    // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack). D107: or "you or planeswalkers you control".
+                    ["defender"] = Enum(new[] { "you", Planeswalkers.Covers }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { [Planeswalkers.Covers] = Planeswalkers.Since } },
                     ["per"] = Sel("effectCount") with { Since = DslVocabulary.Batch10Since }, // E10 (508.1h): attackCost, `cost` for each of these
                     // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
                     ["ability"] = new("ability", Since: DslVocabulary.Batch1Since),
@@ -757,7 +758,7 @@ public sealed record V06Tables(
                     ["selector"] = Sel("enchant") with { Since = AuraRules.Since }, // D98 (702.5a): enchant only, and enchant needs it
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
-                new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
+                new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.KeywordCostKinds, 1, DslVocabulary.KeywordCostKinds.Length),
         };
 
         var statics = new Dictionary<string, StaticNode>
@@ -822,6 +823,7 @@ public sealed record V06Tables(
             new("spellBodyNotOnArtifact", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Artifact\"") }, Array.Empty<Match>()),
             // 0.3.6 T1 (ruling 669541a): the same lesson, added with the type so the tables never over-promise a spell body on an enchantment.
             new("spellBodyNotOnEnchantment", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Enchantment\"") }, Array.Empty<Match>()),
+            new("spellBodyNotOnPlaneswalker", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Planeswalker\"") }, Array.Empty<Match>()), // D107
             // 0.3.5 T1 (ruling edb1cc6): equip can only ever attach an Equipment (301.5, 701.3b), so on any other card it would be
             // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
             new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
@@ -1152,7 +1154,7 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
-        ["attachOnlyTo"] = EquipmentRules.Manifest, // D103
+        ["attachOnlyTo"] = EquipmentRules.Manifest, ["planeswalkers"] = Planeswalkers.Manifest, // D103, D107
         ["subtypesImplementedSince"] = AuraRules.SubtypesSince, ["enchant"] = AuraRules.Manifest, // D98
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields,
             ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR

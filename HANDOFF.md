@@ -4,11 +4,11 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.72, `PlayerApi` 1.27.0, .NET 10 (D66). `dist/` at 0.3.72. Last: D106.
-- **DSL:** v0.46, open (0.3.71 began it, 0.3.72 added): the next slice adds to it until the compiler takes it. v0.45 is frozen as 0.3.70 shipped it.
-- **Next:** the planeswalker rule (`ENGINE-2026-12-24-planeswalkers.md`), then the order in `REVIEWER_STATUS.md`. Druid of Purification isn't built.
-- **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: own deck.
-- **Play:** a re-pin brings `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: a bot that ignores both gets a refusal), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items` on the two ordering questions, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), and those of 1.17.0 and before (PLAYER_API.md).
+- **Version:** engine 0.3.73, `PlayerApi` 1.28.0, .NET 10 (D66). `dist/` at 0.3.73. Last: D107.
+- **DSL:** v0.46, open (since 0.3.71): the next slice adds to it until the compiler takes it. v0.45 is frozen as 0.3.70 shipped it.
+- **Next:** the planeswalker cards (`ENGINE-2026-12-24-planeswalkers.md`, slice 2), then the order in `REVIEWER_STATUS.md`.
+- **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played.
+- **Play:** a re-pin brings `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items` on the two ordering questions, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), and those of 1.17.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
 - **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
@@ -16,14 +16,14 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
 Sword of the Animist.
-Planeswalkers are not an engine card type yet.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
 Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
+- **O-77** Planeswalkers: D107. Not: battles, "−X", emblems, tokens, double-faced ones, 606.5.
 - **O-76** D106.
 - **O-75** Shape cards' own tokens are missing in the random games (0.3.71 report).
-- **O-74** D105. Planeswalkers owe goad a case (701.15b).
+- **O-74** D105.
 - **O-73** Token copies: D104.
 - **O-72** D103.
 - **O-71** D102.
@@ -31,11 +31,11 @@ Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-
 - **O-69** Boards of 60+ permanents are slow: own slice (0.3.66 report).
 - **O-68** D100.
 - **O-67** Play from exile: D99. A gone source: printed lifelink only.
-- **O-66** Aura limits: D98. Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
+- **O-66** Aura limits: D98. Ossification owes a test with a land that stops being yours or basic.
 - **O-65** Convoke: D97 (delve, giving convoke or improvise, "each creature that convoked it").
-- **O-64** {X} limits: D96. Planeswalkers owe Magmaquake a test (120.3c).
+- **O-64** {X} limits: D96.
 - **O-63** Modes, gift: D95.
-- **O-61** E10: D93. Not built: Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".
+- **O-61** E10: D93. Not built: Banishing Slash, Druid of Purification, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".
 - **O-62** Ward limits: D94 (a non-mana ward must always be asked).
 - **O-60** E9b: D92.
 - **O-59** E9a: D91.

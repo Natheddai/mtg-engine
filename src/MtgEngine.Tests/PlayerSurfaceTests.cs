@@ -496,8 +496,8 @@ public static class PlayerSurfaceTests
             {
                 case TargetSelectionRequest ts:
                     {
-                        var opt = ts.Options[0];
-                        res = f.SubmitDecision(new TargetSelectionResponse(ts.RequestId, ts.PlayerIndex, ImmutableArray.Create(new Target(opt.Type, opt.Id))));
+                        // "any number of" (Min 0) with nothing to target: none is a legal answer (601.2c).
+                        res = f.SubmitDecision(new TargetSelectionResponse(ts.RequestId, ts.PlayerIndex, ts.Options.IsEmpty ? ImmutableArray<Target>.Empty : ImmutableArray.Create(new Target(ts.Options[0].Type, ts.Options[0].Id))));
                         break;
                     }
                 case ManaPaymentRequest mp:
@@ -654,7 +654,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.27.0", PlayerApi.Version);
+        Assert.Equal("1.28.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

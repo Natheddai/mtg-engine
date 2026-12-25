@@ -72,7 +72,7 @@ public static class Describe
         if (basicColors.Count > 0) o.Add((new(PartKind.IntrinsicMana, 0), "({T}: Add " + OrList(basicColors) + ".)"));
         if (def.Produces.HasValue && !def.ProducesIsIntrinsic) o.Add((new(PartKind.Produces, 0), "{T}: Add " + ManaLetter(def.Produces.Value) + "."));
         if (def.Replacements != null)
-            for (int i = 0; i < def.Replacements.Count; i++) o.Add((new(PartKind.Replacement, i), ReplacementSentence(def, def.Replacements[i], db)));
+            for (int i = 0; i < def.Replacements.Count; i++) if (!Planeswalkers.IsIntrinsic(def.Replacements[i])) o.Add((new(PartKind.Replacement, i), ReplacementSentence(def, def.Replacements[i], db)));
         var trs = def.Triggers ?? new List<TriggerDef>();
         for (int i = 0; i < trs.Count; i++) o.Add((new(PartKind.Trigger, i), TriggerSentence(def, trs[i], db)));
         if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
@@ -204,6 +204,7 @@ public static class Describe
         if (c.Untap) l.Add("{Q}");
         if (c.Exert) l.Add($"Exert {name}"); // E10
         if (c.PayLife > 0) l.Add($"Pay {c.PayLife} life");
+        if (c.Loyalty is int loyalty) l.Add(Planeswalkers.Symbol(loyalty)); // D107 (606.2)
         if (c.RemoveNamed is { } rn) l.Add(rn.Count == 1 ? $"Remove a {rn.Name} counter from {name}" : $"Remove {NumberWord(rn.Count)} {rn.Name} counters from {name}");
         if (c.RemoveXKind is { } rx) l.Add($"Remove X {(rx == "p1p1" ? "+1/+1" : rx)} counters from {name}"); // D102
         if (c.RemoveP1P1 > 0) l.Add(c.RemoveP1P1 == 1 ? $"Remove a +1/+1 counter from {name}" : $"Remove {NumberWord(c.RemoveP1P1)} +1/+1 counters from {name}");
@@ -701,26 +702,31 @@ public static class Describe
     }
 
     /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
-    private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
+    private static string RuleStaticSentence(RuleStaticDef rs)
     {
-        "attackCost" or "extraTrigger" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
-        "attackCost" when rs.Per != null => rs.Cost!.ToString() == "{1}" // E10 (Sphere of Safety)
-            ? $"Creatures can't attack you unless their controller pays {{X}} for each of those creatures, where X is the number of {Noun(ParseSelector(rs.Per), true)}."
-            : $"Creatures can't attack you unless their controller pays {rs.Cost} for each of those creatures for each {Noun(ParseSelector(rs.Per), false)}.",
-        "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
-        "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
-        DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
-        CantBeCountered.Node => Cap(Noun(ParseSelector(rs.Spells!), true, false)) + " you control can't be countered.", // D106
-        "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
-        "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
-        "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
-        "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
-        "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
-        LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
-        "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
-        "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
-        _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
-    };
+        bool walkers = rs.Player == Planeswalkers.Covers; // D107 (Norn's Annex, Sphere of Safety)
+        string who = walkers ? "you or planeswalkers you control" : "you";
+        return rs.Node switch
+        {
+            "attackCost" or "extraTrigger" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
+            "attackCost" when rs.Per != null => rs.Cost!.ToString() == "{1}" // E10 (Sphere of Safety)
+                ? $"Creatures can't attack {who} unless their controller pays {{X}} for each of those creatures, where X is the number of {Noun(ParseSelector(rs.Per), true)}."
+                : $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each of those creatures for each {Noun(ParseSelector(rs.Per), false)}.",
+            "attackCost" => $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each {(walkers ? "of those creatures" : "creature they control that's attacking you")}.",
+            "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
+            DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
+            CantBeCountered.Node => Cap(Noun(ParseSelector(rs.Spells!), true, false)) + " you control can't be countered.", // D106
+            "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
+            "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
+            "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
+            "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
+            "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
+            LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
+            "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
+            "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
+            _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
+        };
+    }
 
     /// <summary>"This spell costs {1} less to cast for each attacking creature you control."</summary>
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
@@ -738,7 +744,7 @@ public static class Describe
     private static string Header(CardDefinition def)
     {
         string cost = def.Cost != null ? " " + def.Cost.ToString() : "";
-        return $"{def.Name}{cost} — {def.TypeLine}";
+        return $"{def.Name}{cost} — {def.TypeLine}{(def.Loyalty is int n ? $" (loyalty {n})" : "")}"; // D107
     }
 
     private static string? GrantAffectedWho(string json)

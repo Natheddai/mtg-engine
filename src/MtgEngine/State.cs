@@ -99,6 +99,8 @@ public sealed record ActivationUse(int ObjectId, int AbilityIndex)
     /// <summary>E9a row 8: a triggered ability that "triggers only once each turn" has triggered: its place among the card's triggered
     /// abilities, below zero so that no activated ability shares it.</summary>
     public static ActivationUse OfTrigger(int objectId, int index) => new(objectId, -1 - index);
+    /// <summary>D107 (606.3): a loyalty ability of this permanent was activated: one use for the permanent, whichever ability it was.</summary>
+    public static ActivationUse OfLoyalty(int objectId) => new(objectId, int.MinValue);
 }
 /// <summary>When a player's most recent turn began: its turn number and the Seq of the PlayerTurnBeganEvent (302.6).</summary>
 public sealed record TurnMark(int Player, int TurnNumber, int Seq);

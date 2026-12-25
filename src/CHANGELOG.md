@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.72, ruling ENGINE-2026-12-24-small-shapes, slice B: changeling, riot, "creature spells you control can't be countered", an ability and a creature type gained for good (schema v0.46, D106)
+## [Unreleased] — 0.3.73, ruling ENGINE-2026-12-24-planeswalkers, slice 1: planeswalkers, the rule: loyalty, loyalty abilities, attacking and damaging them (schema v0.46, D107)
+- The rule for the cards of slice 2; the text of a token copy that isn't legendary: `reports/` (named in the next commit).
+
+## 0.3.72, ruling ENGINE-2026-12-24-small-shapes, slice B: changeling, riot, "creature spells you control can't be countered", an ability and a creature type gained for good (schema v0.46, D106)
 - Taurean Mauler, Rhythm of the Wild, Sensei Golden-Tail: `reports/2026-12-25-edfc9e6.md`.
 
 ## 0.3.71, ruling ENGINE-2026-12-24-small-shapes, slice A: goad and attack requirements, "attacks and isn't blocked", "assigns no combat damage this turn", "when you do" after a token (schema v0.46, D105)

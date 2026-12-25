@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.72",
+  "engine": "0.3.73",
   "dsl": "0.46",
   "dslAccepted": [
     "0.1",
@@ -4236,6 +4236,20 @@
             "activated"
           ]
         },
+        "loyalty": {
+          "params": {
+            "amount": {
+              "type": "int",
+              "required": true,
+              "nonEmpty": false
+            }
+          },
+          "objectScope": [],
+          "positions": [
+            "activated"
+          ],
+          "since": "0.46"
+        },
         "removeCounters": {
           "params": {
             "kind": {
@@ -5080,6 +5094,7 @@
         "costs": [
           "discard",
           "exert",
+          "loyalty",
           "mana",
           "payLife",
           "removeCounters",
@@ -5090,6 +5105,7 @@
         "costsImplemented": [
           "discard",
           "exert",
+          "loyalty",
           "mana",
           "payLife",
           "removeCounters",
@@ -5098,7 +5114,7 @@
           "untap"
         ],
         "implementedCosts": 1,
-        "implementedCostsMax": 8,
+        "implementedCostsMax": 9,
         "implementedEffectsMax": 2,
         "maxTargetedEffects": 1,
         "effectsSince": {
@@ -5385,10 +5401,14 @@
             "type": "enum",
             "required": false,
             "values": [
-              "you"
+              "you",
+              "youOrPlaneswalkers"
             ],
             "nonEmpty": false,
-            "since": "0.28"
+            "since": "0.28",
+            "valuesSince": {
+              "youOrPlaneswalkers": "0.46"
+            }
           },
           "per": {
             "type": "selector",
@@ -10937,6 +10957,23 @@
         "then": []
       },
       {
+        "id": "spellBodyNotOnPlaneswalker",
+        "scope": "card",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "spell",
+            "op": "present"
+          },
+          {
+            "path": "types[*]",
+            "op": "eq",
+            "value": "Planeswalker"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "equipNeedsEquipmentSubtype",
         "scope": "card",
         "kind": "implies",
@@ -12537,6 +12574,31 @@
       ],
       "cardSubtype": "Equipment"
     },
+    "planeswalkers": {
+      "since": "0.46",
+      "type": "Planeswalker",
+      "field": "loyalty",
+      "loyaltyMin": 1,
+      "loyaltyOnlyOnType": true,
+      "combinesWith": [
+        "Artifact",
+        "Creature",
+        "Enchantment",
+        "Land"
+      ],
+      "dfcFace": false,
+      "cost": "loyalty",
+      "costField": "amount",
+      "costOnlyCost": true,
+      "costNotWith": [
+        "costModifier",
+        "limit",
+        "timing",
+        "zone"
+      ],
+      "grantedCost": false,
+      "attackCostDefender": "youOrPlaneswalkers"
+    },
     "subtypesImplementedSince": {
       "Aura": "0.43"
     },
@@ -12849,7 +12911,7 @@
         "$counterRows": "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         "$creatureTypes": "a non-empty array of different creature types (205.3m)",
         "$damageEach": "a group of permanents damage is dealt to: a target the manifest\u0027s eachTarget lists for damage in a spell",
-        "$damageEachAnyOf": "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too: no such card loads yet), subtypes, keywords and notKeywords (non-empty arrays)}",
+        "$damageEachAnyOf": "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too), subtypes, keywords and notKeywords (non-empty arrays)}",
         "$die": "an integer, 2 or more",
         "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         "$graveyardCard": "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone\u0027s) and types",

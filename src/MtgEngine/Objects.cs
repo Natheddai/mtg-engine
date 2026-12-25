@@ -321,13 +321,17 @@ public sealed record CopyEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? ExceptSupertypes = null // D104: supertypes dropped from the copy ("isn't legendary")
 );
 
-/// <summary>One attacker declaration (CR 508). DefenderPlayer = player/planeswalker attacked.</summary>
+/// <summary>One attacker declaration (CR 508). DefenderPlayerIndex: the defending player (508.5), whom it attacks unless PlaneswalkerId is set.</summary>
 public sealed record AttackerDecl(
     int AttackerId,
     int DefenderPlayerIndex,
     bool RemovedFromCombat = false,
     bool WasBlocked = false // set when at least one blocker is declared for it (509.1h)
-);
+)
+{
+    /// <summary>D107 (508.1b): the planeswalker it was declared as attacking, or null (the player). DefenderPlayerIndex is then its controller, the defending player (508.5).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PlaneswalkerId { get; init; }
+}
 
 /// <summary>One blocker declaration (CR 509): BlockerId blocks AttackerId.</summary>
 public sealed record BlockerDecl(
@@ -353,7 +357,11 @@ public sealed record CombatState(
     // 0.3.38 (ruling 41a321a-double-strike, 510.4): the attackers and blockers that had first strike or double strike as the first
     // combat damage step began (FirstStrikeStepBeganEvent); null when there was no first combat damage step.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableHashSet<int>? FirstStepStrikers = null
-);
+)
+{
+    /// <summary>506.4: whether a declared attacker is still in combat: neither its own flag (its defending player left) nor the removed list (it left, or its controller changed) says no.</summary>
+    public bool InCombat(AttackerDecl a) => !a.RemovedFromCombat && !RemovedFromCombat.Contains(a.AttackerId);
+}
 
 /// <summary>I2 (D1): state records hold immutable collections; built from loader/definition lists at the point they enter state.</summary>
 internal static class ImmutableState

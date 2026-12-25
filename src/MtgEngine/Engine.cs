@@ -1568,7 +1568,8 @@ public sealed partial class GameEngine
 
     private IEnumerable<int> CombatantIds()
         => State.Combat == null ? Enumerable.Empty<int>()
-            : State.Combat.Attackers.Where(a => !a.RemovedFromCombat).Select(a => a.AttackerId).Concat(State.Combat.Blockers.Select(b => b.BlockerId)).Distinct();
+            : State.Combat.Attackers.Where(a => !a.RemovedFromCombat).Select(a => a.AttackerId).Concat(State.Combat.Blockers.Select(b => b.BlockerId))
+                .Concat(State.Combat.Attackers.Where(a => a.PlaneswalkerId != null).Select(a => a.PlaneswalkerId!.Value)).Distinct(); // D107: the attacked planeswalkers too
 
     private void ClearStaging()
     {
@@ -1957,7 +1958,7 @@ public sealed partial class GameEngine
     {
         var c = State.Combat;
         if (c == null) return false;
-        return c.Attackers.Any(a => a.AttackerId == id) || c.Blockers.Any(b => b.BlockerId == id);
+        return c.Attackers.Any(a => a.AttackerId == id || a.PlaneswalkerId == id) || c.Blockers.Any(b => b.BlockerId == id);
     }
 
     private void DrawN(int playerIndex, int n, ReplacementTail? tail = null,
@@ -3090,12 +3091,15 @@ public sealed partial class GameEngine
         var foes = FoesOf(player);
         if (foes.IsEmpty) return list;
         ImmutableArray<ManaCost>? costs = null; bool priced = false;
+        var walkers = ImmutableArray<AttackablePlaneswalker>.Empty;
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !CanAttackAtAll(o, player)) continue;
-            if (!priced) { costs = AttackCostsFor(foes); priced = true; } // 0.3.42 (D77): the same for every attacker
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = costs, MustAttack = MustAttack(o, foes, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero) }); // D105 (508.1d)
+            if (!priced) { costs = AttackCostsFor(foes); walkers = AttackablePlaneswalkers(player); priced = true; } // 0.3.42 (D77): the same for every attacker
+            var must = MustAttack(o, foes, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero, walkers); // D105 (508.1d)
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = costs, MustAttack = must?.Players, Planeswalkers = walkers.IsEmpty ? null : walkers,
+                MustAttackPlaneswalkers = must is { Planeswalkers.IsEmpty: false } mw ? mw.Planeswalkers.Select(w => w.ObjectId).ToImmutableArray() : null });
         }
         return list;
     }
@@ -3124,11 +3128,11 @@ public sealed partial class GameEngine
         if (c == null) return list;
         foreach (var a in c.Attackers)
         {
-            if (a.DefenderPlayerIndex != defender || a.RemovedFromCombat) continue;
+            if (a.DefenderPlayerIndex != defender || !c.InCombat(a)) continue;
             if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
             string nm;
             try { nm = Cards.Get(o.DefinitionId).Name; } catch { nm = o.DefinitionId; }
-            list.Add(new AttackerInfo(a.AttackerId, $"{nm} #{a.AttackerId}", c.AttackingPlayer));
+            list.Add(new AttackerInfo(a.AttackerId, $"{nm} #{a.AttackerId}", c.AttackingPlayer) { PlaneswalkerId = a.PlaneswalkerId != null ? AttackedNow(a).Planeswalker : null });
         }
         return list;
     }
@@ -3206,7 +3210,7 @@ public sealed partial class GameEngine
         var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == attackerId);
         if (atk == null) return $"Attacker {attackerId} is not in combat.";
         if (atk.DefenderPlayerIndex != defender) return $"Attacker {attackerId} is not attacking you.";
-        if (atk.RemovedFromCombat) return $"Attacker {attackerId} was removed from combat.";
+        if (!c.InCombat(atk)) return $"Attacker {attackerId} was removed from combat.";
         if (!State.Objects.TryGetValue(attackerId, out var ao) || ao.Zone != Zone.Battlefield)
             return $"Attacker {attackerId} is no longer on the battlefield.";
         if (CanBlock(o, ao, defender) is string why) return $"{def.Name} #{blockerId} cannot block attacker #{attackerId}: {why}"; // 0.3.41: one function
@@ -3269,7 +3273,7 @@ public sealed partial class GameEngine
         foreach (var a in resp.Assignments)
         {
             if (!seen.Add(a.AttackerId)) return SubmitResult.Fail($"Attacker {a.AttackerId} declared twice.");
-            string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex);
+            string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex) ?? WhyNotAttackable(a); // D107
             if (err != null) return SubmitResult.Fail(err);
         }
         if (CheckAttackRequirements(req.PlayerIndex, resp.Assignments) is string must) return SubmitResult.Fail(must); // D105 (508.1d, 701.15b)
@@ -3328,7 +3332,7 @@ public sealed partial class GameEngine
         if (c == null) return true;
         foreach (var a in c.Attackers)
         {
-            if (a.RemovedFromCombat) continue;
+            if (!c.InCombat(a)) continue;
             if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
             if (!State.Players[a.DefenderPlayerIndex].IsAlive) continue;
             if (!c.BlockersDeclaredBy.Contains(a.DefenderPlayerIndex)) return false;
@@ -3345,7 +3349,7 @@ public sealed partial class GameEngine
         {
             int pi = (State.ActivePlayer + k) % State.Players.Length;
             if (!State.Players[pi].IsAlive) continue;
-            bool attacked = c.Attackers.Any(a => a.DefenderPlayerIndex == pi && !a.RemovedFromCombat
+            bool attacked = c.Attackers.Any(a => a.DefenderPlayerIndex == pi && c.InCombat(a)
                 && State.Objects.TryGetValue(a.AttackerId, out var ao) && ao.Zone == Zone.Battlefield);
             if (!attacked || c.BlockersDeclaredBy.Contains(pi)) continue;
             var attackers = DeclaredAttackersOn(pi).ToImmutableArray();
@@ -3580,14 +3584,15 @@ public sealed partial class GameEngine
             int atkId = attackerIds[ai];
             var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == atkId);
             if (atk == null) continue;
-            if (atk.RemovedFromCombat) continue;
+            if (!c.InCombat(atk)) continue;
             if (!State.Objects.TryGetValue(atkId, out var ao) || ao.Zone != Zone.Battlefield) continue;
-            if (c.RemovedFromCombat.Contains(atkId)) continue;
             if (!DealsThisStep(ao, fss)) continue;
             int power = Pow(ao);
             if (power <= 0) continue;
             bool dt = HasKeyword(ao, Keywords.Deathtouch);
-            bool trample = HasKeyword(ao, Keywords.Trample);
+            var at = AttackedNow(atk); // D107 (510.1b, 506.4c): the player, the planeswalker, or nothing
+            bool attacksNothing = at == (null, null);
+            bool trample = !attacksNothing && HasKeyword(ao, Keywords.Trample); // 702.19f: nothing to trample over to, so the blockers take it all
             bool lifelink = HasKeyword(ao, Keywords.Lifelink);
             var liveBlockers = c.Blockers
                 .Where(b => b.AttackerId == atkId)
@@ -3603,9 +3608,9 @@ public sealed partial class GameEngine
             int bi0 = resumeHere ? startBi : 0;
             if (!atk.WasBlocked)
             {
-                if (!resumeHere || bi0 == 0)
+                if (!attacksNothing && (!resumeHere || bi0 == 0))
                 {
-                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, at.Player, at.Planeswalker, dt, lifelink))
                     { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
                 }
                 continue;
@@ -3614,7 +3619,7 @@ public sealed partial class GameEngine
             {
                 if (trample && (!resumeHere || bi0 == 0))
                 {
-                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, at.Player, at.Planeswalker, dt, lifelink))
                     { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
                 }
                 continue;
@@ -3636,7 +3641,7 @@ public sealed partial class GameEngine
             }
             if (remaining > 0 && trample)
             {
-                if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), remaining, atk.DefenderPlayerIndex, null, dt, lifelink))
+                if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), remaining, at.Player, at.Planeswalker, dt, lifelink))
                 { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
             }
         }
@@ -3657,7 +3662,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(blk.AttackerId, out var ao) || ao.Zone != Zone.Battlefield) continue;
             if (c.RemovedFromCombat.Contains(blk.AttackerId)) continue;
             var atkDecl = c.Attackers.FirstOrDefault(a => a.AttackerId == blk.AttackerId);
-            if (atkDecl != null && atkDecl.RemovedFromCombat) continue;
+            if (atkDecl != null && !c.InCombat(atkDecl)) continue;
             if (!DealsThisStep(bo, fss)) continue;
             int power = Pow(bo);
             if (power <= 0) continue;
@@ -3674,7 +3679,7 @@ public sealed partial class GameEngine
         if (IsSandbox && (TestPreviewAblation & PreviewAblation.SkipFirstStrikeStep) != 0) return true; // TEST-ONLY (D67 ablation)
         foreach (var a in c.Attackers)
         {
-            if (a.RemovedFromCombat) continue;
+            if (!c.InCombat(a)) continue;
             if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
             if (HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike)) return false;
         }
@@ -3692,9 +3697,8 @@ public sealed partial class GameEngine
         var c = State.Combat;
         if (c == null) return true;
         // Nothing left to deal damage with: no live attackers and no live blockers facing a live attacker.
-        bool anyAttacker = c.Attackers.Any(a => !a.RemovedFromCombat
-            && State.Objects.TryGetValue(a.AttackerId, out var o) && o.Zone == Zone.Battlefield
-            && !c.RemovedFromCombat.Contains(a.AttackerId));
+        bool anyAttacker = c.Attackers.Any(a => c.InCombat(a)
+            && State.Objects.TryGetValue(a.AttackerId, out var o) && o.Zone == Zone.Battlefield);
         if (anyAttacker) return false;
         return true;
     }
@@ -3792,7 +3796,7 @@ public sealed partial class GameEngine
             // One-shot targeted effects (destroy, damage, counters, zone change) all
             // target a creature on the battlefield; hexproof applies equally (702.11).
             // DamageAny with targetType any/player/opponent additionally (or exclusively)
-            // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
+            // offers players; which permanents "any" means is the selector's (creatures and planeswalkers, 115.4).
             bool wantCreatures = def.TargetType is "creature" or "any" or "creatureYouControl" || def.SpellTargetWord != null
                 || def.Effect == CardEffect.GrantKeyword // G1: permanents, the selector (artifact or creature you control) decides
                 || (def.Effect == CardEffect.DestroyTargetCreature && def.TargetType is "permanent" or "artifact" or "enchantment") // 0.3.47 (v0.31): the word's selector decides
@@ -3877,12 +3881,12 @@ public sealed partial class GameEngine
                 if (t.Type == TargetType.Player)
                     return (t.Id < 0 || t.Id >= State.Players.Length || !State.Players[t.Id].IsAlive)
                         ? $"Target player {t.Id} is not in the game." : PlayerUntargetable(t.Id, caster) ? $"Player {t.Id} has hexproof and can't be the target of an opponent's spell or ability (702.11c)." : null;
-                if (t.Type != TargetType.Permanent) return $"{def.Name} targets creatures or players (got {t.Type}).";
+                if (t.Type != TargetType.Permanent) return $"{def.Name} targets creatures, planeswalkers or players (got {t.Type}).";
                 if (!State.Objects.TryGetValue(t.Id, out var o2) || o2.Zone != Zone.Battlefield)
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od2;
                 try { od2 = Cards.Get(o2.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
-                if (!TargetMatches(sel, PermanentCandidate(o2), caster)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
+                if (!TargetMatches(sel, PermanentCandidate(o2), caster)) return $"Target {t.Id} ({od2.Name}) is not a creature or planeswalker.";
                 if (WhyUntargetable(o2, caster, def.Colors) is string why2) return $"Target {od2.Name} #{t.Id} {why2}";
                 return null;
             case CardEffect.DamageAny:
@@ -3951,6 +3955,7 @@ public sealed partial class GameEngine
             }
 
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
+            RemoveChangedFromCombat(); // D107 (506.4)
             if (SbaStep()) continue;
 
             // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.
@@ -4259,6 +4264,7 @@ public sealed partial class GameEngine
         foreach (var id in s0.Battlefield)
         {
             if (!s0.Objects.TryGetValue(id, out var o)) continue;
+            if (Planeswalkers.LoyaltyOf(o) == 0 && IsPlaneswalker(o)) Gather(id, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
         }
@@ -4863,7 +4869,7 @@ public sealed partial class GameEngine
             : def.EffectValue;
         switch (def.Effect)
         {
-            case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment: // 608.3 / 303.2: a permanent spell enters
+            case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment || def.IsPlaneswalker: // 608.3 / 303.2: a permanent spell enters
                 {
                     if (Auras.IsAura(def) && !top.Targets.Any(t => IsTargetLegal(t, def, top.ControllerIndex))) // 608.3b: an Aura spell with an illegal target
                     { FizzleSpell(top); if (Paused()) return; break; }

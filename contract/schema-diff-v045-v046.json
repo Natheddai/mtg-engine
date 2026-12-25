@@ -5,6 +5,8 @@
   "actualBump": "minor",
   "additions": [
     "enum #/$defs/abilityV06/oneOf/2/if/properties/static/enum: \u002BcantBeCountered",
+    "enum #/$defs/abilityV06/oneOf/2/properties/defender/enum: \u002ByouOrPlaneswalkers",
+    "enum #/$defs/costV06/properties/cost/enum: \u002Bloyalty",
     "enum #/$defs/effectV06/properties/ability/properties/keyword/enum: \u002Bbushido",
     "enum #/$defs/effectV06/properties/node/enum: \u002BassignNoCombatDamage",
     "enum #/$defs/effectV06/properties/node/enum: \u002BchangeTypes",

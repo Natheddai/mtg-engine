@@ -159,7 +159,7 @@ public sealed partial class GameEngine
     }
 
     // ------------------------------------------------------------------ legality (offer and submit)
-    // map: cost sacrifice, cost discard, cost removeCounters
+    // map: cost sacrifice, cost discard, cost removeCounters, cost loyalty
     /// <summary>Null when the ability can be activated now (targets aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
     private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false, bool printedOnly = false)
     {
@@ -180,6 +180,7 @@ public sealed partial class GameEngine
         else if (o.Zone != Zone.Hand || !State.Players[player].Hand.Contains(objId)) return $"{name} is not in your hand.";
         if (ab.Timing == "sorcery" && !CanPlaySorcerySpeed(player) && !EquipAtInstantSpeed(player, ab)) // E9a row 2
             return $"{name}: activate only as a sorcery (602.5d): your main phase, empty stack.";
+        if (ab.Costs.Loyalty is int loyalty && WhyNotLoyalty(player, o, loyalty, idx, name) is { } notNow) return notNow; // D107
         if (ab.OncePerTurn && State.ActivationsThisTurn?.Contains(new ActivationUse(objId, idx)) == true)
             return $"{name}: this ability was already activated this turn (602.5b).";
         if (ab.IfControlsDef != null && !ControlsDef(player, ab.IfControlsDef)) return $"{name}: activation condition not met.";
@@ -267,7 +268,7 @@ public sealed partial class GameEngine
             if (o.Zone == Zone.Graveyard && !def.Activated.Any(x => x.Zone == "graveyard")) continue;
             foreach (var ab in def.Activated)
             {
-                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired };
+                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired, LoyaltyChange = ab.Costs.Loyalty };
                 if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, EasiestWay(pi, ab), pi).IsEmpty))
                 {
                     yield return (act, false);
@@ -477,7 +478,7 @@ public sealed partial class GameEngine
                 AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
             if (a.Mode is int mode) item = item with { Choices = new CastChoices(ImmutableArray.Create(mode), ImmutableArray.Create(a.Targets)) }; // 700.2: public, and fixed
             if (a.X is int ax) item = item with { Choices = (item.Choices ?? new CastChoices()) with { X = ax } }; // 107.3a
-            announced = Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }).Seq; // E9a: Equip
+            announced = Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip", Loyalty = ab.Costs.Loyalty != null }).Seq; // E9a: Equip
             // // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
@@ -488,7 +489,7 @@ public sealed partial class GameEngine
             new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail) { SacrificeIds = a.SacrificeIds ?? ImmutableArray<int>.Empty, Announced = announced, AbilityIndex = ab.Index, OncePerTurn = ab.OncePerTurn, Equip = !ab.IsManaAbility && ab.Keyword == "equip" });
     }
 
-    // map: cost sacrifice, cost removeCounters
+    // map: cost sacrifice, cost removeCounters, cost loyalty
     /// <summary>0.3.40 (D75): the activation's costs after its staged sources, in the slice-B order: mana, tap/untap, counters, then
     /// the routed costs (pay life, discard, sacrifice self) and the tail.</summary>
     private bool RunActivationPay(ActivationPayTail t)
@@ -504,6 +505,7 @@ public sealed partial class GameEngine
         if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
         if (t.Costs.Exert) Append(new PermanentExertedEvent(0, t.SourceId, t.Player)); // E10 (701.43a)
         if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
+        if (t.Costs.Loyalty is int loyalty) PayLoyalty(t.SourceId, loyalty); // D107 (606.4)
         if (t.Costs.RemoveNamed is { Count: > 0 } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
         if (t.Costs.PayLife > 0) steps.Add(new PayLifeStep(t.Player, t.Costs.PayLife));

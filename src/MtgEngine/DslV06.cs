@@ -61,6 +61,8 @@ public sealed class V06Checker
             var bf = Check(bd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "back face: " + f.Reason });
             if (minor >= DslVocabulary.MinorOf(AuraRules.Since) && (AuraRules.HasEnchant(fd.RootElement) || AuraRules.HasEnchant(bd.RootElement)))
                 bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, AuraRules.FaceRefused));
+            if (minor >= DslVocabulary.MinorOf(Planeswalkers.Since) && (Planeswalkers.IsOne(fd.RootElement) || Planeswalkers.IsOne(bd.RootElement)))
+                bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, Planeswalkers.FaceRefused)); // D107
             return new V06Verdict(ff.Concat(bf).ToList());
         }
         if (!asMode && strictVocabulary && CastWaysShape.Of(card, minor) is { } ways) // D101: the card without its overload or flashback, and the overloaded spell
@@ -129,10 +131,10 @@ public sealed class V06Checker
         {
             if (typeNames.Count == 0) Fail(RejectionCauses.Structure, "types must not be empty");
             foreach (var t in typeNames)
-                if (!DslVocabulary.CardTypeNames.Contains(t, StringComparer.Ordinal))
+                if (!Planeswalkers.IsCardType(t, _minor, StringComparer.Ordinal))
                     Fail(RejectionCauses.Vocabulary, $"type '{t}' unknown");
             // 0.3.33 (ruling 5d9d7e3): the implemented type sets (DslVocabulary.TypeSetProblem, manifest v06.cardTypeSets).
-            if (typeNames.Count > 0 && typeNames.All(t => DslVocabulary.CardTypeNames.Contains(t, StringComparer.Ordinal))
+            if (typeNames.Count > 0 && typeNames.All(t => Planeswalkers.IsCardType(t, _minor, StringComparer.Ordinal))
                 && DslVocabulary.TypeSetProblem(typeNames, StringComparer.Ordinal, out bool structural) is string tsp)
                 Fail(structural ? RejectionCauses.Structure : RejectionCauses.Unimplemented, tsp);
         }
@@ -173,6 +175,7 @@ public sealed class V06Checker
         if (c.TryGetProperty("alternativeCost", out var alt) && InVersion(DslVocabulary.Batch9aSince) && !E9aLists.IsFreeWithCommander(alt)) // E9a row 4 (manifest alternativeCost)
             Fail(alt.ValueKind == JsonValueKind.Object ? RejectionCauses.Unimplemented : RejectionCauses.Structure, E9aLists.AlternativeCostRefused);
         if (InVersion(EquipmentRules.Since) && EquipmentRules.Refusal(c) is { } only) Fail(only.Cause, only.Why); // D103
+        if (InVersion(Planeswalkers.Since) && Planeswalkers.Refusal(c) is { } noWalker) Fail(RejectionCauses.Unimplemented, noWalker); // D107
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
         {

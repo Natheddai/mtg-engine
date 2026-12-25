@@ -145,7 +145,7 @@ public static class CheckCard
             }
             else if (def.IsCreature) detail = SmokeCreature(db, def, expectRaw);
             else if (def.IsSpell) detail = SmokeSpell(db, def, expectRaw);
-            else if (def.IsArtifact || def.IsEnchantment)
+            else if (def.IsArtifact || def.IsEnchantment || def.IsPlaneswalker) // D107: a planeswalker uses every loyalty ability, one a turn
             {
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                 detail = SmokeArtifact(db, def);
@@ -535,9 +535,9 @@ public static class CheckCard
         var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.
-        bool creatureTarget = !equip && acts[0].TargetsRequired > 0 && acts[0].Primary.TargetType is "creature" or "any";
+        bool creatureTarget = !equip && (def.IsPlaneswalker ? acts : acts.Take(1)).Any(a => a.TargetsRequired > 0 && a.Primary.TargetType is "creature" or "any");
         int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
-        var order = equip ? equips : new List<int> { 0 };
+        var order = equip ? equips : def.IsPlaneswalker ? acts.Select(a => a.Index).ToList() : new List<int> { 0 };
         var metGates = new HashSet<int>();
         foreach (var g in gates.Where(x => order.Contains(x.a.Index)))
         {
@@ -557,20 +557,22 @@ public static class CheckCard
             else ActivatedAbilityTests.Mana(eng, 0);
             if (acts[idx].Costs.RemoveXKind is { } rxk) { if (rxk == "p1p1") eng.TestSetCounters(me, 2); else eng.TestSetCounters(me, 2, rxk); } // D102: two counters, so X = 2
             if (acts[idx].Costs.RemoveNamed is { } rnc) eng.TestSetCounters(me, rnc.Count, rnc.Name); // batch 7b: the counters its cost removes (602.2b)
+            if (acts[idx].Costs.Loyalty is int loyalty) eng.TestSetCounters(me, Math.Max(0, -loyalty) + 1, Planeswalkers.Counter); // D107: enough to pay, and one left
             int since = eng.Log.Count;
-            var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
+            var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 && (!def.IsPlaneswalker || acts[idx].TargetsRequired > 0) ? bear : null);
             // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.
             if (!r.Ok && acts[idx].IfCondV06 != null && !metGates.Contains(idx) && TestActivateGateAblation == false
                 && (r.Rejection?.Reason ?? "").EndsWith("activation condition not met (602.5).", StringComparison.Ordinal))
                 return "smoke scenario completed (cast; activation not applicable: its activateIf condition can't be met here); state valid" + entry;
             if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
+            if (acts[idx].Costs.Loyalty != null) TestHelpers.ResolveAll(eng); // D107: 605.1a: it uses the stack even when it adds mana
             AnswerManaChoices(eng, acts[idx], since);
             TestHelpers.ResolveAll(eng);
             if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
                 throw new Exception("equip resolved without attaching");
             Validate(eng);
         }
-        string what = !equip ? "smoke scenario completed (cast, activate); state valid"
+        string what = def.IsPlaneswalker ? $"smoke scenario completed (cast, {order.Count} loyalty abilities); state valid" : !equip ? "smoke scenario completed (cast, activate); state valid"
             : equips.Count > 1 ? $"smoke scenario completed (cast, equip x{equips.Count}); state valid" : "smoke scenario completed (cast, equip); state valid";
         return what + entry;
     }
@@ -1222,8 +1224,8 @@ public static class CheckCard
         {
             if (r.InsteadNode == "enterTapped" && !both && !enter.NewObject.Tapped) throw new Exception("enterTapped: the source entered untapped");
             if (r.InsteadNode == "enterUntapped" && !both && enter.NewObject.Tapped && !def.EntersTapped) throw new Exception("enterUntapped: the source entered tapped");
-            if (r.InsteadNode == "enterWithCounters" && enter.NewObject.PlusOneCounters < r.InsteadAmount)
-                throw new Exception($"enterWithCounters {r.InsteadAmount}: the source entered with {enter.NewObject.PlusOneCounters}");
+            if (r.InsteadNode == "enterWithCounters" && NamedCounters.CountOf(enter.NewObject, r.CounterKind ?? "p1p1") < r.InsteadAmount) // D107: loyalty
+                throw new Exception($"enterWithCounters {r.InsteadAmount}: the source entered with {NamedCounters.CountOf(enter.NewObject, r.CounterKind ?? "p1p1")}");
             if (!applied.Any(a => a.Kind == r.InsteadNode)) throw new Exception($"entry replacement {r.InsteadNode} never logged as applied");
         }
         int conditional = entries.Count(r => r.Unless != null);

@@ -2113,7 +2113,7 @@ public static class ReplacementEngine
             (TestDamageAblation & DamageAblation.NoRecheck) != 0, (TestDamageAblation & DamageAblation.NoReask) != 0);
         if (r.OrderAsk != null) return r;
         var cur = r.Event;
-        if (cur is DamageDealtEvent fin) cur = LifeFloorStage(fin, state, cards, r.Applied, excluded);
+        if (cur is DamageDealtEvent fin) cur = Planeswalkers.Results(fin.RecipientPlayerIndex == null ? fin : (DamageDealtEvent)LifeFloorStage(fin, state, cards, r.Applied, excluded), state, cards); // D107 (120.4c)
         return r with { Event = cur };
     }
 
@@ -2264,7 +2264,8 @@ public static class ReplacementEngine
             "each" => true,
             // you = damage to the controller (as a player) or to their creatures.
             "you" => (dd.RecipientPlayerIndex == controller)
-                || (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o) && EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement) == controller), // I23
+                || (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o) && EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement) == controller
+                    && !Planeswalkers.OutsideYou(o, state, cards)), // I23; D107 (306.7: damage to a planeswalker isn't damage to you)
             // self = damage to the source object itself (Fog Bank shape).
             "self" => dd.RecipientObjectId == sourceObjectId,
             _ => false,

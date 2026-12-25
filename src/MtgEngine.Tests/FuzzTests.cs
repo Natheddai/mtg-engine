@@ -54,6 +54,7 @@ public static partial class FuzzTests
         public int FreeMade, FreeDeclined, FreeTakenBack, FreeExtraCost; // D100: free casts during a resolution: made, declined, taken back, made with an additional cost paid
         public int XPaid, XPaidZero, XDeclined, BannerMoved, BannerCounted; // D103: an {X} paid as an ability resolves (more than 0; 0) or declined; Konda's Banner attached; Banner of Kinship entered with counters
         public int RiotCounters, RiotHaste, Trained, MaulerTriggers, KeptFromCounter; // D106: riot answered with the counter and with haste, creatures trained by Sensei, triggers of Taurean Mauler, creature spells a counterspell didn't counter
+        public int WalkersCast, LoyaltyUp, LoyaltyZero, LoyaltyDown, WalkersAttacked, WalkerCombatDamage, WalkerOtherDamage, WalkersGoneByDamage, WalkersGoneByCost; // D107: planeswalkers cast, loyalty abilities by their cost, attacks declared at one, damage dealt to one, 0 loyalty after damage and after a cost
         public int Goaded, ForcedAttacks, WithheldDamage, UnblockedDeclined, AxesAttached, EquippedStrikes; // D105: creatures goaded, declarations in which one had to attack, "you may" of Dwarven Vigilantes taken and declined, Dáin's Axes attached by him, his attack giving double strike
         public int HelmCopies, CadricCopies, CadricDeclined, MadeSacrificed; // D104: tokens Helm of the Host and Cadric made, payments declined, tokens sacrificed at an end step
         public int ExileLands, ExileSpells, ExileEnded, SiegeKhans, SiegeDragons, HawkDamage; // D99: lands played and spells cast from exile, permissions that ran out, each Siege word chosen and its ability on the stack, Dragonhawk damage for two or more cards
@@ -61,7 +62,7 @@ public static partial class FuzzTests
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH riotCounters={RiotCounters} riotHaste={RiotHaste} trained={Trained} maulerTriggers={MaulerTriggers} keptFromCounter={KeptFromCounter} goaded={Goaded} forcedAttacks={ForcedAttacks} withheldDamage={WithheldDamage} unblockedDeclined={UnblockedDeclined} axesAttached={AxesAttached} equippedStrikes={EquippedStrikes} helmCopies={HelmCopies} cadricCopies={CadricCopies} cadricDeclined={CadricDeclined} madeSacrificed={MadeSacrificed} xPaid={XPaid} xPaidZero={XPaidZero} xDeclined={XDeclined} kondaAttached={BannerMoved} kinshipCounted={BannerCounted} freeMade={FreeMade} freeDeclined={FreeDeclined} freeTakenBack={FreeTakenBack} freeExtraCost={FreeExtraCost} exileLands={ExileLands} exileSpells={ExileSpells} exileEnded={ExileEnded} khans={SiegeKhans} dragons={SiegeDragons} hawkDamage={HawkDamage} aura={AuraEntered} sba704.5m={Sba704_5m} auraAsked={AuraAsked} convoke={ConvokeCasts} convokeAndMana={ConvokeMixed} pathScries={PathScries} capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger} wardPaid={WardPaid} wardCountered={WardCountered}";
+            $"FUZZ-REACH walkersCast={WalkersCast} loyaltyUp={LoyaltyUp} loyaltyZero={LoyaltyZero} loyaltyDown={LoyaltyDown} walkersAttacked={WalkersAttacked} walkerCombatDamage={WalkerCombatDamage} walkerOtherDamage={WalkerOtherDamage} walkersGoneByDamage={WalkersGoneByDamage} walkersGoneByCost={WalkersGoneByCost} riotCounters={RiotCounters} riotHaste={RiotHaste} trained={Trained} maulerTriggers={MaulerTriggers} keptFromCounter={KeptFromCounter} goaded={Goaded} forcedAttacks={ForcedAttacks} withheldDamage={WithheldDamage} unblockedDeclined={UnblockedDeclined} axesAttached={AxesAttached} equippedStrikes={EquippedStrikes} helmCopies={HelmCopies} cadricCopies={CadricCopies} cadricDeclined={CadricDeclined} madeSacrificed={MadeSacrificed} xPaid={XPaid} xPaidZero={XPaidZero} xDeclined={XDeclined} kondaAttached={BannerMoved} kinshipCounted={BannerCounted} freeMade={FreeMade} freeDeclined={FreeDeclined} freeTakenBack={FreeTakenBack} freeExtraCost={FreeExtraCost} exileLands={ExileLands} exileSpells={ExileSpells} exileEnded={ExileEnded} khans={SiegeKhans} dragons={SiegeDragons} hawkDamage={HawkDamage} aura={AuraEntered} sba704.5m={Sba704_5m} auraAsked={AuraAsked} convoke={ConvokeCasts} convokeAndMana={ConvokeMixed} pathScries={PathScries} capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger} wardPaid={WardPaid} wardCountered={WardCountered}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -208,6 +209,17 @@ public static partial class FuzzTests
                 if (s.Objects.TryGetValue(id, out var au) && EffectHooks.TryEffectiveDef(au, s, eng.Cards, out var aud) && Auras.IsAura(aud)
                     && !(EffectHooks.HostOf(au, s) is { } on && Auras.LegalHost(id, aud!, EffectHooks.EffectiveColors(au, s, eng.Cards), EffectHooks.DerivedController(au, s, eng.Cards), on, s, eng.Cards)))
                     throw new Exception($"Aura {id} ({aud!.Name}) is on the battlefield with nothing legal enchanted while a player has priority (704.5m).");
+        // D107 (120.3c, 120.3e, 704.5i, 508.1b): only a creature is marked with damage; no planeswalker with 0 loyalty while a player has priority; an attacked planeswalker is one of an opponent's.
+        foreach (var id in s.Battlefield)
+            if (s.Objects.TryGetValue(id, out var pw) && Planeswalkers.Is(pw, s, eng.Cards))
+            {
+                if (eng.Pending is PriorityActionRequest && Planeswalkers.LoyaltyOf(pw) <= 0) throw new Exception($"Planeswalker {id} has no loyalty while a player has priority (704.5i).");
+                if (pw.Damage != 0 && !EffectHooks.IsCreatureDerived(pw, s, eng.Cards) && Planeswalkers.Test == 0) throw new Exception($"Planeswalker {id} isn't a creature and is marked with {pw.Damage} damage (120.3e).");
+            }
+        if (s.Combat is { } fight && eng.Pending is PriorityActionRequest)
+            foreach (var at in fight.Attackers)
+                if (at.PlaneswalkerId is int aw && !fight.RemovedFromCombat.Contains(aw) && s.Objects.TryGetValue(aw, out var ao) && ao.Zone == Zone.Battlefield && Planeswalkers.Test == 0
+                    && (!Planeswalkers.Is(ao, s, eng.Cards) || EffectHooks.DerivedController(ao, s, eng.Cards) != at.DefenderPlayerIndex)) throw new Exception($"Attacker {at.AttackerId} attacks {aw}, which is not player {at.DefenderPlayerIndex}'s planeswalker (506.4).");
         // Battlefield / stack objects.
         foreach (var id in s.Battlefield)
         {
@@ -917,6 +929,7 @@ public static partial class FuzzTests
                 if (CopyTokenGame(seed)) d.AddRange(CopyTokenDeck); // D104
                 if (CombatGame(seed)) d.AddRange(CombatDeck); // D105
                 if (TypesGame(seed)) d.AddRange(TypesDeck); // D106
+                if (WalkerGame(seed)) d.AddRange(WalkerDeck); // D107
                 decks.Add(d);
             }
             GameEngine eng;
@@ -936,12 +949,12 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed) || BannerGame(seed) || CopyTokenGame(seed) || CombatGame(seed) || TypesGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed) || BannerGame(seed) || CopyTokenGame(seed) || CombatGame(seed) || TypesGame(seed) || WalkerGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else if (ConvokeGame(seed, players)) // D97
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40, CommandZone = decks.Select(_ => new List<string> { ConvokeShapes + "the-wandering-rescuer" }).ToList() });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
-            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : BannerGame(seed) ? SetUpBanner(eng) : CopyTokenGame(seed) ? SetUpCopyToken(eng) : CombatGame(seed) ? SetUpCombat(eng) : TypesGame(seed) ? SetUpTypes(eng) : 0; // the log index where the random play starts
+            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : BannerGame(seed) ? SetUpBanner(eng) : CopyTokenGame(seed) ? SetUpCopyToken(eng) : CombatGame(seed) ? SetUpCombat(eng) : TypesGame(seed) ? SetUpTypes(eng) : WalkerGame(seed) ? SetUpWalkers(eng) : 0; // the log index where the random play starts
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
             while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
@@ -1280,7 +1293,9 @@ public static partial class FuzzTests
                     foreach (var o in dar.LegalAttackers)
                     {
                         if (o.CanAttackPlayerIndices.IsEmpty) continue;
-                        if (o.MustAttack is { } must) { asg.Add(new AttackAssignment(o.CreatureId, must[rng.Next(must.Length)])); continue; } // D105 (508.1d)
+                        AttackAssignment At(int walker) => new(o.CreatureId, o.Planeswalkers!.Value.First(w => w.ObjectId == walker).Defender) { PlaneswalkerId = walker }; // D107 (508.1b): drawn for only where there is one
+                        if (o.MustAttack is { } must) { int i = rng.Next(must.Length + (o.MustAttackPlaneswalkers?.Length ?? 0)); asg.Add(i < must.Length ? new AttackAssignment(o.CreatureId, must[i]) : At(o.MustAttackPlaneswalkers!.Value[i - must.Length])); continue; } // D105 (508.1d)
+                        if (o.Planeswalkers is { } ws && rng.NextDouble() < 0.4) { asg.Add(At(ws[rng.Next(ws.Length)].ObjectId)); continue; }
                         if (rng.NextDouble() < 0.5)
                             asg.Add(new AttackAssignment(o.CreatureId,
                                 o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
@@ -1396,7 +1411,7 @@ public static partial class FuzzTests
     {
         var zero = new List<string>();
         if (reach.ConvokeCasts == 0) zero.Add("convokeCast"); if (reach.ConvokeMixed == 0) zero.Add("convokeAndMana"); if (reach.PathScries == 0) zero.Add("spentManaTrigger"); // D97
-        foreach (var (n, what) in new[] { (reach.ExileLands, "landFromExile"), (reach.ExileSpells, "spellFromExile"), (reach.ExileEnded, "exilePermissionEnded"), (reach.SiegeKhans, "siegeKhans"), (reach.SiegeDragons, "siegeDragons"), (reach.HawkDamage, "dragonhawkDamage"), (reach.XPaid, "resolutionXPaid"), (reach.XPaidZero, "resolutionXZero"), (reach.XDeclined, "resolutionXDeclined"), (reach.BannerMoved, "kondasBannerAttached"), (reach.BannerCounted, "bannerOfKinshipCounted"), (reach.RiotCounters, "riotCounter"), (reach.RiotHaste, "riotHaste"), (reach.Trained, "trained"), (reach.MaulerTriggers, "maulerTriggered"), (reach.KeptFromCounter, "notCountered"), (reach.Goaded, "goaded"), (reach.ForcedAttacks, "forcedAttack"), (reach.WithheldDamage, "noCombatDamage"), (reach.UnblockedDeclined, "unblockedDeclined"), (reach.AxesAttached, "axeAttached"), (reach.EquippedStrikes, "equippedAttackersStrike"), (reach.HelmCopies, "helmOfTheHostCopies"), (reach.CadricCopies, "cadricCopies"), (reach.CadricDeclined, "cadricDeclined"), (reach.MadeSacrificed, "madeTokenSacrificed"), (reach.FreeMade, "freeCastMade"), (reach.FreeDeclined, "freeCastDeclined"), (reach.FreeTakenBack, "freeCastTakenBack"), (reach.FreeExtraCost, "freeCastWithAdditionalCost") }) if (n == 0) zero.Add(what); // D99
+        foreach (var (n, what) in new[] { (reach.ExileLands, "landFromExile"), (reach.ExileSpells, "spellFromExile"), (reach.ExileEnded, "exilePermissionEnded"), (reach.SiegeKhans, "siegeKhans"), (reach.SiegeDragons, "siegeDragons"), (reach.HawkDamage, "dragonhawkDamage"), (reach.XPaid, "resolutionXPaid"), (reach.XPaidZero, "resolutionXZero"), (reach.XDeclined, "resolutionXDeclined"), (reach.BannerMoved, "kondasBannerAttached"), (reach.BannerCounted, "bannerOfKinshipCounted"), (reach.RiotCounters, "riotCounter"), (reach.RiotHaste, "riotHaste"), (reach.Trained, "trained"), (reach.MaulerTriggers, "maulerTriggered"), (reach.KeptFromCounter, "notCountered"), (reach.WalkersCast, "planeswalkerCast"), (reach.LoyaltyUp, "loyaltyUp"), (reach.LoyaltyZero, "loyaltyZero"), (reach.LoyaltyDown, "loyaltyDown"), (reach.WalkersAttacked, "planeswalkerAttacked"), (reach.WalkerCombatDamage, "planeswalkerCombatDamage"), (reach.WalkerOtherDamage, "planeswalkerOtherDamage"), (reach.WalkersGoneByDamage, "planeswalkerGoneByDamage"), (reach.WalkersGoneByCost, "planeswalkerGoneByCost"), (reach.Goaded, "goaded"), (reach.ForcedAttacks, "forcedAttack"), (reach.WithheldDamage, "noCombatDamage"), (reach.UnblockedDeclined, "unblockedDeclined"), (reach.AxesAttached, "axeAttached"), (reach.EquippedStrikes, "equippedAttackersStrike"), (reach.HelmCopies, "helmOfTheHostCopies"), (reach.CadricCopies, "cadricCopies"), (reach.CadricDeclined, "cadricDeclined"), (reach.MadeSacrificed, "madeTokenSacrificed"), (reach.FreeMade, "freeCastMade"), (reach.FreeDeclined, "freeCastDeclined"), (reach.FreeTakenBack, "freeCastTakenBack"), (reach.FreeExtraCost, "freeCastWithAdditionalCost") }) if (n == 0) zero.Add(what); // D99
         if (reach.AuraEntered == 0) zero.Add("auraEntered"); if (reach.Sba704_5m == 0) zero.Add("sba704_5m"); if (reach.AuraAsked == 0) zero.Add("auraAskedOnReturn"); // D98
         if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
         if (reach.Resume == 0) zero.Add("pausedResume");
@@ -1482,7 +1497,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-", "mix-", "payx-", "banner-", "copytoken-", "combat-", "types-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-", "mix-", "payx-", "banner-", "copytoken-", "combat-", "types-", "walker-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
@@ -1630,6 +1645,19 @@ public static partial class FuzzTests
                 eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
         return eng.Log.Count;
     }
+    /// <summary>Planeswalkers (D107): the shape files "walker-" are only in these games (seed % 32 == 12, beside the shape groups; with 28 too, Imperial Subduer never triggered in the 1,000 games), 40 life. The first two players begin with the made-up Ro, the
+    /// Emberwise, two creatures and lands. Draws from no random stream. Returns the log's length.</summary>
+    private const string WalkerShapes = ShapePrefix + "walker-";
+    private static readonly string[] WalkerDeck = new[] { (WalkerShapes + "emberwise", 6), ("grizzly", 6), ("plateau", 12) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
+    private static bool WalkerGame(ulong seed) => seed % 32 == 12 && !TestExcludeShapes;
+    private static int SetUpWalkers(GameEngine eng)
+    {
+        TestHelpers.KeepAllMulligans(eng);
+        foreach (int p in new[] { 0, 1 })
+            foreach (var id in new[] { WalkerShapes + "emberwise", "grizzly", "grizzly" }.Concat(Enumerable.Repeat("plateau", 3)))
+                eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+        return eng.Log.Count;
+    }
     private const string XShapes = ShapePrefix + "x-";
     private static readonly string[] XDeck = new[] { (XShapes + "magmaquake", 4), (XShapes + "tyvars-stand", 4), (XShapes + "klauths-will", 4), (XShapes + "green-suns-twilight", 4), ("mountain", 9), ("forest", 11) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
@@ -1682,6 +1710,7 @@ public static partial class FuzzTests
         var names = new Dictionary<int, string>(); // a permanent's object id -> its card
         var playable = new HashSet<int>(); var hawk = new HashSet<int>(); // D99
         var axes = new HashSet<int>(); // D105: Dáin's triggers on the stack
+        var walkers = new HashSet<int>(); var damagedLast = new HashSet<int>(); // D107: planeswalkers seen, and those whose last loss was damage
         bool freeCast = false, freeCost = false; // D100: a free cast is being made; its additional cost was paid
         bool helped = false;
         int playedFrom = played > 0 ? eng.Log[played - 1].Seq : -1;
@@ -1707,6 +1736,12 @@ public static partial class FuzzTests
             else if (e is ContinuousCreatedEvent { Effect: { Node: "changeTypes", Origin: "resolution" } }) reach.Trained++;
             else if (e is TriggerPlacedEvent { DefinitionId: TypesShapes + "taurean-mauler" }) reach.MaulerTriggers++;
             else if (e is SpellResolvedEvent { Outcome: SpellOutcome.None } sr && eng.Log.OfType<SpellCastEvent>().Any(c => c.StackId == sr.StackId && c.DefinitionId == "cancel")) reach.KeptFromCounter++;
+            if (e is ObjectMovedZoneEvent { FromZone: Zone.Stack, NewObject: { Zone: Zone.Battlefield, DefinitionId: WalkerShapes + "emberwise" } wn }) { reach.WalkersCast++; walkers.Add(wn.Id); } // D107
+            else if (e is ObjectMovedZoneEvent { NewObject: { Zone: Zone.Battlefield, DefinitionId: WalkerShapes + "emberwise" } wm }) walkers.Add(wm.Id);
+            else if (e is AbilityActivatedEvent { Loyalty: true } la) { int by3 = la.Item.AbilityIndex; if (by3 == 0) reach.LoyaltyUp++; else if (by3 == 1) reach.LoyaltyZero++; else reach.LoyaltyDown++; damagedLast.Remove(la.Item.SourceObjectId); }
+            else if (e is AttackersDeclaredEvent ad) reach.WalkersAttacked += ad.Assignments.Count(a => a.PlaneswalkerId != null);
+            else if (e is DamageDealtEvent { LoyaltyLost: not null, RecipientObjectId: int hit } hd) { if (hd.IsCombat) reach.WalkerCombatDamage++; else reach.WalkerOtherDamage++; damagedLast.Add(hit); }
+            else if (e is ObjectMovedZoneEvent { FromZone: Zone.Battlefield, NewObject.Zone: Zone.Graveyard } wg && walkers.Contains(wg.OldObjectId) && wg.Reason.Contains("704.5i", StringComparison.Ordinal)) { if (damagedLast.Contains(wg.OldObjectId)) reach.WalkersGoneByDamage++; else reach.WalkersGoneByCost++; }
             if (e is PermanentGoadedEvent) reach.Goaded++; else if (e is CombatDamageWithheldEvent) reach.WithheldDamage++; // D105
             else if (e is DecisionLoggedEvent { Request: DeclareAttackersRequest { Suggested: not null }, Response: DeclareAttackersResponse }) reach.ForcedAttacks++;
             else if (e is DecisionLoggedEvent { Request: OptionalEffectRequest vq, Response: OptionalEffectResponse { Use: false } } && vq.Description.StartsWith("Dwarven Vigilantes", StringComparison.Ordinal)) reach.UnblockedDeclined++;
@@ -1793,7 +1828,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MixShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PayXShapes, StringComparison.Ordinal) && !d.Id.StartsWith(BannerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CopyTokenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CombatShapes, StringComparison.Ordinal) && !d.Id.StartsWith(TypesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WalkerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MixShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PayXShapes, StringComparison.Ordinal) && !d.Id.StartsWith(BannerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CopyTokenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CombatShapes, StringComparison.Ordinal) && !d.Id.StartsWith(TypesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {

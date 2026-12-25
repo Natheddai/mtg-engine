@@ -329,8 +329,22 @@ public sealed class ManifestOracle
         back["id"] = Str(c, "id") + sfx; back["oracleId"] = Str(c, "oracleId") + sfx; back["manaCost"] = "";
         if (V.TryGetProperty("enchant", out var ens) && InVersion(ens) && Has(ens.GetProperty("notWithLayouts"), Str(spec, "layout")!)
             && faces.EnumerateArray().Any(f => OwnEnchants(f, Str(ens, "keyword")!).Count > 0)) Bad("Unimplemented"); // D98
+        if (V.TryGetProperty("planeswalkers", out var pws) && InVersion(pws) && !pws.GetProperty("dfcFace").GetBoolean()
+            && faces.EnumerateArray().Any(f => Strings(f, "types", true)?.Contains(Str(pws, "type")!) == true)) Bad("Unimplemented"); // D107
         foreach (var face in new[] { front, back }) { using var fd = JsonDocument.Parse(face.ToJsonString()); Card(fd.RootElement.Clone()); }
         return true;
+    }
+
+    /// <summary>D107 (manifest planeswalkers): the type and its number go together; a loyalty cost is the one cost of an activated ability such a card has itself, without the fields named.</summary>
+    private static bool PlaneswalkerOk(JsonElement c, JsonElement pw, List<string>? types)
+    {
+        string field = Str(pw, "field")!, cost = Str(pw, "cost")!;
+        bool one = types != null && types.Contains(Str(pw, "type")!), has = Prop(c, field, out var n);
+        if (one != has || has && !(n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out int v) && v >= pw.GetProperty("loyaltyMin").GetInt32())) return false;
+        bool Costs(JsonElement a) => a.ValueKind == JsonValueKind.Object && Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.Object && Str(k, "cost") == cost);
+        if (!Prop(c, "abilities", out var abs) || abs.ValueKind != JsonValueKind.Array) return true;
+        return abs.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object).All(a => !(Prop(a, "ability", out var g) && Costs(g))
+            && (!Costs(a) || one && Str(a, "kind") == "activated" && a.GetProperty("costs").GetArrayLength() == 1 && !pw.GetProperty("costNotWith").EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))));
     }
 
     // ---------------------------------------------------------------- card
@@ -342,8 +356,10 @@ public sealed class ManifestOracle
         if (types != null)
         {
             if (types.Count == 0) Bad("Structure");
-            foreach (var t in types) if (!Has(cardTypes, t)) Bad("Vocabulary");
-            if (types.Count > 0 && types.All(t => Has(cardTypes, t)))
+            // D107 (manifest planeswalkers): one more card type from its version on
+            bool Known(string t) => Has(cardTypes, t) || V.TryGetProperty("planeswalkers", out var pws) && InVersion(pws) && Str(pws, "type") == t;
+            foreach (var t in types) if (!Known(t)) Bad("Vocabulary");
+            if (types.Count > 0 && types.All(Known))
             {
                 // 0.3.33 (ruling 5d9d7e3): `v06.cardTypeSets` says which sets load. The list is a set (a type written twice counts
                 // once); an `alone` type only by itself (Unimplemented). A manifest without the key (before 0.3.33): single types only.
@@ -379,6 +395,7 @@ public sealed class ManifestOracle
                 Bad("Structure"); // unknown card key (0.3.13: or one from a later schema MINOR)
         foreach (var k in M.GetProperty("unsupportedCardKeys").EnumerateArray()) if (Prop(c, k.GetString()!, out _)) Bad("Unimplemented");
         ManaCostSymbols(c);
+        if (V.TryGetProperty("planeswalkers", out var pw) && InVersion(pw) && !PlaneswalkerOk(c, pw, types)) Bad("Unimplemented"); // D107
         // D103 (manifest attachOnlyTo): a selector of these word lists, on a card with the subtype
         if (V.TryGetProperty("attachOnlyTo", out var aos) && InVersion(aos) && Prop(c, Str(aos, "field")!, out var ao))
         {

@@ -56,40 +56,55 @@ public sealed partial class GameEngine
     private bool CanAttackAtAll(GameObject o, int player)
         => o.Zone == Zone.Battlefield && Ctl(o) == player && IsCreature(o) && !o.Tapped && !HasKeyword(o, Keywords.Defender) && !HasKeyword(o, Keywords.CantAttack) && !IsSick(o);
 
-    /// <summary>508.1d: how many of its requirements a creature obeys by attacking <paramref name="defender"/>: "attacks if able", and "attacks a player other than the one who
-    /// goaded it" for each of them (701.15b). Not attacking obeys none. Later requirements on attacks belong here.</summary>
-    private static int RequirementsObeyed(GameObject o, int defender) => o.GoadedBy == 0 ? 0 : 1 + BitOperations.PopCount((uint)(o.GoadedBy & ~(1 << defender)));
+    /// <summary>508.1d: how many of its requirements a creature obeys by attacking the player <paramref name="defender"/>, or (null) any planeswalker: "attacks if able", and "attacks
+    /// a player other than the one who goaded it" for each of them (701.15b), which no planeswalker obeys, whoever controls it (Wizards 2023-06-16). Not attacking obeys none.
+    /// Later requirements on attacks belong here.</summary>
+    private static int RequirementsObeyed(GameObject o, int? defender) => o.GoadedBy == 0 ? 0 : 1 + (defender is int d ? BitOperations.PopCount((uint)(o.GoadedBy & ~(1 << d))) : 0);
 
-    /// <summary>508.1d: the players this creature may be declared as attacking so that it obeys as many of its requirements as it can, those it attacks for free first; null when nothing
-    /// binds it. Nobody has to pay to attack, so only a player it can attack for free sets how many that is; one it would have to pay for may still be chosen when it obeys as many.
+    /// <summary>What a creature bound to attack may be declared as attacking: players, those it attacks for free first, and planeswalkers, likewise.</summary>
+    private sealed record AttackDuty(ImmutableArray<int> Players, ImmutableArray<AttackablePlaneswalker> Planeswalkers);
+
+    /// <summary>508.1d: what this creature may be declared as attacking so that it obeys as many of its requirements as it can; null when nothing binds it. Nobody has to pay to
+    /// attack, so only what it can attack for free sets how many that is; what it would have to pay for may still be chosen when it obeys as many.
     /// Creatures don't limit one another today, so each is judged alone; a rule like "no more than one creature can attack" would join here, over all of them.</summary>
-    private ImmutableArray<int>? MustAttack(GameObject o, ImmutableArray<int> foes, Func<int, bool> free)
+    private AttackDuty? MustAttack(GameObject o, ImmutableArray<int> foes, Func<int, bool> free, ImmutableArray<AttackablePlaneswalker> walkers)
     {
         if (o.GoadedBy == 0 || (TestGoadAblation & GoadAblation.MarksNotRead) != 0) return null;
-        bool Free(int p) => (TestGoadAblation & GoadAblation.CostsIgnored) != 0 || free(p);
-        int most = foes.Where(Free).Select(p => RequirementsObeyed(o, p)).DefaultIfEmpty(0).Max();
-        return most == 0 ? null : foes.Where(p => RequirementsObeyed(o, p) >= most).OrderBy(p => Free(p) ? 0 : 1).ToImmutableArray();
+        bool costsIgnored = (TestGoadAblation & GoadAblation.CostsIgnored) != 0;
+        bool Free(int p) => costsIgnored || free(p);
+        int walker = RequirementsObeyed(o, null);
+        int most = Math.Max(foes.Where(Free).Select(p => RequirementsObeyed(o, p)).DefaultIfEmpty(0).Max(), walkers.Any(w => costsIgnored || w.Cost == null) ? walker : 0);
+        return most == 0 ? null : new AttackDuty(foes.Where(p => RequirementsObeyed(o, p) >= most).OrderBy(p => Free(p) ? 0 : 1).ToImmutableArray(),
+            walker >= most ? walkers.OrderBy(w => w.Cost == null ? 0 : 1).ToImmutableArray() : ImmutableArray<AttackablePlaneswalker>.Empty);
     }
 
-    /// <summary>The request, with one legal declaration when a creature is bound to attack (each to the first player it may attack).</summary>
+    /// <summary>The request, with one legal and free declaration when a creature is bound to attack: each attacks the first player it can attack for free, or else a planeswalker.</summary>
     private static DeclareAttackersRequest WithAttackRequirements(DeclareAttackersRequest req)
         => req.LegalAttackers.All(a => a.MustAttack == null) ? req
-            : req with { Suggested = req.LegalAttackers.Where(a => a.MustAttack != null).Select(a => new AttackAssignment(a.CreatureId, a.MustAttack!.Value[0])).ToImmutableArray() };
+            : req with { Suggested = req.LegalAttackers.Where(a => a.MustAttack != null).Select(FreeAttack).ToImmutableArray() };
+    private static AttackAssignment FreeAttack(AttackerOption a)
+    {
+        int first = a.MustAttack!.Value[0];
+        if ((a.AttackCosts is not { } costs || costs[a.CanAttackPlayerIndices.IndexOf(first)].IsZero) || a.MustAttackPlaneswalkers is not { } ws) return new AttackAssignment(a.CreatureId, first);
+        var w = a.Planeswalkers!.Value.First(x => x.ObjectId == ws[0]);
+        return new AttackAssignment(a.CreatureId, w.Defender) { PlaneswalkerId = w.ObjectId };
+    }
 
     /// <summary>508.1d at the declaration: null when every creature obeys as many of its requirements as it could, else why not (I15).</summary>
     private string? CheckAttackRequirements(int player, ImmutableArray<AttackAssignment> declared)
     {
         ImmutableArray<int>? foes = null;
+        var walkers = ImmutableArray<AttackablePlaneswalker>.Empty;
         var costs = new Dictionary<int, bool>();
         bool Free(int p) => costs.TryGetValue(p, out bool f) ? f : costs[p] = AttackCostOf(p).IsZero;
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o) || o.GoadedBy == 0 || !CanAttackAtAll(o, player)) continue;
-            foes ??= FoesOf(player);
-            if (MustAttack(o, foes.Value, Free) is not { } must) continue;
+            if (foes == null) { foes = FoesOf(player); walkers = AttackablePlaneswalkers(player); }
+            if (MustAttack(o, foes.Value, Free, walkers) is not { } must) continue;
             var a = declared.FirstOrDefault(x => x.AttackerId == id);
-            if (a != null && must.Contains(a.DefenderPlayerIndex)) continue;
-            return $"{BlockLabel(id)} is goaded and must attack {string.Join(" or ", must.Select(p => State.Players[p].Name))} (508.1d, 701.15b).";
+            if (a != null && (a.PlaneswalkerId is int w ? must.Planeswalkers.Any(x => x.ObjectId == w) : must.Players.Contains(a.DefenderPlayerIndex))) continue;
+            return $"{BlockLabel(id)} is goaded and must attack {string.Join(" or ", must.Players.Select(p => State.Players[p].Name).Concat(must.Planeswalkers.Select(x => BlockLabel(x.ObjectId))))} (508.1d, 701.15b).";
         }
         return null;
     }
