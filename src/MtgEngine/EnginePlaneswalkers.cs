@@ -11,7 +11,11 @@ namespace MtgEngine;
 
 /// <summary>1.28.0 (D107; 508.1b): a planeswalker an attacking creature may be declared as attacking. Defender: the opponent who controls it, the DefenderPlayerIndex of such an
 /// attack; Cost: what one creature attacking it adds to the attack's cost (508.1h), null when nothing.</summary>
-public sealed record AttackablePlaneswalker(int ObjectId, int Defender, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaCost? Cost = null);
+public sealed record AttackablePlaneswalker(int ObjectId, int Defender, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaCost? Cost = null)
+{
+    /// <summary>1.29.0 (D108; 508.1c): "no more than N creatures can attack" it: the most attacks one declaration may name it in; null: any number. More are refused.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MaxAttackers { get; init; }
+}
 
 /// <summary>1.28.0 (D107): what a previewed combat does to one planeswalker. LoyaltyAfter: 0 when it is gone.</summary>
 public sealed record PlaneswalkerOutcome(int ObjectId, string DefinitionId, int Controller, int LoyaltyBefore, int LoyaltyAfter, int DamageTaken, bool Dies);
@@ -23,8 +27,9 @@ internal static class Planeswalkers
 
     /// <summary>TEST-ONLY ablations (PlaneswalkerTests), each shown failing. PlayerHit: the damage of an attack on a planeswalker is dealt to its controller; Marked: damage is marked
     /// on it and no loyalty is lost; PerAbility: "once a turn" is counted for each ability; YouCoversThem: "can't attack you unless" costs for an attack on a planeswalker too;
-    /// StaysInCombat: a change of controller leaves a permanent in combat; YourShields: a shield for "you" covers your planeswalkers.</summary>
-    [Flags] internal enum Ablation { None = 0, PlayerHit = 1, Marked = 2, PerAbility = 4, YouCoversThem = 8, StaysInCombat = 16, YourShields = 32 }
+    /// StaysInCombat: a change of controller leaves a permanent in combat; YourShields: a shield for "you" covers your planeswalkers. D108: LimitIgnored: any number of creatures
+    /// can attack The Eternal Wanderer; SorceryOnly: no loyalty ability at instant speed; ReturnAtControllers: her exiled card comes back at her controller's end step.</summary>
+    [Flags] internal enum Ablation { None = 0, PlayerHit = 1, Marked = 2, PerAbility = 4, YouCoversThem = 8, StaysInCombat = 16, YourShields = 32, LimitIgnored = 64, SorceryOnly = 128, ReturnAtControllers = 256 }
     internal static Ablation Test { get; set; }
     internal static bool Off(Ablation a) => (Test & a) != 0;
 
@@ -79,7 +84,7 @@ internal static class Planeswalkers
 
     /// <summary>Whether the object is a planeswalker now. No effect adds the type (refused at load), so an object whose definition lacks it needs no layers.</summary>
     internal static bool Is(GameObject o, GameState state, CardDatabase cards)
-        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d != null && d.IsPlaneswalker && EffectHooks.DerivedTypes(o, state, cards).types.Contains(Type);
+        => cards.AnyPlaneswalker && EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d != null && d.IsPlaneswalker && EffectHooks.HasDerivedType(o, Type, state, cards);
 
     /// <summary>120.3c, 306.8, 120.4c: the results of damage to a permanent, stated after every replacement and redirection: a planeswalker loses that many loyalty counters, never more
     /// than it has, and only a creature is marked with it (120.3e; 704.5h). Amount stays the damage dealt.</summary>
@@ -100,7 +105,7 @@ public sealed partial class GameEngine
     /// <summary>606.3, 606.6: why a loyalty ability of <paramref name="o"/> can't be activated now, cheapest check first, or null.</summary>
     private string? WhyNotLoyalty(int player, GameObject o, int cost, int abilityIndex, string name)
     {
-        if (!CanPlaySorcerySpeed(player)) return $"{name}: a loyalty ability needs your main phase and an empty stack (606.3).";
+        if (!CanPlaySorcerySpeed(player) && !LoyaltyAtInstantSpeed(o)) return $"{name}: a loyalty ability needs your main phase and an empty stack (606.3).";
         if (State.ActivationsThisTurn is { } used && (Planeswalkers.Off(Planeswalkers.Ablation.PerAbility) ? used.Contains(new ActivationUse(o.Id, abilityIndex)) : used.Contains(ActivationUse.OfLoyalty(o.Id))))
             return $"{name}: a loyalty ability of this permanent was already activated this turn (606.3).";
         if (o.Zone != Zone.Battlefield || Planeswalkers.LoyaltyOf(o) + cost < 0) return $"{name} has fewer than {-cost} loyalty counters (606.6).";
@@ -128,13 +133,14 @@ public sealed partial class GameEngine
     {
         ImmutableArray<AttackablePlaneswalker>.Builder? l = null;
         Dictionary<int, ManaCost>? costs = null;
+        if (!Cards.AnyPlaneswalker) return ImmutableArray<AttackablePlaneswalker>.Empty; // D108: no walk either
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o) || !IsPlaneswalker(o)) continue;
             int c = Ctl(o);
             if (c == player || !AliveCheck(c)) continue;
             if (!(costs ??= new()).TryGetValue(c, out var cost)) costs[c] = cost = AttackCostOf(c, planeswalker: true);
-            (l ??= ImmutableArray.CreateBuilder<AttackablePlaneswalker>()).Add(new AttackablePlaneswalker(id, c, cost.IsZero ? null : cost));
+            (l ??= ImmutableArray.CreateBuilder<AttackablePlaneswalker>()).Add(new AttackablePlaneswalker(id, c, cost.IsZero ? null : cost) { MaxAttackers = AttackLimitOf(o) });
         }
         return l?.ToImmutable() ?? ImmutableArray<AttackablePlaneswalker>.Empty;
     }

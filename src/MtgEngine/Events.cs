@@ -1299,7 +1299,7 @@ public static class EventApplier
             if (t.Controller == playerIndex) qt = qt.Remove(t);
         var dt = s2.DelayedTriggers;
         foreach (var t in s2.DelayedTriggers)
-            if (t.Controller == playerIndex) dt = dt.Remove(t);
+            if (t.Controller == playerIndex || t.StepOf == playerIndex) dt = dt.Remove(t); // D108: a step of theirs never comes
         CombatState? combat = s2.Combat;
         if (combat != null)
         {

@@ -3276,6 +3276,7 @@ public sealed partial class GameEngine
             string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex) ?? WhyNotAttackable(a); // D107
             if (err != null) return SubmitResult.Fail(err);
         }
+        if (WhyTooMany(resp.Assignments) is string many) return SubmitResult.Fail(many); // D108 (508.1c)
         if (CheckAttackRequirements(req.PlayerIndex, resp.Assignments) is string must) return SubmitResult.Fail(must); // D105 (508.1d, 701.15b)
         // 0.3.42 (D77; 508.1d, 508.1h): a declaration that costs something is paid before anything is committed.
         var attackCost = AttackCostTotal(resp.Assignments);
@@ -3764,7 +3765,7 @@ public sealed partial class GameEngine
 
     // I21: the engine computes the characteristics view; Selectors only reads it.
     private Candidate PermanentCandidate(GameObject o)
-        => new(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, State, Cards), EffectHooks.DerivedTypes(o, State, Cards).types));
+        => new(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, State, Cards), EffectHooks.DerivedTypes(o, State, Cards).types, Tapped: o.Tapped)); // D108: Tapped (110.5)
     private static Candidate PlayerCandidate(int p) => new(CandidateKind.Player, p, new CharView(p, Array.Empty<string>()));
     private Candidate SpellCandidate(StackItem st)
         => new(CandidateKind.Spell, st.StackId, new CharView(st.ControllerIndex,
@@ -3852,6 +3853,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(t.Id, out var wo) || wo.Zone != Zone.Battlefield) return $"Target permanent {t.Id} is no longer on the battlefield.";
             string wn = Cards.TryGet(wo.DefinitionId, out var wd) && wd != null ? wd.Name : wo.DefinitionId;
             if (!TargetMatches(sel, PermanentCandidate(wo), caster)) return $"Target {t.Id} ({wn}) is not a legal target ({def.SpellTargetWord}).";
+            if (!QualityMatches(def, wo, caster)) return $"Target {t.Id} ({wn}) is no longer what this ability can target (115.1, 608.2b)."; // D108: "tapped creature"
             if (WhyUntargetable(wo, caster, def.Colors) is string whyw) return $"Target {wn} #{t.Id} {whyw}";
             return null;
         }
@@ -4121,7 +4123,7 @@ public sealed partial class GameEngine
     {
         foreach (var d in State.DelayedTriggers.ToArray())
         {
-            if (d.FireStep != State.Step || (d.YourStep ? d.FireTurnNumber > State.TurnNumber || d.Controller != State.ActivePlayer : d.FireTurnNumber != State.TurnNumber)) continue;
+            if (d.FireStep != State.Step || (d.YourStep || d.StepOf != null ? d.FireTurnNumber > State.TurnNumber || (d.StepOf ?? d.Controller) != State.ActivePlayer : d.FireTurnNumber != State.TurnNumber)) continue;
             Append(new DelayedTriggerFiredEvent(0, d.TriggerId));
             QueueTrigger(d.Controller, d.DefinitionId, d.SourceObjectId, d.TriggerName,
                 d.Effect, d.EffectValue, stepSeq, d.LastKnown, null, fromDelayed: true, targetPlayer: d.EffectTargetPlayer, requiresCommander: d.RequiresCommander, amount: d.Amount);
@@ -4261,10 +4263,11 @@ public sealed partial class GameEngine
         var ruleOrder = new List<int>(); // gathering order (f, g, j): only the OnePerPass ablation reads it
         void Gather(int id, string reason) { if (moveRule.TryAdd(id, reason)) ruleOrder.Add(id); }
         // 704.5f: toughness 0 or less (indestructible does not prevent this).
+        bool walkers = Cards.AnyPlaneswalker; // D108
         foreach (var id in s0.Battlefield)
         {
             if (!s0.Objects.TryGetValue(id, out var o)) continue;
-            if (Planeswalkers.LoyaltyOf(o) == 0 && IsPlaneswalker(o)) Gather(id, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
+            if (walkers && IsPlaneswalker(o) && Planeswalkers.LoyaltyOf(o) == 0) Gather(id, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
         }

@@ -160,6 +160,7 @@ internal static class LeaveForced
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)
         ("ChooseWordRequest", BatchE8bTests.LeaveSetupWord), // E8b (W1): the chooser leaving skips it, anyone else is re-asked
         ("ChooseObjectsRequest", Batch6a2Tests.LeaveSetupChoose), // 0.3.48 (D83): a chosen permanent; the chooser leaving skips it, anyone else is re-asked (800.4a)
+        ("ChooseObjectsRequest (for each player)", EachPlayerChoiceTests.LeaveSetupKeep), ("ChooseObjectsRequest (each player in turn)", EachPlayerChoiceTests.LeaveSetupDruid), // D108
         ("DiscardRequest (effect, 701.9)", Batch6a2Tests.LeaveSetupDiscard), // 0.3.48 (D83): an effect's discard; the discarding player leaving skips it
         ("AbilityCostChoiceRequest (sacrifice)", Batch6a3Tests.LeaveSetupSacrifice), // 0.3.49 (D84): "sacrifice a land" from the graveyard; the activator leaving ends it (800.4a)
         ("TargetSelectionRequest (any number)", Batch6a3Tests.LeaveSetupAnyNumber), // 0.3.49 (D84): Eerie Interlude's target range

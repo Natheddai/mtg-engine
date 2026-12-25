@@ -450,6 +450,7 @@ public sealed class V06Checker
             string G(string k) => a.TryGetProperty(k, out var gv) ? gv.ValueKind == JsonValueKind.String ? gv.GetString()! : gv.GetRawText() : "";
             if (E9aLists.WhyNotEquipStatic(s.GetString()!, G("players"), G("duration"), G("while"), a.TryGetProperty("zone", out _) || a.TryGetProperty("affected", out _)) is { } eqw) Fail(RejectionCauses.Unimplemented, eqw);
         }
+        if (InVersion(WholeStatics.Since) && WholeStatics.WhyNot(s.GetString()!, a) is { } notWhole) Fail(RejectionCauses.Unimplemented, notWhole); // D108 (manifest wholeStatics)
         if (s.GetString() == LegendRule.Node && InVersion(LegendRule.Since) && (V06Tables.RuleStaticWithout[LegendRule.Node].Any(f => a.TryGetProperty(f, out _)) // D104
             || a.TryGetProperty("duration", out var ldv) && ldv.ValueKind == JsonValueKind.String && ldv.GetString() != "whileSourceRemains" || !a.TryGetProperty("affected", out var laf) || !LegendRule.IsAffected(laf)))
             Fail(RejectionCauses.Unimplemented, LegendRule.Refused);
@@ -1627,7 +1628,7 @@ public sealed class V06Checker
                             // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
                             // carries them and EffectHooks.StaticConditionHolds reads them at each application (611.3a).
                             string? wc = (string?)w["condition"];
-                            bool whole = wc is "host" or "turn" or "enduringStory";
+                            bool whole = wc is "host" or "turn" or "enduringStory" or WholeStatics.EnteredThisTurn;
                             if (wc == "controls" && w["selector"] is JsonNode wsel) { using var wd = JsonDocument.Parse(wsel.ToJsonString()); whole = ControlsDefinition(wd.RootElement) == null; }
                             if (whole) { a["whileV06"] = w.ToJsonString(); a.Remove("while"); }
                             else a["while"] = ReduceCondition(w);

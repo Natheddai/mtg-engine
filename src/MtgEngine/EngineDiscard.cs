@@ -15,6 +15,9 @@ internal sealed record PendingEffectChoice(AbilityRun Run, AbilityEffect Effect,
 {
     /// <summary>E8b (605.3a): the mana sources chosen for a payment during resolution; null = none asked yet.</summary>
     public ImmutableArray<ManaSourceOption>? Sources { get; init; }
+    /// <summary>D108 (EachPlayerChoice): the objects chosen so far, in order, and the players who have answered.</summary>
+    public ImmutableArray<int> Chosen { get; init; } = ImmutableArray<int>.Empty;
+    public ImmutableArray<int> Answered { get; init; } = ImmutableArray<int>.Empty;
 }
 
 public sealed partial class GameEngine
@@ -185,6 +188,7 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice;
         if (ec == null || ec.Run.SourceId != req.SourceObjectId) return SubmitResult.Fail("No matching choice in progress (stale request).");
+        if (EachPlayerChoice.Is(ec.Effect)) return SubmitEachPlayerChoice(ec, req, resp); // D108
         var opts = ec.Effect.Effect == CardEffect.PutBackOnTop ? State.Players[ec.Player].Hand : ChosenObjectOptions(ec.Run, ec.Effect); // I18: recomputed from the live state
         if (resp.Chosen.IsDefault || resp.Chosen.Length != req.Count) return SubmitResult.Fail($"Choose exactly {req.Count}.");
         if (resp.Chosen.Distinct().Count() != resp.Chosen.Length) return SubmitResult.Fail("An object is named twice.");
@@ -211,6 +215,7 @@ public sealed partial class GameEngine
             FreeCastAfterLeave(ec, leaver);
             return Pending == null;
         }
+        if (EachPlayerChoice.Is(ec.Effect)) return EachPlayerChoiceAfterLeave(ec, asked, leaver); // D108
         if (ec.Effect.Unless != null) return RecheckUnlessAfterLeave(ec, asked, leaver); // ward (800.4a, 800.4f)
         if (ec.Player == leaver && ec.Effect.Effect == CardEffect.PayMana) { _effectChoice = null; DeclinePayment(ec); return true; } // D103: nothing was paid, so "if you do" didn't happen
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }

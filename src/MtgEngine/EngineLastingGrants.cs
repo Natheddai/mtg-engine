@@ -18,7 +18,7 @@ internal static class LastingGrants
     private const string Target = "\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", NoEnd = "\"duration\":\"indefinite\"";
     internal static AbilityShapes.Shape Shape => new(ShapeName, "activated", Since, JsonDocument.Parse("[{\"node\":\"addCounters\",\"kind\":\"$namedCounter\",\"count\":\"$n\"," + Target
         + "},{\"node\":\"grantAbility\",\"ability\":{\"kind\":\"keyword\",\"keyword\":\"bushido\",\"n\":\"$n\"}," + NoEnd + "," + Target
-        + "},{\"node\":\"changeTypes\",\"addSubtypes\":\"" + TypesToken + "\"," + NoEnd + "," + Target + "}]").RootElement.Clone());
+        + "},{\"node\":\"changeTypes\",\"addSubtypes\":\"" + TypesToken + "\"," + NoEnd + "," + Target + "}]").RootElement.Clone()) { SharesTarget = true };
 
     /// <summary>The ability has one target; each of its effects is about that creature.</summary>
     internal static ImmutableArray<AbilityEffect> Lower(JsonElement ef) => ImmutableArray.Create(

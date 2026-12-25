@@ -558,6 +558,7 @@ public static class CheckCard
             if (acts[idx].Costs.RemoveXKind is { } rxk) { if (rxk == "p1p1") eng.TestSetCounters(me, 2); else eng.TestSetCounters(me, 2, rxk); } // D102: two counters, so X = 2
             if (acts[idx].Costs.RemoveNamed is { } rnc) eng.TestSetCounters(me, rnc.Count, rnc.Name); // batch 7b: the counters its cost removes (602.2b)
             if (acts[idx].Costs.Loyalty is int loyalty) eng.TestSetCounters(me, Math.Max(0, -loyalty) + 1, Planeswalkers.Counter); // D107: enough to pay, and one left
+            if (bear >= 0 && acts[idx].Primary.TargetQuality?.Contains("\"tapped\"", StringComparison.Ordinal) == true) eng.TestFact(new ObjectTappedEvent(0, bear, true)); // D108: "target tapped creature"
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 && (!def.IsPlaneswalker || acts[idx].TargetsRequired > 0) ? bear : null);
             // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.

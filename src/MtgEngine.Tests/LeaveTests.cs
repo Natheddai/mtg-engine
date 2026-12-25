@@ -114,7 +114,7 @@ public static class LeaveTests
             ChooseModesRequest md => eng.SubmitDecision(ModesTests.AnyModes(md, rng)), GiftRequest gf => eng.SubmitDecision(ModesTests.AnyGift(gf, rng)), // D95
             ChooseXRequest xq => eng.SubmitDecision(XCostTests.AnyX(xq, rng)), // D96
             AlternativeCostRequest al => eng.SubmitDecision(new AlternativeCostResponse(al.RequestId, al.PlayerIndex, al.Options.ToList().FindIndex(o => o.Affordable))), // E9a
-            ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.OrderBy(_ => rng.Next()).Take(co.Count).ToImmutableArray())),
+            ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, FuzzTests.AnyObjects(co, rng))),
             FreeCastRequest fq => eng.SubmitDecision(CastFreeTests.AnyFree(fq, rng)), // D100
             ScryRequest sq => eng.SubmitDecision(new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards.Take(1).ToImmutableArray(), sq.Cards.Skip(1).ToImmutableArray())), // 0.3.50
             _ => throw new Exception("leave test: unknown request " + pend.GetType().Name),
