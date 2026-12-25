@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.74",
+  "engine": "0.3.75",
   "dsl": "0.46",
   "dslAccepted": [
     "0.1",
@@ -1796,6 +1796,60 @@
         "types"
       ]
     },
+    "classLevels": {
+      "since": "0.46",
+      "kind": "classLevel",
+      "subtype": "Class",
+      "fields": [
+        "kind",
+        "level",
+        "cost",
+        "abilities"
+      ],
+      "firstLevel": 2,
+      "kinds": [
+        "static",
+        "triggered"
+      ],
+      "notUnder": [
+        "while",
+        "ifChosen",
+        "limit",
+        "zone"
+      ],
+      "staticDuration": "whileSourceRemains",
+      "judgedAs": {
+        "kind": "activated",
+        "costs": [
+          {
+            "cost": "mana",
+            "amount": "$cost"
+          }
+        ],
+        "timing": "sorcery",
+        "effects": [
+          {
+            "node": "gainLife",
+            "amount": 1,
+            "target": {
+              "controller": "you",
+              "of": "player"
+            }
+          }
+        ]
+      }
+    },
+    "exileSelfCost": {
+      "since": "0.46",
+      "cost": "exile",
+      "notWithFields": [
+        "zone"
+      ],
+      "notWithEffects": [
+        "addMana",
+        "addManaIdentity"
+      ]
+    },
     "wholeStatics": {
       "since": "0.46",
       "forms": {
@@ -1806,6 +1860,13 @@
             "self": true
           },
           "moreThan": "$n",
+          "duration": "whileSourceRemains"
+        },
+        "extraDice": {
+          "kind": "static",
+          "static": "extraDice",
+          "players": "you",
+          "extra": "$n",
           "duration": "whileSourceRemains"
         },
         "loyaltyAtInstantSpeed": {
@@ -4250,6 +4311,23 @@
           ],
           "since": "0.42"
         },
+        "exile": {
+          "params": {
+            "selector": {
+              "type": "selector",
+              "required": true,
+              "position": "costObject",
+              "nonEmpty": false
+            }
+          },
+          "objectScope": [
+            "self"
+          ],
+          "positions": [
+            "activated"
+          ],
+          "since": "0.46"
+        },
         "payLife": {
           "params": {
             "amount": {
@@ -5132,6 +5210,7 @@
         "costs": [
           "discard",
           "exert",
+          "exile",
           "loyalty",
           "mana",
           "payLife",
@@ -5143,6 +5222,7 @@
         "costsImplemented": [
           "discard",
           "exert",
+          "exile",
           "loyalty",
           "mana",
           "payLife",
@@ -5152,7 +5232,7 @@
           "untap"
         ],
         "implementedCosts": 1,
-        "implementedCostsMax": 9,
+        "implementedCostsMax": 10,
         "implementedEffectsMax": 2,
         "maxTargetedEffects": 1,
         "effectsSince": {
@@ -5361,6 +5441,7 @@
               "changeTypes",
               "definePT",
               "equipAtInstantSpeed",
+              "extraDice",
               "extraTrigger",
               "freeFirstEquip",
               "grantAbility",
@@ -5396,7 +5477,8 @@
               "noLegendRule",
               "cantBeCountered",
               "attackLimit",
-              "loyaltyAtInstantSpeed"
+              "loyaltyAtInstantSpeed",
+              "extraDice"
             ],
             "nonEmpty": false,
             "valuesSince": {
@@ -5412,7 +5494,8 @@
               "noLegendRule": "0.45",
               "cantBeCountered": "0.46",
               "attackLimit": "0.46",
-              "loyaltyAtInstantSpeed": "0.46"
+              "loyaltyAtInstantSpeed": "0.46",
+              "extraDice": "0.46"
             }
           },
           "players": {
@@ -5440,6 +5523,13 @@
             "required": false,
             "nonEmpty": false,
             "since": "0.28"
+          },
+          "extra": {
+            "type": "int",
+            "required": false,
+            "min": 1,
+            "nonEmpty": false,
+            "since": "0.46"
           },
           "defender": {
             "type": "enum",
@@ -10737,6 +10827,17 @@
         "required": [],
         "anyOf": false
       },
+      "extraDice": {
+        "allowed": [
+          "extra",
+          "players"
+        ],
+        "required": [
+          "extra",
+          "players"
+        ],
+        "anyOf": false
+      },
       "noLegendRule": {
         "allowed": [],
         "required": [],
@@ -14304,6 +14405,99 @@
                 "anyTypes": "$cardTypes"
               },
               "chosenBy": "eachPlayer"
+            }
+          ]
+        },
+        {
+          "name": "pumpAndKeywordOnTarget",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "pump",
+              "power": "$nat",
+              "toughness": "$nat",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pumpAndKeywordOnTargetYouControl",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "pump",
+              "power": "$nat",
+              "toughness": "$nat",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ],
+                "controller": "you"
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ],
+                "controller": "you"
+              }
+            }
+          ]
+        },
+        {
+          "name": "rollThenPutBeneath",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "rollDice",
+              "sides": "$die",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            },
+            {
+              "node": "moveZone",
+              "destination": "library",
+              "beneath": {
+                "kind": "diceResult"
+              },
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "anyTypes": "$cardTypes"
+              }
             }
           ]
         }

@@ -69,6 +69,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
 [JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
+[JsonDerivedType(typeof(ClassLevelChangedEvent), "classLevelChanged")]
 [JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")]
 [JsonDerivedType(typeof(TransformedEvent), "transformed")] // 0.3.38 (v0.27, §5)
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
@@ -184,7 +185,11 @@ public sealed record CombatDamageWithheldEvent(int Seq, int ObjectId, int TurnNu
 /// the resolving stack object that caused the move (null for SBA/turn actions).
 /// LastKnown snapshots the object as it was before the move.
 /// </summary>
-public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject NewObject, Zone FromZone, int? CauseStackId, string Reason, LastKnownInfo LastKnown, bool InsertLibraryTop = false) : GameEvent(Seq);
+public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject NewObject, Zone FromZone, int? CauseStackId, string Reason, LastKnownInfo LastKnown, bool InsertLibraryTop = false) : GameEvent(Seq)
+{
+    /// <summary>D109 (401.7): into a library: how many cards stay above it (all of them when there are fewer). Null: the bottom, or the top with InsertLibraryTop.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? LibraryBeneath { get; init; }
+}
 /// <summary>One discrete draw: top-of-library OldObjectId becomes hand object NewObjectId.</summary>
 public sealed record CardDrawnEvent(int Seq, int PlayerIndex, int OldObjectId, int NewObjectId) : GameEvent(Seq);
 public sealed record DrawAttemptedEmptyEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
@@ -336,7 +341,11 @@ public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulo
 /// <summary>0.3.30 (CR 706.1): one roll instruction — `Results` are the natural results of its dice (706.2: no modifiers yet), drawn
 /// from the game's seeded stream; the event states both the results and the stream's new state (I8, like a shuffle), so replay reads
 /// them from the log. One event per instruction: "whenever you roll one or more dice" triggers once per event.</summary>
-public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, ImmutableArray<int> Results, ulong NewRngS) : GameEvent(Seq);
+public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, ImmutableArray<int> Results, ulong NewRngS) : GameEvent(Seq)
+{
+    /// <summary>D109 (706.6): the rolls that are ignored: for every rule they were never rolled, so Results holds only the kept dice. Stated because the stream moved on for them too.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Ignored { get; init; }
+}
 /// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5): an object chosen at random among the objects a selector matched as the
 /// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the
 /// DiceRolledEvent pattern), so replay reads it from the log. Among lists the candidates in battlefield order.</summary>
@@ -426,6 +435,7 @@ public static class EventApplier
             AttachedEvent e => ApplyAttached(s, e),
             UntapAllEvent e => ApplyUntapAll(s, e),
             PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
+            ClassLevelChangedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { ClassLevel = e.Level }) }, // D109
             PermanentGoadedEvent e => s.Objects.TryGetValue(e.ObjectId, out var go) ? s with { Objects = s.Objects.SetItem(e.ObjectId, go with { GoadedBy = go.GoadedBy | 1 << e.PlayerIndex }) } : s, // D105
             CombatDamageWithheldEvent e => s.Objects.TryGetValue(e.ObjectId, out var wo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, wo with { NoCombatDamageTurn = e.TurnNumber }) } : s, // D105
             ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
@@ -839,7 +849,9 @@ public static class EventApplier
                 {
                     // Engine appends to bottom (end); libraryTop effects state InsertLibraryTop.
                     var pl = players[e.NewObject.OwnerIndex];
-                    players = players.SetItem(e.NewObject.OwnerIndex, e.InsertLibraryTop
+                    players = players.SetItem(e.NewObject.OwnerIndex, e.LibraryBeneath is int above
+                        ? pl with { Library = pl.Library.Insert(Math.Min(above, pl.Library.Count()), e.NewObject.Id) } // D109
+                        : e.InsertLibraryTop
                         ? pl with { Library = pl.Library.Insert(0, e.NewObject.Id) }
                         : pl with { Library = pl.Library.Add(e.NewObject.Id) });
                     break;

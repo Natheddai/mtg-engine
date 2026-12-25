@@ -166,6 +166,8 @@ public enum CardEffect
     GrantAbility,
     /// <summary>D106 (205.1b, 613.1d): the target becomes these creature types in addition to its others, with no end.</summary>
     ChangeTypes,
+    /// <summary>D109 (717.2a): "this Class's level becomes N" (a level bar's ability, ClassLevels).</summary>
+    GainLevel,
 }
 
 public enum TriggerEvent
@@ -212,6 +214,8 @@ public sealed record AbilityCosts(
 {
     /// <summary>D107 (606.4): a loyalty ability's cost: how many loyalty counters are put on (+) or removed (−) from this permanent; null: not a loyalty ability.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Loyalty { get; init; }
+    /// <summary>D109: "exile this" (LibraryDepth.CostRefusal).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ExileSelf { get; init; }
 }
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
@@ -466,6 +470,8 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Nth = 0
 )
 {
+    /// <summary>D109 (717.2): the ability exists from this level of its Class on (0: always; EffectHooks.EffectiveTriggers).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AtLevel { get; init; }
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
     public bool On(TriggerEvent e) => Event == e || (OrOn != null && !TestOrOnIgnored && OrOn.Contains(e));
     /// <summary>The ability's events, its first event first.</summary>
@@ -791,6 +797,9 @@ public sealed class CardDatabase
     /// <summary>D108: whether any card of the game is a planeswalker (Planeswalkers.Is asks this first: no effect makes one, and a copy's model is a card of the game).</summary>
     internal bool AnyPlaneswalker => _anyPlaneswalker ??= _byId.Values.Any(d => d.IsPlaneswalker);
     private bool? _anyPlaneswalker;
+    /// <summary>D109: whether any card of the game says "roll that many dice plus one and ignore the lowest" (RollDiceNow asks this first).</summary>
+    internal bool AnyExtraDice => _anyExtraDice ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == WholeStatics.ExtraDice) == true);
+    private bool? _anyExtraDice;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

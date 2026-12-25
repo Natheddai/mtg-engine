@@ -438,6 +438,7 @@ public sealed record V06Tables(
             ["sacrifice"] = new(new() { ["selector"] = Sel("costObject", true), ["count"] = Int(false, 1) with { Since = DslVocabulary.Batch8aSince } }, new[] { "self" }, new[] { "activated" }), // count: E8a row 5, zoneReturns.sacrificeChosen
             ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
             ["exert"] = new(new(), Array.Empty<string>(), new[] { "activated" }, DslVocabulary.Batch10Since), // E10 (701.43a): this permanent
+            [LibraryDepth.ExileCost] = new(new() { ["selector"] = Sel("costObject", true) }, new[] { "self" }, new[] { "activated" }, LibraryDepth.Since), // D109: "exile this land"
             ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
             [Planeswalkers.CostKind] = new(new() { ["amount"] = Int(true) }, Array.Empty<string>(), new[] { "activated" }, Planeswalkers.Since), // D107 (606.4): a signed number; its card and ability: manifest planeswalkers
             ["removeCounters"] = new(new() { ["kind"] = Counter(new[] { "p1p1" }), ["count"] = Int(true, 1) with { OrXSince = XAmounts.CountersSince } }, Array.Empty<string>(), new[] { "activated" }),
@@ -698,7 +699,7 @@ public sealed record V06Tables(
                     ["zone"] = Enum(new[] { "battlefield", "graveyard", "hand" }, false, new[] { "battlefield", "graveyard", "hand" }) with { ValuesSince = new() { ["graveyard"] = DslVocabulary.Batch6a3Since } },
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").Append("proliferate").ToArray(), 2, 1,
-                new[] { "discard", "exert", Planeswalkers.CostKind, "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
+                new[] { "discard", "exert", LibraryDepth.ExileCost, Planeswalkers.CostKind, "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
                 EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
@@ -722,11 +723,12 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since, [CantBeCountered.Node] = CantBeCountered.Since, [WholeStatics.AttackLimit] = WholeStatics.Since, [WholeStatics.LoyaltyAtInstantSpeed] = WholeStatics.Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since, [CantBeCountered.Node] = CantBeCountered.Since, [WholeStatics.AttackLimit] = WholeStatics.Since, [WholeStatics.LoyaltyAtInstantSpeed] = WholeStatics.Since, [WholeStatics.ExtraDice] = WholeStatics.Since } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
+                    [WholeStatics.ExtraField] = Int(false, 1) with { Since = WholeStatics.Since }, // D109 (706.6): extraDice: so many dice more, and so many of the lowest ignored
                     // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack). D107: or "you or planeswalkers you control".
                     ["defender"] = Enum(new[] { "you", Planeswalkers.Covers }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { [Planeswalkers.Covers] = Planeswalkers.Since } },
                     ["per"] = Sel("effectCount") with { Since = DslVocabulary.Batch10Since }, // E10 (508.1h): attackCost, `cost` for each of these
@@ -783,6 +785,7 @@ public sealed record V06Tables(
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
             [WholeStatics.AttackLimit] = new(new[] { "moreThan" }, new[] { "moreThan" }, false), [WholeStatics.LoyaltyAtInstantSpeed] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D108 (508.1c; 606.3)
+            [WholeStatics.ExtraDice] = new(new[] { WholeStatics.ExtraField, "players" }, new[] { WholeStatics.ExtraField, "players" }, false), // D109 (706.6)
             [LegendRule.Node] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D104 (704.5j)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
         };
@@ -1066,6 +1069,7 @@ public sealed record V06Tables(
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" }, [CantBeCountered.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         // D104 (704.5j): the `affected` of noLegendRule: `of`, `mode` and `controller` as given, and any of `optional`.
         ["legendRuleAffected"] = new Dictionary<string, object> { ["since"] = LegendRule.Since, ["nodes"] = new[] { LegendRule.Node }, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", ["optional"] = LegendRule.Optional },
+        ["classLevels"] = ClassLevels.Manifest, ["exileSelfCost"] = LibraryDepth.CostManifest, // D109 (717; 118)
         ["wholeStatics"] = WholeStatics.Manifest, // D108: these nodes in exactly this form, a "$" string being a token of abilityShapes
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6

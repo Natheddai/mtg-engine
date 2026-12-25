@@ -36,7 +36,7 @@ public sealed partial class GameEngine
         if (!State.Players[t.Payer].IsAlive) return false;
         if (!t.Cost.IsZero && State.Players[t.Payer].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsDefaultOrEmpty ? null : t.HybridAs, null, SpendRank(t.Payer, null, t.SourceId)) == null) return false;
         var c = t.Costs;
-        bool usesSource = c.Tap || c.Untap || c.Exert || c.SacrificeSelf || c.DiscardSelf || c.RemoveP1P1 > 0 || c.RemoveNamed != null || c.RemoveXKind != null || c.Loyalty != null;
+        bool usesSource = c.Tap || c.Untap || c.Exert || c.SacrificeSelf || c.ExileSelf || c.DiscardSelf || c.RemoveP1P1 > 0 || c.RemoveNamed != null || c.RemoveXKind != null || c.Loyalty != null;
         return (!usesSource || State.Objects.ContainsKey(t.SourceId)) && t.SacrificeIds.All(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield && Ctl(o, StoredCtl.Actions) == t.Payer);
     }
 

@@ -278,6 +278,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
+            case ClassLevels.Condition: return ClassLevels.TestAllLevels || ClassLevels.LevelOf(src) >= c.AtLeast; // D109 (717.2); reads no characteristics
             case WholeStatics.EnteredThisTurn: return src.EnteredTurnNumber == state.TurnNumber; // D108: this object (400.7), whoever controls it
             case "enduringStory": if (TestStoryGateOpen) return true; return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
@@ -749,6 +750,7 @@ public static class EffectHooks
         var list = new List<TriggerDef>();
         if (TryEffectiveDef(obj, state, cards, out var def) && def?.Triggers != null && !AbilityWiped(obj, state, cards)) list.AddRange(def.Triggers);
         if (!TestChosenWordIgnored) list.RemoveAll(t => t.IfChosen != null && t.IfChosen != obj.ChosenWord); // D99 (614.12c): only the chosen ability exists; no choice, neither
+        if (!ClassLevels.TestAllLevels) list.RemoveAll(t => t.AtLevel > ClassLevels.LevelOf(obj)); // D109 (717.2)
         // 0.3.36 (113.10, 613.1f): granted triggers follow the printed ones, in grant timestamp order.
         foreach (var (g, _, _) in GrantedAbilitiesOf(obj, state, cards)) if (g.Trigger != null) list.Add(g.Trigger);
         return list;
@@ -1289,7 +1291,7 @@ public static class ReplacementEngine
         if (!cz.Answers[p.Next++]) return true;
         cur = cur switch
         {
-            ObjectMovedZoneEvent mv => mv with { NewObject = mv.NewObject with { Zone = Zone.Command }, InsertLibraryTop = false },
+            ObjectMovedZoneEvent mv => mv with { NewObject = mv.NewObject with { Zone = Zone.Command }, InsertLibraryTop = false, LibraryBeneath = null },
             CardDrawnEvent dw => (cz.DrawAsMove ?? throw new InvalidOperationException("903.9b: a redirected draw needs its move (engine bug)")) with { Seq = dw.Seq },
             _ => cur,
         };
@@ -1832,7 +1834,7 @@ public static class ReplacementEngine
                         // 614.12: a permanent redirected onto the battlefield enters as its definition says (enters tapped,
                         // with counters): C1's self entries become applicable here and run in the post-pass (616.1f).
                         var nn = mv.NewObject with { Zone = dest };
-                        cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop };
+                        cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop, LibraryBeneath = null };
                         applied.Add(new ReplacementApplication(e.Id, "moveZone", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) moved to {e.InsteadDestination} instead"));
                     }

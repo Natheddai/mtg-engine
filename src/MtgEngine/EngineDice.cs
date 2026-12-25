@@ -11,8 +11,9 @@ namespace MtgEngine;
 /// replaceable event here (no replacement can apply to it today), so it is appended directly.</summary>
 public sealed partial class GameEngine
 {
-    [Flags] internal enum DiceAblation { None = 0, TriggerPerDie = 1, IgnoreScope = 2 }
-    /// <summary>TEST-ONLY ablations: one trigger per die instead of one per roll instruction; "you" read as "each".</summary>
+    [Flags] internal enum DiceAblation { None = 0, TriggerPerDie = 1, IgnoreScope = 2, IgnoredCounts = 4 }
+    /// <summary>TEST-ONLY ablations: one trigger per die instead of one per roll instruction; "you" read as "each";
+    /// an ignored die counts.</summary>
     internal DiceAblation TestDiceAblation { get; set; }
 
     /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
@@ -21,16 +22,36 @@ public sealed partial class GameEngine
     {
         if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
         var rng = State.Rng;
-        var results = ImmutableArray.CreateBuilder<int>(count);
-        for (int i = 0; i < count; i++)
+        int extra = ExtraDiceOf(player);
+        var results = ImmutableArray.CreateBuilder<int>(count + extra);
+        for (int i = 0; i < count + extra; i++)
         {
             var (v, next) = rng.NextInt(sides);
             rng = next;
             results.Add(v + 1);
         }
-        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S));
+        ImmutableArray<int>? ignored = null;
+        if (extra > 0 && (TestDiceAblation & DiceAblation.IgnoredCounts) == 0) // 706.6: the lowest ones; which of several equal dice makes no difference
+        {
+            var low = results.Order().Take(extra).ToImmutableArray();
+            foreach (int v in low) results.Remove(v);
+            ignored = low;
+        }
+        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S) { Ignored = ignored });
         DetectRollTriggers(player, ev.Seq, count);
         return ev.Seq; // 0.3.51 (v0.35, D86): the roll's Seq, so "the result" is read from the log
+    }
+
+    /// <summary>D109 (614.1a, 706.6; Wizards 2021-07-23): how many dice more a roll instruction of this player's rolls, and how many of the lowest are then ignored: the sum over the
+    /// "extraDice" statics of the permanents that player controls. Nothing is looked at when no card of the game has one.</summary>
+    private int ExtraDiceOf(int player)
+    {
+        if (!Cards.AnyExtraDice) return 0;
+        int n = 0;
+        foreach (var id in State.Battlefield)
+            if (State.Objects.TryGetValue(id, out var o) && Ctl(o) == player)
+                foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards)) if (rs.Node == WholeStatics.ExtraDice) n += rs.N;
+        return n;
     }
 
     /// <summary>Test and check-card hook: `player` rolls `count` dice of `sides` sides as one instruction (as an ability would).</summary>

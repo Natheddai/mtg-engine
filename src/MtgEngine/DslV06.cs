@@ -85,6 +85,12 @@ public sealed class V06Checker
             }
             return new V06Verdict(all);
         }
+        if (strictVocabulary && ClassLevels.Of(card, minor) is { } leveled) // D109 (717): judged as the card with every ability of every level
+        {
+            if (leveled.Error != null) return new V06Verdict(new[] { new V06Failure(leveled.Cause!, leveled.Error) });
+            using var ld = JsonDocument.Parse(leveled.Judged!.ToJsonString());
+            return Check(ld.RootElement, tables, strictVocabulary, minor, asMode);
+        }
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor, _asMode = asMode };
         c.Card(card);
         if (c.InVersion(XAmounts.Since) && XAmounts.Misplaced(card) is { } noX) c.Fail(RejectionCauses.Unimplemented, noX); // 107.3i-m (D96)
@@ -313,6 +319,7 @@ public sealed class V06Checker
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
         if (kind == "activated" && InVersion(DslVocabulary.Batch6a3Since)) ZoneReturnActivated(obj);
+        if (kind == "activated" && InVersion(LibraryDepth.Since) && LibraryDepth.CostRefusal(obj) is { } noExile) Fail(RejectionCauses.Unimplemented, noExile); // D109
     }
 
     /// <summary>0.3.49 (v0.33, D84; manifest zoneReturns.sacrificeChosen / selfFromGraveyard): a sacrifice-a-[selector] cost is not
@@ -1678,7 +1685,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
-        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (triggered ? AbilityShapes.Of("triggered", sd.RootElement) != null : AbilityShapes.Any(sd.RootElement, _asMode)) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
+        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Of(triggered ? "triggered" : spell ? "spell" : "activated", sd.RootElement, mode: spell && _asMode) != null) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;
@@ -1865,6 +1872,7 @@ public static partial class DslLoader
             }
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         }
+        if (ClassLevels.Of(c, minor)?.Marked is { } marked) { using var ld = JsonDocument.Parse(marked.ToJsonString()); c = ld.RootElement.Clone(); } // D109: the abilities of each level carry it
         var reduced = V06Checker.Reduce(c, asMode: asMode);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor, asMode: asMode);

@@ -75,7 +75,9 @@ public sealed record GameObject(
     // D105 (701.15a): the players (one bit each) who goaded this permanent and whose next turn hasn't begun. Not an ability and not a copiable value; a new object has none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GoadedBy = 0,
     // D105 (510.1a): the turn number in which this permanent assigns no combat damage.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int NoCombatDamageTurn = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int NoCombatDamageTurn = 0,
+    // D109 (717.2b): a Class's level, 0 for the first: a designation, not copiable; it stays when the controller changes, and a new object has none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ClassLevel = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

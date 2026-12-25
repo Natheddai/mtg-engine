@@ -284,7 +284,7 @@ public sealed partial class GameEngine
             ObjectMovedZoneEvent mv => new MoveResume(reqId, affected, desc, ids, tail, null,
                 excluded ?? ImmutableArray<int>.Empty, depth,
                 mv.OldObjectId, mv.NewObject.Zone, mv.CauseStackId, mv.Reason,
-                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters, batch),
+                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters, batch) { Beneath = mv.LibraryBeneath },
             CardDrawnEvent dw => new DrawResume(reqId, affected, desc, ids, tail, null,
                 excluded ?? ImmutableArray<int>.Empty, depth, dw.PlayerIndex),
             DamageDealtEvent dd => new DamageResume(reqId, affected, desc, ids, tail, null,
@@ -686,7 +686,7 @@ public sealed partial class GameEngine
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
                     Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), // D98: re-read from the stack (I18)
-                old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
+                old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop) { LibraryBeneath = m.Beneath },
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
             DamageResume g => WithGoneColors(new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
@@ -1835,7 +1835,7 @@ public sealed partial class GameEngine
     /// trigger detection, so copied ETB abilities fire (and entry creation
     /// for statics/replacements reads the copied box).</summary>
     private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, CopyIntent? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0,
-        ImmutableArray<int>? batch = null)
+        ImmutableArray<int>? batch = null, int? beneath = null)
     {
         if (!State.Objects.TryGetValue(oldId, out var old))
             throw new InvalidOperationException($"MoveZone: object {oldId} missing ({reason}).");
@@ -1848,7 +1848,7 @@ public sealed partial class GameEngine
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         nobj = Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)); // D98 (608.3c)
-        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, copy, postEnterCounters, batch: batch);
+        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop) { LibraryBeneath = beneath }, out bool consumed, tail, copy, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
         {
@@ -2055,6 +2055,7 @@ public sealed partial class GameEngine
         string k = r.GetProperty("condition").GetString()!;
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
+        if (k == ClassLevels.Condition) return ClassLevels.Holds(r, State.Objects.GetValueOrDefault(sourceId)); // D109 (717.2a)
         if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
         if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());

@@ -64,7 +64,7 @@ public static class EnchantmentTests
         var ok = DslLoader.LoadFromJson(Doc("0.8", Ench("en_ok", "", Anthem), Ench("en_shrine", "\"Shrine\"", Anthem)));
         foreach (var d in ok.All) Assert.True(d.Supported, d.Id + " loads: " + d.UnsupportedReason);
 
-        foreach (var sub in new[] { "Saga", "Class", "Room", "Case", "Role", "Background", "Aura" })
+        foreach (var sub in new[] { "Saga", "Room", "Case", "Role", "Background", "Aura" })
         {
             string id = "en_" + sub.ToLowerInvariant();
             var d = DslLoader.LoadFromJson(Doc("0.8", Ench(id, "\"" + sub + "\"", Anthem))).Get(id);

@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.29.0)
+# Player surface (`PlayerApi` 1.30.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -632,6 +632,14 @@ Every new field is null and left out of the JSON unless one of these cards asks.
 - **`AttackablePlaneswalker.MaxAttackers`**: the most creatures that can attack this planeswalker in this combat; more are refused with 508.1c, and the same question stands.
 - **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these goaded creatures must attack; no `AttackerOption.MustAttack` is set then. `Suggested` is one legal declaration.
 - **Loyalty abilities at instant speed**: The Wandering Emperor offers hers on any player's turn while she entered this turn. A program that looks for loyalty offers only in its own main phase misses them.
+
+## 4y. Classes, ignored dice, Underdark Rift (1.30.0; D109)
+
+- **`PermanentView.Level`**: the level of a Class (717), 1 as it enters; absent on every other permanent.
+- **Gaining a level** is an ordinary offer in `Available`: an activated ability at sorcery speed, offered only for the next level. There is no new question.
+- **Ignored dice**: an ordering question or a history line about a roll says which results were ignored. No answer changes.
+- **Underdark Rift**: its ability asks for one target as usual; the roll happens as it resolves. It exiles the land itself.
+- **A bot** breaks on nothing here. To play the cards well it gains a level when it has the mana left over in its main phase, and uses the Rift on an opponent's permanent only.
 
 ## 5. Runner checks without `State`
 ```csharp

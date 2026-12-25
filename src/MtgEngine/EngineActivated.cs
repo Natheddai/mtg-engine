@@ -22,7 +22,7 @@ internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, i
 internal abstract record CostStep;
 internal sealed record PayLifeStep(int Player, int Amount) : CostStep;
 /// <summary>Discard (hand -> graveyard) or sacrifice (battlefield -> graveyard) of one object, paid by Player.</summary>
-internal sealed record CostMoveStep(int ObjectId, Zone From, int Player, string Reason) : CostStep;
+internal sealed record CostMoveStep(int ObjectId, Zone From, int Player, string Reason, Zone To = Zone.Graveyard) : CostStep;
 
 /// <summary>New pause shape (walkthrough §4): the activation's item is on the stack, these routed costs remain, then Tail.</summary>
 internal sealed record ActivationRemainder(int StackId, ImmutableArray<CostStep> Steps, ReplacementTail Tail) : ReplacementRemainder;
@@ -196,6 +196,7 @@ public sealed partial class GameEngine
             if (IsCreature(o) && IsSummoningSick(o)) return $"{name} has summoning sickness (302.6, 602.5a).";
         }
         if (k.Exert && !onBf) return $"{name} can't be exerted: it is not a permanent (701.43c).";
+        if (k.ExileSelf && !onBf) return $"{name} can't be exiled: it is not on the battlefield (118.3)."; // D109
         if (k.SacrificeSelf && !onBf) return $"{name} can't be sacrificed: it is not a permanent (701.21a).";
         if (k.RemoveP1P1 > 0 && (!onBf || o.PlusOneCounters < k.RemoveP1P1)) return $"{name} has fewer than {k.RemoveP1P1} +1/+1 counters (118.3).";
         if (k.RemoveNamed is { } rn && (!onBf || NamedCounters.CountOf(o, rn.Name) < rn.Count)) return $"{name} has fewer than {rn.Count} {rn.Name} counters (118.3).";
@@ -511,6 +512,7 @@ public sealed partial class GameEngine
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.DiscardSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.SacrificeSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Battlefield, t.Player, "sacrificed (cost)"));
+        if (t.Costs.ExileSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Battlefield, t.Player, "exiled (cost)", Zone.Exile)); // D109
         if (t.SacrificeIds.Length > 1 && !TestSacrificeOneByOne)
         {
             // E8a row 5 (118.3, 603.10a): the ability's only cost, N permanents sacrificed in one event: one trigger group.
@@ -548,7 +550,7 @@ public sealed partial class GameEngine
                     LoseLifeNPausable(pl.Player, pl.Amount); // 119.4: paying life is losing that much life (routed, I6)
                     break;
                 case CostMoveStep mv:
-                    MoveZone(mv.ObjectId, Zone.Graveyard, sid < 0 ? null : sid, mv.Reason); // 701.9a discard / 701.21a sacrifice (routed, I6)
+                    MoveZone(mv.ObjectId, mv.To, sid < 0 ? null : sid, mv.Reason); // 701.9a discard / 701.21a sacrifice / D109: exile (routed, I6)
                     break;
             }
             if (Paused())
@@ -683,6 +685,8 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.Goad: // D105 (701.15a)
                 return RunGoad(run, tgt, next);
+            case CardEffect.GainLevel: // D109 (717.2a)
+                return RunGainLevel(run, e, next);
             case CardEffect.NoCombatDamage: // D105 (510.1a)
                 return RunNoCombatDamage(run, next);
             case CardEffect.WhenPaid: // E8b (603.12)

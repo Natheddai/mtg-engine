@@ -97,6 +97,11 @@ public sealed partial class GameEngine
                 {
                     var dest = e.Destination ?? Zone.Graveyard;
                     if (dest == Zone.Exile) next = HandOnLeavers(next, new[] { mt.Id });
+                    if (dest == Zone.Library) // D109 (401.7): beneath the top X cards of its owner's library
+                    {
+                        MoveZone(mt.Id, dest, cause, "put into library", toTop: LibraryDepth.TestOnTop, tail: next, beneath: LibraryDepth.TestOnTop ? null : e.Value);
+                        result = !Paused(); return true;
+                    }
                     MoveZone(mt.Id, dest, cause, dest == Zone.Exile ? "exiled" : dest == Zone.Hand ? "returned to hand" : "put into graveyard", tail: next);
                     result = !Paused(); return true;
                 }
