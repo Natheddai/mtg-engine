@@ -158,6 +158,14 @@ public static class HideawayTests
             new[] { ("no hideaway", "{\"kind\":\"triggered\"", "{\"kind\":\"triggered\",\"limit\":\"never\""), ("two cards", "\"exactly\":1", "\"exactly\":2"), ("face up", "\"faceDown\":true,", ""), ("into the hand", "\"destination\":\"exile\"", "\"destination\":\"hand\""), ("on top", "\"rest\":\"bottomRandom\"", "\"rest\":\"top\""),
                 ("not optional", "\"optional\":true,", ""), ("total toughness", "\"stat\":\"power\"", "\"stat\":\"toughness\""), ("everybody's creatures", "\"controller\":\"you\",\"types\":[\"Creature\"]", "\"types\":[\"Creature\"]"), ("always", ",\"if\":{\"condition\":\"compare\",\"left\":{\"kind\":\"total\",\"stat\":\"power\",\"of\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}},\"op\":\"atLeast\",\"right\":10}", "") });
 
+    /// <summary>406.3 (D111): in a preview for another seat a commander that is face down is as hidden as any other card; its own player still sees it.</summary>
+    [MtgTest]
+    public static void Test_Preview_FaceDownCommanderIsHidden()
+    {
+        var eng = Table("", Bridge, "h_five h_five", "h_red", 3); Hide(eng, "h_red"); int x = eng.State.Exile.Single(i => O(eng, i).DefinitionId == "h_red"); var s = eng.State with { Objects = eng.State.Objects.SetItem(x, O(eng, x) with { CommanderKey = 0 }) };
+        var other = GameEngine.Redact(s, 1).Objects[x]; Assert.True(other.CommanderKey == null && other.DefinitionId != "h_red", "hidden: " + other.DefinitionId); Assert.True(GameEngine.Redact(s, 0).Objects[x] is { CommanderKey: 0, DefinitionId: "h_red" }, "the player who hid it"); Finish(eng);
+    }
+
     /// <summary>800.4a, last step: the creature a player played from under a stolen Bridge is another player's; when that player leaves it is exiled.</summary>
     [MtgTest]
     public static void Test_LeavingPlayer_WhatTheyControlledIsExiled_Bridge()

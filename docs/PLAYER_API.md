@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.31.0)
+# Player surface (`PlayerApi` 1.32.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -652,6 +652,15 @@ Every new field is null or false, and left out of the JSON, unless one of these 
 - **`FreeCastRequest`** may offer a **land** (`FreeCastOption.Land` true; Mosswort Bridge): answering with it plays the land, as your land for the turn. It is not offered when you can't play a land. Declining is always allowed, and the card stays exiled.
 - **The log** is the runner's: it holds the identity of a card exiled face down, as it already does for draws. Never show it to a seat.
 - **A bot** that respects `Least` breaks on nothing here. To play the cards well it looks at `LibraryTop` before it uses Mystic Forge's exile ability, and takes the best card with hideaway.
+
+## 4za. The monarch, finality counters, sneak (1.32.0; D111 to D114)
+
+- **`PlayerView`: `Monarch`** (726; Crown of Gondor): the seat of the monarch, null and left out of the JSON when there is none. Its two triggers are on the stack without a source object (`SourceObjectId` null); their description names the monarch.
+- **Finality counters** show in `PermanentView.Counters` as any named counter does. Such a permanent is exiled instead of going to the graveyard; beside another replacement of the same move its controller is asked for the order (`ReplacementOrderRequest`, as always).
+- **`CastSpell` offers** can name a creature card in your graveyard during your turn (Leonardo). Nothing else to answer.
+- **`AlternativeCostRequest` option `sneak`** (702.190a): only in your own declare blockers step, when you control an unblocked attacking creature. It is asked only if there is another way to cast the card at that moment (a flash permission); otherwise the offer itself is the sneak cast.
+- **`AbilityCostChoiceRequest.CostKind` `return`**: which unblocked attacker goes back to its owner's hand, when there are several. The spell isn't cast yet: cancel takes it back.
+- **A bot** that casts any affordable offer will now also be offered sneak in its declare blockers step, and answers `return` as it answers `tap`: any option is legal.
 
 ## 5. Runner checks without `State`
 ```csharp

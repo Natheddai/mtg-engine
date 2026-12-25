@@ -98,7 +98,7 @@ public static class SneakTests
                 if (how == "sacrifice") { PassTo(eng, 0); ModesTests.Say(eng, ModesTests.Start(eng, 0, Id(eng, Altar), 0), null, null); }
                 else if (how == "toughness") eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, id, Mid, "modifyPT", 0, -2, "self", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(id)));
                 else eng.TestMoveObject(id, how == "hand" ? Zone.Hand : Zone.Graveyard);
-                Settle(eng); var moved = eng.Log.OfType<ObjectMovedZoneEvent>().LastOrDefault(m => m.OldObjectId == id); Assert.True(moved != null, how + ": moved"); var went = moved!.NewObject;
+                if (how == "toughness") At(eng, TurnStep.End); Settle(eng); var moved = eng.Log.OfType<ObjectMovedZoneEvent>().LastOrDefault(m => m.OldObjectId == id); Assert.True(moved != null, how + ": moved"); var went = moved!.NewObject;
                 Assert.Equal(how == "hand" ? Zone.Hand : how == "none" ? Zone.Graveyard : Zone.Exile, went.Zone, how); Assert.Equal(life + (how == "sacrifice" ? 1 : 0) + (how == "none" ? 1 : 0), Life(eng, 0), how + ": nothing died"); Assert.True(went.Counters == null, "400.7"); Finish(eng);
             }
         }
