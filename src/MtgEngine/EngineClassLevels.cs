@@ -96,7 +96,7 @@ public sealed record ClassLevelChangedEvent(int Seq, int ObjectId, int Level) : 
 
 public sealed partial class GameEngine
 {
-    // map: effect gainLevel
+    // (no card file names this effect: ClassLevels lowers a level bar to it)
     /// <summary>717.2a: "this Class's level becomes N", if it is still there.</summary>
     private bool RunGainLevel(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {

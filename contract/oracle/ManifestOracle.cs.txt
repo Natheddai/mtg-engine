@@ -348,8 +348,46 @@ public sealed class ManifestOracle
     }
 
     // ---------------------------------------------------------------- card
+    /// <summary>Manifest v06.classLevels (D109): a Class (or a card with a level bar) is judged as the card that has the abilities of every level, each bar replaced by `judgedAs` with its cost,
+    /// and without the Class subtype. True: refused here.</summary>
+    private bool ClassCard(ref JsonElement c)
+    {
+        if (!V.TryGetProperty("classLevels", out var m) || !InVersion(m) || c.ValueKind != JsonValueKind.Object) return false;
+        bool Bar(JsonElement a) => Str(a, "kind") == Str(m, "kind");
+        bool IsClass(JsonElement s) => s.ValueKind == JsonValueKind.String && NormSub(s.GetString()!) == Str(m, "subtype");
+        bool cls = Prop(c, "subtypes", out var st) && st.ValueKind == JsonValueKind.Array && st.EnumerateArray().Any(IsClass);
+        var abs = Prop(c, "abilities", out var ab) && ab.ValueKind == JsonValueKind.Array ? ab.EnumerateArray().ToList() : new List<JsonElement>();
+        if (!cls && !abs.Any(Bar)) return false;
+        bool No(string cause) { Bad(cause); return true; }
+        if (!cls) return No("Constraint");
+        if (!abs.Any(Bar)) return No("Unimplemented");
+        var flat = new System.Text.Json.Nodes.JsonArray(); int next = m.GetProperty("firstLevel").GetInt32(); bool under = false;
+        System.Text.Json.Nodes.JsonNode? N(JsonElement e) => System.Text.Json.Nodes.JsonNode.Parse(e.GetRawText());
+        foreach (var a in abs)
+        {
+            if (!Bar(a)) { if (under) return No("Structure"); flat.Add(N(a)); continue; }
+            under = true;
+            if (a.EnumerateObject().Any(f => !Has(m.GetProperty("fields"), f.Name))) return No("Structure");
+            if (!(Prop(a, "level", out var lv) && lv.ValueKind == JsonValueKind.Number && lv.TryGetInt32(out int n) && n == next++)) return No("Parameter");
+            if (Str(a, "cost") is not string cost || !Prop(a, "abilities", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0) return No("Structure");
+            var bar = N(m.GetProperty("judgedAs"))!; foreach (var co in bar["costs"]!.AsArray()) if ((string?)co!["amount"] == "$cost") co["amount"] = cost;
+            flat.Add(bar);
+            foreach (var u in list.EnumerateArray())
+            {
+                if (Str(u, "kind") is not string uk || !Has(m.GetProperty("kinds"), uk) || m.GetProperty("notUnder").EnumerateArray().Any(f => Prop(u, f.GetString()!, out _))
+                    || uk == "static" && Str(u, "duration") != Str(m, "staticDuration")) return No("Unimplemented");
+                flat.Add(N(u));
+            }
+        }
+        var o = N(c)!.AsObject(); o["abilities"] = flat;
+        o["subtypes"] = new System.Text.Json.Nodes.JsonArray(st.EnumerateArray().Where(s => !IsClass(s)).Select(N).ToArray());
+        using var d = JsonDocument.Parse(o.ToJsonString()); c = d.RootElement.Clone();
+        return false;
+    }
+
     private void Card(JsonElement c)
     {
+        if (ClassCard(ref c)) return; // D109
         if (c.ValueKind != JsonValueKind.Object) { Bad("Structure"); return; }
         var cardTypes = M.GetProperty("cardTypes");
         var types = Strings(c, "types", true);
@@ -1474,6 +1512,8 @@ public sealed class ManifestOracle
         // the list as the checker judges it: every effect a listed node.word at this MINOR
         bool trueList = isList && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") is string xn && EffectWordO(xn, x, kind) is string xw && LShape(xn + "." + xw));
         if (asMode && kind == "spell" && !trueList) { Bad("Unimplemented"); return; }
+        if (trueList && kind == "triggered" && V.TryGetProperty("triggerListTarget", out var tlm) && InVersion(tlm) // one chosen target in a list (maxPerList)
+            && v.EnumerateArray().Count(x => EffectWordO(Str(x, "node")!, x, kind) == Str(tlm, "word")) > tlm.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented");
         var sharedSeen = new HashSet<string>(StringComparer.Ordinal);
         bool afterTable = false;
         var listWords = new List<string?>();
@@ -2051,6 +2091,10 @@ public sealed class ManifestOracle
     /// graveyard, exactly selfFromGraveyard.effects effect(s), the moveZone of the self target, and none of the costs listed.</summary>
     private void ZrActivated(JsonElement a)
     {
+        // D109 (manifest exileSelfCost): the cost "exile this": not with these fields or effects
+        if (V.TryGetProperty("exileSelfCost", out var xc) && InVersion(xc) && Prop(a, "costs", out var xcs) && xcs.ValueKind == JsonValueKind.Array && xcs.EnumerateArray().Any(c => Str(c, "cost") == Str(xc, "cost"))
+            && (xc.GetProperty("notWithFields").EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))
+                || Prop(a, "effects", out var xes) && xes.ValueKind == JsonValueKind.Array && xes.EnumerateArray().Any(e => Str(e, "node") is string xn && Has(xc.GetProperty("notWithEffects"), xn)))) Bad("Unimplemented");
         if (!ZrOn(out var zr)) return;
         var costs = Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array ? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object).ToList() : new();
         var effs = Prop(a, "effects", out var es) && es.ValueKind == JsonValueKind.Array ? es.EnumerateArray().ToList() : new();
