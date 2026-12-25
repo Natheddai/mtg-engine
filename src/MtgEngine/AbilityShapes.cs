@@ -119,7 +119,7 @@ internal static class AbilityShapes
             .Add(S("payXRevealTakeAll", "triggered", "[{\"node\":\"pay\",\"mana\":\"{X}\",\"optional\":true},{\"node\":\"lookTop\",\"count\":{\"kind\":\"x\"},\"reveal\":true,\"take\":{\"all\":\"$cardFilters\"},"
                 + "\"destination\":\"hand\",\"rest\":\"bottomRandom\",\"ifYouDid\":true}]") with { Since = DslVocabulary.Batch13Since })
             // 707.2, 707.9b, 603.7: "create a token that's a copy of [the equipped creature, it or this]", and what is said of that token
-            .AddRange(CopyTokens.Shapes());
+            .AddRange(CopyTokens.Shapes()).Add(Unblocked.Shape).Add(Goad.Shape).Add(AttachCreated.GroupShape); // D105
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -236,6 +236,7 @@ internal static class AbilityShapes
                 Amount: n.ValueKind == JsonValueKind.Number ? null : ComputedAmount.FromJson(n), SpendOnlyCast: Only("cast"), SpendOnlyActivate: Only("activate"), KeepMana: e.TryGetProperty("keep", out _)));
         }
         if (shape.Name.StartsWith(CopyTokens.Prefix, StringComparison.Ordinal) || shape.Name.StartsWith(CopyTokens.PayPrefix, StringComparison.Ordinal)) return CopyTokens.Lower(ef); // D104
+        switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); } // D105
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)
         {
@@ -325,7 +326,7 @@ internal static class EventReferences
 {
     internal static readonly string[] AmountEvents = { "dealsDamage", "isDealtDamage", "rollsDice" };
     /// <summary>Events whose object is a permanent (or, for dies and leavesBattlefield, the permanent it was).</summary>
-    internal static readonly string[] ObjectEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" };
+    internal static readonly string[] ObjectEvents = { "attacks", "attacksUnblocked", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" };
 
     /// <summary>Events whose player "that player" may pay (118.12a): the caster, or whoever controls the spell or ability that targets.</summary>
     internal static readonly string[] PlayerEvents = { "becomesTarget", "castSpell" };

@@ -57,12 +57,14 @@ public static class E9aLists
     public static bool IsGraveyardCount(JsonElement e) => S(e, "of") == "card" && S(e, "zone") == "graveyard" && S(e, "controller") == "you"
         && e.EnumerateObject().All(p => p.Name is "of" or "zone" or "controller" or "types");
     /// <summary>Row 8: "this ability triggers only once each turn" (603.2d), on a printed "whenever a [permanent] enters" ability.</summary>
-    public const string TriggerLimitRefused = "\"triggers only once each turn\" on anything but a printed \"whenever a permanent enters\" ability not implemented";
-    public static bool IsLimited(JsonElement a) => S(a, "limit") == "oncePerTurn" && a.TryGetProperty("trigger", out var t) && S(t, "on") == "entersBattlefield"
-        && !t.TryGetProperty("orOn", out _) && t.TryGetProperty("watcherSource", out var w) && S(w, "of") == "permanent";
+    public const string TriggerLimitRefused = "\"triggers only once each turn\" on anything but a printed \"whenever a permanent enters\" ability or, from v0.46, a printed \"whenever [a player] casts a spell\" ability not implemented";
+    public static bool IsLimited(JsonElement a, int dslMinor) => S(a, "limit") == "oncePerTurn" && a.TryGetProperty("trigger", out var t) && Limits(t, "watcherSource", dslMinor);
+    /// <summary>The event and what its source is: a permanent that enters or, from v0.46 (D105), a spell that is cast.</summary>
+    private static bool Limits(JsonElement t, string source, int dslMinor) => !t.TryGetProperty("orOn", out _) && t.TryGetProperty(source, out var w)
+        && (S(t, "on") == "entersBattlefield" && S(w, "of") == "permanent" || dslMinor >= DslVocabulary.MinorOf(CastLimitSince) && S(t, "on") == "castSpell" && S(w, "of") == "spell");
+    public const string CastLimitSince = DslVocabulary.Batch14Since;
     /// <summary>The same test on the ability as written (`source`, before it is lowered to `watcherSource`; manifest triggerLimit).</summary>
-    public static bool IsLimitedAsWritten(JsonElement a) => a.TryGetProperty("trigger", out var t) && S(t, "on") == "entersBattlefield"
-        && !t.TryGetProperty("orOn", out _) && t.TryGetProperty("source", out var w) && S(w, "of") == "permanent";
+    public static bool IsLimitedAsWritten(JsonElement a, int dslMinor) => a.TryGetProperty("trigger", out var t) && Limits(t, "source", dslMinor);
     /// <summary>Row 6: a leavesGraveyard trigger is "whenever one or more [type] cards leave your graveyard", nothing else.</summary>
     public const string LeavesGraveyardRefused = "a leavesGraveyard trigger other than \"whenever one or more cards leave your graveyard\" not implemented";
     public static bool IsLeavesGraveyard(JsonElement trigger, JsonElement source) => IsGraveyardCount(source)

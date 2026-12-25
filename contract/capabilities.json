@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.70",
-  "dsl": "0.45",
+  "engine": "0.3.71",
+  "dsl": "0.46",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -46,7 +46,8 @@
     "0.42",
     "0.43",
     "0.44",
-    "0.45"
+    "0.45",
+    "0.46"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -87,6 +88,7 @@
   ],
   "triggerEvents": [
     "attacks",
+    "attacksUnblocked",
     "becomesBlocked",
     "becomesTapped",
     "becomesTarget",
@@ -620,6 +622,7 @@
   ],
   "selfScopedTriggerEvents": [
     "attacks",
+    "attacksUnblocked",
     "becomesBlocked",
     "becomesTapped",
     "becomesTarget",
@@ -1788,7 +1791,12 @@
       "event": "entersBattlefield",
       "sourceOf": "permanent",
       "orOn": false,
-      "granted": false
+      "granted": false,
+      "also": {
+        "since": "0.46",
+        "event": "castSpell",
+        "sourceOf": "spell"
+      }
     },
     "writtenOutEquip": {
       "since": "0.40",
@@ -2900,10 +2908,14 @@
           "values": null,
           "valuesFrom": null,
           "positions": [
-            "effectCount"
+            "effectCount",
+            "triggerSource"
           ],
           "sub": null,
-          "since": "0.40"
+          "since": "0.40",
+          "positionsSince": {
+            "triggerSource": "0.46"
+          }
         },
         "keywords": {
           "type": "enumlist",
@@ -4615,6 +4627,7 @@
                 "required": true,
                 "values": [
                   "attacks",
+                  "attacksUnblocked",
                   "becomesBlocked",
                   "becomesTapped",
                   "becomesTarget",
@@ -4646,7 +4659,8 @@
                   "castSpell": "0.26",
                   "gainsLife": "0.39",
                   "leavesGraveyard": "0.40",
-                  "beginningOfCombat": "0.45"
+                  "beginningOfCombat": "0.45",
+                  "attacksUnblocked": "0.46"
                 }
               },
               "orOn": {
@@ -4654,6 +4668,7 @@
                 "required": false,
                 "values": [
                   "attacks",
+                  "attacksUnblocked",
                   "becomesBlocked",
                   "becomesTapped",
                   "becomesTarget",
@@ -4671,7 +4686,8 @@
                   "blocks": "0.19",
                   "isDealtDamage": "0.19",
                   "becomesTapped": "0.26",
-                  "becomesTarget": "0.26"
+                  "becomesTarget": "0.26",
+                  "attacksUnblocked": "0.46"
                 }
               },
               "source": {
@@ -10940,6 +10956,7 @@
             "op": "in",
             "value": [
               "attacks",
+              "attacksUnblocked",
               "becomesBlocked",
               "becomesTapped",
               "becomesTarget",
@@ -11539,6 +11556,7 @@
             "op": "in",
             "value": [
               "attacks",
+              "attacksUnblocked",
               "becomesBlocked",
               "becomesTapped",
               "beginningOfCombat",
@@ -12144,6 +12162,22 @@
         "then": []
       },
       {
+        "id": "selfExcludes_historic",
+        "scope": "selector",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "self",
+            "op": "present"
+          },
+          {
+            "path": "historic",
+            "op": "present"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "selfExcludes_notKeywords",
         "scope": "selector",
         "kind": "forbids",
@@ -12470,6 +12504,7 @@
     "watcherSource": {
       "events": [
         "attacks",
+        "attacksUnblocked",
         "becomesBlocked",
         "becomesTapped",
         "becomesTarget",
@@ -12534,6 +12569,7 @@
         "anyTypes",
         "colors",
         "controller",
+        "historic",
         "notTypes",
         "of",
         "subtypes",
@@ -13761,6 +13797,79 @@
               "ifYouDid": true
             }
           ]
+        },
+        {
+          "name": "damageThenNoCombatDamage",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "damage",
+              "optional": true,
+              "amount": {
+                "kind": "statOf",
+                "of": "source",
+                "stat": "power"
+              },
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "assignNoCombatDamage",
+              "target": {
+                "self": true
+              },
+              "duration": "untilEndOfTurn",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "goadTarget",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "goad",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "equippedAttackersGain",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "of": "permanent",
+                "mode": "each",
+                "types": [
+                  "Creature"
+                ],
+                "attacking": true,
+                "attachedBy": {
+                  "subtypes": [
+                    "Equipment"
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -13772,6 +13881,7 @@
       ],
       "objectEvents": [
         "attacks",
+        "attacksUnblocked",
         "becomesBlocked",
         "becomesTapped",
         "becomesTarget",
@@ -14383,6 +14493,39 @@
         "node": "attach",
         "attachment": "self",
         "to": "triggerObject"
+      }
+    },
+    "whenCreated": {
+      "since": "0.46",
+      "node": "reflexive",
+      "when": "created",
+      "after": "createToken",
+      "count": 1,
+      "subtype": "Equipment",
+      "whole": {
+        "node": "reflexive",
+        "when": {
+          "created": true
+        },
+        "ability": {
+          "effects": [
+            {
+              "node": "attach",
+              "attachment": {
+                "of": "permanent",
+                "ref": "createdByPreviousEffect"
+              },
+              "to": {
+                "controller": "you",
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ]
+        }
       }
     },
     "castFree": {

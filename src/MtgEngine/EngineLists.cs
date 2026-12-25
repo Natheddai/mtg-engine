@@ -77,7 +77,10 @@ public sealed partial class GameEngine
                     int? who = e.Word == "targetController" ? TargetControllerNow(run) : run.Controller;
                     int n = Math.Max(0, e.Value);
                     if (who is int tp && State.Players[tp].IsAlive && n > 0)
-                        CreateTokens(ltok, tp, n, run.StackId < 0 ? null : run.StackId, $"{Cards.Get(run.DefId).Name} creates tokens", e.Tapped);
+                    {
+                        var made = CreateTokens(ltok, tp, n, run.StackId < 0 ? null : run.StackId, $"{Cards.Get(run.DefId).Name} creates tokens", e.Tapped);
+                        if (next is AbilityEffectsTail lt) next = lt with { Run = lt.Run with { Made = made } }; // D105 (603.12): "when you do"
+                    }
                     result = RunTail(next, null); return true;
                 }
             case CardEffect.MoveZoneTo when e.Word == DslVocabulary.TargetCardInGraveyard: // 115.2, 400.7: that card, still in a graveyard

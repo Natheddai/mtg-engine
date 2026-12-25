@@ -4,11 +4,11 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.70, `PlayerApi` 1.25.0, .NET 10 (D66). `dist/` at 0.3.70. Last: D104.
-- **DSL:** v0.45, open: the next slice adds to it until the compiler takes it. v0.44 is frozen (0.3.67).
-- **Next:** the small shapes, two slices (`ENGINE-2026-12-24-small-shapes.md`; first Dáin Ironfoot, Dwarven Vigilantes, Glóin), then the order in `REVIEWER_STATUS.md`.
+- **Version:** engine 0.3.71, `PlayerApi` 1.26.0, .NET 10 (D66). `dist/` at 0.3.71. Last: D105.
+- **DSL:** v0.46, open (0.3.71 began it): the next slice adds to it until the compiler takes it. v0.45 is frozen as 0.3.70 shipped it.
+- **Next:** the small shapes, slice B (`ENGINE-2026-12-24-small-shapes.md`: Taurean Mauler, Rhythm of the Wild, Sensei Golden-Tail), then the order in `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: own deck.
-- **Play:** a re-pin brings `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items` on the two ordering questions, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), and those of 1.14.0 and before (PLAYER_API.md).
+- **Play:** a re-pin brings `AttackerOption.MustAttack` and `Suggested` (1.26.0: a bot that ignores both gets a refusal), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items` on the two ordering questions, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), and those of 1.17.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
 - **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
@@ -20,7 +20,9 @@ Planeswalkers are not an engine card type yet.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
-Full text: archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
+Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
+- **O-75** Shape cards' own tokens are missing in the random games (0.3.71 report).
+- **O-74** D105. Planeswalkers owe goad a case (701.15b).
 - **O-73** Token copies: D104.
 - **O-72** D103.
 - **O-71** D102.
@@ -59,13 +61,11 @@ Full text: archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), 
 - **O-3** D1 cleanup residual: legendary tokens, three-copy legend batch.
 - **O-4** Not routed through `Selectors`: fixed player sets, `destroyAll`, replacement scope/instead.
 - **O-5** `resolutionAffected`/`staticCount` have no hosting slot; `replacement` bodies via the v0.6 checker.
-- **O-6** Fuzz pool has no skip-dies card (F1 fixed since D34).
 - **O-7** Layer 2/4 applicability not re-checked after 613.8a ordering (walkthrough first).
 - **O-21** Search gaps: another player's library (the target's controller's own: built), changeling.
 - **O-22** `PlaceOneTrigger` rechecks an intervening "if" at placement (603.4; record only, repro in archive).
 - **O-20** No card data reaches a land with layer-4 type change or layer-6 lose-all-abilities.
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
-- **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
 - **O-32** Dice results tables built (D86: spell and triggered, untargeted rows; D93: activated, counters on this only); roll modifiers (706.3) not built.
 - **O-30** Triggered targets: one chosen target built, also in lists; not two, not a listed `destroy`, not living weapon.
 - **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49).

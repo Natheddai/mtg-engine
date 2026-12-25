@@ -29,6 +29,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(ObjectTappedEvent), "tapped")]
 [JsonDerivedType(typeof(UntapAllEvent), "untapAll")]
 [JsonDerivedType(typeof(PermanentExertedEvent), "permanentExerted")]
+[JsonDerivedType(typeof(PermanentGoadedEvent), "permanentGoaded")]
+[JsonDerivedType(typeof(CombatDamageWithheldEvent), "combatDamageWithheld")]
 [JsonDerivedType(typeof(ObjectMovedZoneEvent), "movedZone")]
 [JsonDerivedType(typeof(CardDrawnEvent), "drawn")]
 [JsonDerivedType(typeof(DrawAttemptedEmptyEvent), "drawEmpty")]
@@ -164,6 +166,10 @@ public sealed record UntapAllEvent(int Seq, int PlayerIndex,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? StayedTapped = null) : GameEvent(Seq);
 /// <summary>E10 (701.43a): a player exerted a permanent: it doesn't untap during that player's next untap step.</summary>
 public sealed record PermanentExertedEvent(int Seq, int ObjectId, int PlayerIndex) : GameEvent(Seq);
+/// <summary>D105 (701.15a): a player goaded a creature, until their next turn.</summary>
+public sealed record PermanentGoadedEvent(int Seq, int ObjectId, int PlayerIndex) : GameEvent(Seq);
+/// <summary>D105 (510.1a): a creature assigns no combat damage in the turn with this number.</summary>
+public sealed record CombatDamageWithheldEvent(int Seq, int ObjectId, int TurnNumber) : GameEvent(Seq);
 
 // --- zones (v2: first-class facts; IDs stated by engine, never generated here) ---
 /// <summary>
@@ -410,6 +416,8 @@ public static class EventApplier
             AttachedEvent e => ApplyAttached(s, e),
             UntapAllEvent e => ApplyUntapAll(s, e),
             PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
+            PermanentGoadedEvent e => s.Objects.TryGetValue(e.ObjectId, out var go) ? s with { Objects = s.Objects.SetItem(e.ObjectId, go with { GoadedBy = go.GoadedBy | 1 << e.PlayerIndex }) } : s, // D105
+            CombatDamageWithheldEvent e => s.Objects.TryGetValue(e.ObjectId, out var wo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, wo with { NoCombatDamageTurn = e.TurnNumber }) } : s, // D105
             ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
             CardDrawnEvent e => ApplyDraw(s, e),
             DrawAttemptedEmptyEvent e => ApplyDrawEmpty(s, e),
@@ -613,8 +621,12 @@ public static class EventApplier
         }
         var extra = s.ExtraTurns;
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
+        var objects = s.Objects; // D105 (701.15a): goaded "until your next turn"
+        foreach (var id in s.Battlefield)
+            if (objects.TryGetValue(id, out var go) && go.GoadedBy != 0) objects = objects.SetItem(id, go with { GoadedBy = go.GoadedBy & ~Goad.EndingMarks(s, e.ActivePlayer) });
         return s with
         {
+            Objects = objects,
             TurnNumber = e.TurnNumber,
             ActivePlayer = e.ActivePlayer,
             Step = TurnStep.Untap,

@@ -387,12 +387,13 @@ public sealed partial class GameEngine
     /// creature blocks or becomes blocked). Self abilities first, then watchers (a selector over the blockers / the attackers).</summary>
     private void DetectBlockTriggers(BlockersDeclaredEvent dev)
     {
-        if (dev.Assignments.IsEmpty || (TestWatcherAblation & WatcherAblation.BlockTriggersNotDetected) != 0) return;
+        var unblocked = UnblockedBy(dev); // D105 (509.3g)
+        if (dev.Assignments.IsEmpty && unblocked.Count == 0 || (TestWatcherAblation & WatcherAblation.BlockTriggersNotDetected) != 0) return;
         bool perBlocker = (TestWatcherAblation & WatcherAblation.BecomesBlockedPerBlocker) != 0;
         var blockers = dev.Assignments.Select(a => a.BlockerId).Distinct().ToList();
         var blocked = perBlocker ? dev.Assignments.Select(a => a.AttackerId).ToList() : dev.Assignments.Select(a => a.AttackerId).Distinct().ToList();
         // ---- self
-        foreach (var (ids, ev, what) in new[] { (blockers, TriggerEvent.Blocks, "blocks"), (blocked, TriggerEvent.BecomesBlocked, "becomes blocked") })
+        foreach (var (ids, ev, what) in new[] { (blockers, TriggerEvent.Blocks, "blocks"), (blocked, TriggerEvent.BecomesBlocked, "becomes blocked"), (unblocked, TriggerEvent.AttacksUnblocked, "attacks and isn't blocked") })
             foreach (var id in ids)
             {
                 if (!State.Objects.TryGetValue(id, out var o) || o.Zone != Zone.Battlefield) continue;
@@ -435,7 +436,7 @@ public sealed partial class GameEngine
             {
                 if (tr.Source == null) continue;
                 var hits = new List<int>(); var hobj = new List<int>(); // E10: the creature that blocks / is blocked ("it")
-                foreach (var (ids, ev) in new[] { (blockers, TriggerEvent.Blocks), (blocked, TriggerEvent.BecomesBlocked) })
+                foreach (var (ids, ev) in new[] { (blockers, TriggerEvent.Blocks), (blocked, TriggerEvent.BecomesBlocked), (unblocked, TriggerEvent.AttacksUnblocked) })
                 {
                     if (!tr.On(ev)) continue;
                     hobj.AddRange(ids.Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield
@@ -492,7 +493,7 @@ public sealed partial class GameEngine
         var pump = tr.Pump is { } tp && (tp.Word == "triggerObject" || tp.DamageSource == "triggerObject") && triggerObject is int to ? tp with { TriggerObject = to } : tr.Pump;
         QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what}", tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
             targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId,
-            targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount, ability: tr, cause: triggerObject is int cto ? ImmutableArray.Create(cto) : null);
+            targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount, oncePerTurn: tr.OncePerTurn, ability: tr, cause: triggerObject is int cto ? ImmutableArray.Create(cto) : null);
     }
 
     /// <summary>The spell as it became cast (601.2i): its definition's characteristics (the Adventure's when cast as one, 716.3), its

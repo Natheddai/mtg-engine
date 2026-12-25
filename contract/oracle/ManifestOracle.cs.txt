@@ -529,7 +529,9 @@ public sealed class ManifestOracle
         if (kind == "triggered") Delayed(a);
         if (kind == "triggered" && Prop(a, "limit", out _) && InVersionMinor("triggerLimit") && V.GetProperty("triggerLimit") is var tl
             && (depth > 0 && !Flag(tl, "granted") || !Prop(a, "trigger", out var tlt) || Str(tlt, "on") != Str(tl, "event") || Prop(tlt, "orOn", out _)
-                || !Prop(tlt, "source", out var tls) || Str(tls, "of") != Str(tl, "sourceOf"))) Bad("Unimplemented"); // E9a (603.2d)
+                || !Prop(tlt, "source", out var tls) || Str(tls, "of") != Str(tl, "sourceOf"))
+            && !(depth == 0 && tl.GetProperty("also") is var tla && InVersion(tla) && Prop(a, "trigger", out var tat) && Str(tat, "on") == Str(tla, "event") && !Prop(tat, "orOn", out _)
+                && Prop(tat, "source", out var tas) && Str(tas, "of") == Str(tla, "sourceOf"))) Bad("Unimplemented"); // E9a (603.2d); D105: `also`
         if (kind == "keyword") ProtectionFrom(a);
         if (kind == "keyword" && depth == 0) Expand(a);
     }
@@ -1517,7 +1519,7 @@ public sealed class ManifestOracle
                 && !(Flag(e, Str(rpm, "needs")!) && System.Text.RegularExpressions.Regex.IsMatch(Str(e, Str(rpm, "field")!) ?? "", Str(rpm, "pattern")!))) { Bad("Unimplemented"); continue; } // E8b
             if (bad.Count == before && InVersionMinor("castFree") && V.GetProperty("castFree") is var cfm && node == Str(cfm, "node")
                 && !(Flag(e, Str(cfm, "needs")!) && cfm.GetProperty("together").EnumerateArray().Select(x => Prop(e, x.GetString()!, out _)).Distinct().Count() == 1)) { Bad("Unimplemented"); continue; } // D100
-            if (isList && bad.Count == before && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpm && node == Str(wpm, "node") && !WhenPaidO(e, wpm)) { Bad("Unimplemented"); continue; } // E8b
+            if (isList && bad.Count == before && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpm && node == Str(wpm, "node") && !WhenPaidO(e, wpm) && !(InVersionMinor("whenCreated") && Canon(e) == Canon(V.GetProperty("whenCreated").GetProperty("whole")))) { Bad("Unimplemented"); continue; } // E8b
             if (bad.Count == before && InVersionMinor("delayedAfterExile") && V.GetProperty("delayedAfterExile") is var dax && node == Str(dax, "node") && !DelayedO(e, dax)) { Bad("Unimplemented"); continue; } // D99
             if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
             { // E8b (manifest lookTop)
@@ -1597,7 +1599,14 @@ public sealed class ManifestOracle
         }
         if (isList && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpl)
         { // E8b (manifest whenPaid.after): a payment earlier in the list
-            var nodes = v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "node") : null).ToList();
+            var made = InVersionMinor("whenCreated") ? V.GetProperty("whenCreated") : default; // D105 (manifest whenCreated): right after the making of one such token
+            bool Created(JsonElement x) => made.ValueKind == JsonValueKind.Object && x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(made, "node") && Prop(x, "when", out var cw) && Prop(cw, Str(made, "when")!, out _);
+            var all = v.EnumerateArray().ToList();
+            for (int k = 0; k < all.Count; k++)
+                if (Created(all[k]) && !(k > 0 && all[k - 1].ValueKind == JsonValueKind.Object && Str(all[k - 1], "node") == Str(made, "after") && !Prop(all[k - 1], "optional", out _)
+                    && (!Prop(all[k - 1], "count", out var tc) || tc.ValueKind == JsonValueKind.Number && tc.GetRawText() == made.GetProperty("count").GetRawText())
+                    && Prop(all[k - 1], "subtypes", out var ts) && Strings(ts)?.Contains(Str(made, "subtype")!) == true)) Bad("Unimplemented");
+            var nodes = all.Select(x => x.ValueKind == JsonValueKind.Object && !Created(x) ? Str(x, "node") : null).ToList();
             int rx = nodes.IndexOf(Str(wpl, "node")), py = nodes.IndexOf(Str(wpl, "after"));
             if (rx >= 0 && (py < 0 || py > rx)) Bad("Unimplemented");
         }

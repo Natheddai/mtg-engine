@@ -1,0 +1,13 @@
+{
+  "oldVersion": "0.45",
+  "newVersion": "0.46",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/effectV06/properties/node/enum: \u002BassignNoCombatDamage",
+    "enum #/$defs/effectV06/properties/node/enum: \u002Bgoad"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

@@ -20,7 +20,7 @@ internal static class AttackCostBot
     {
         var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg));
         if (r.Ok || asg.IsEmpty || r.Rejection?.Reason.Contains("(508.1h)") != true) return r;
-        return eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, ImmutableArray<AttackAssignment>.Empty));
+        return eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, dar.Suggested ?? ImmutableArray<AttackAssignment>.Empty)); // D105: only what must attack, for free
     }
 }
 

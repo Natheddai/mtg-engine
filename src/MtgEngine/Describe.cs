@@ -429,6 +429,10 @@ public static class Describe
             CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
             CardEffect.WhenPaid when e.Word == GameEngine.DefendingPlayerWord => $"when you do, exile target creature defending player controls with power less than {name}'s power until {name} leaves the battlefield", // E9b (603.12)
+            CardEffect.WhenPaid when e.Word == AttachCreated.Word => $"when you do, attach it to {TargetPhrase(e.ReflexiveTargetSpec!)}", // D105 (603.12)
+            CardEffect.AttachSourceTo when e.Word == "triggerObject" && targetSpec != null => $"attach it to {TargetPhrase(targetSpec)}", // D105: that ability in an ordering question
+            CardEffect.Goad => Goad.Text, // D105 (701.15)
+            CardEffect.NoCombatDamage => $"{name} assigns no combat damage this turn", // D105 (510.1a)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
             CardEffect.Scry => $"scry {(e.Amount != null ? "X" : e.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))}", // 0.3.50 (701.22a)
@@ -1056,6 +1060,7 @@ public static class Describe
         (TriggerEvent.DealsDamage, false) => "deals damage", (TriggerEvent.DealsDamage, true) => "deal damage",
         (TriggerEvent.Blocks, false) => "blocks", (TriggerEvent.Blocks, true) => "block",
         (TriggerEvent.BecomesBlocked, false) => "becomes blocked", (TriggerEvent.BecomesBlocked, true) => "become blocked",
+        (TriggerEvent.AttacksUnblocked, false) => "attacks and isn't blocked", (TriggerEvent.AttacksUnblocked, true) => "attack and aren't blocked", // D105
         (TriggerEvent.IsDealtDamage, false) => "is dealt damage", (TriggerEvent.IsDealtDamage, true) => "are dealt damage",
         (TriggerEvent.BecomesTapped, false) => "becomes tapped", (TriggerEvent.BecomesTapped, true) => "become tapped",
         (TriggerEvent.BecomesTarget, false) => "becomes the target of a spell or ability", (TriggerEvent.BecomesTarget, true) => "become the target of a spell or ability",
@@ -1459,7 +1464,7 @@ public static class Describe
             return Noun(s with { Subtypes = s.Subtypes.Where(x => !x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray() }, plural, ctl) + " of the chosen type";
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
-        if (s.Historic == true) pre.Add("historic"); // E9a (700.6)
+        if (s.Historic is bool hs) pre.Add(hs ? "historic" : "nonhistoric"); // E9a (700.6)
         if (s.Attacking == true) pre.Add("attacking");
         foreach (var st in L(s.State)) if (st is "tapped" or "untapped") pre.Add(st); // D97
         if (s.Token == false) pre.Add("nontoken");

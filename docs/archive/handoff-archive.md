@@ -294,3 +294,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 - **Next:** left-over cards: {X} rows 5, 8, 7, 6; modes rows 4, 6; convoke row 4; Auras card 4; Mystic Forge (each ruling plans them). Then token copies, then the small shapes in the cast-while-resolving ruling. Its Mosswort Bridge isn't built.
 - Batch 5 cards left: Sword of the Animist; Kentaro.
+
+**Block 2026-12-25, from 19fd231 (0.3.70):** still true, moved for room by 0.3.71 (D105), verbatim.
+
+- **O-6** Fuzz pool has no skip-dies card (F1 fixed since D34).
+- **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.

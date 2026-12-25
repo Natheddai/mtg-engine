@@ -71,7 +71,11 @@ public sealed record GameObject(
     // E10 (701.43a): the players (one bit each) who exerted this permanent and whose next untap step hasn't come. A new object has none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExertedBy = 0,
     // Batch 7b (122.1): counters with other names ("charge", "gold"), by name; a new object (400.7, 122.2) has none. Null when empty.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<NamedCounter>? Counters = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<NamedCounter>? Counters = null,
+    // D105 (701.15a): the players (one bit each) who goaded this permanent and whose next turn hasn't begun. Not an ability and not a copiable value; a new object has none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GoadedBy = 0,
+    // D105 (510.1a): the turn number in which this permanent assigns no combat damage.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int NoCombatDamageTurn = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

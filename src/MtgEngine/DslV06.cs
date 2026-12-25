@@ -269,7 +269,7 @@ public sealed class V06Checker
         if (spec.Passthrough && _strictVocabulary) ReplacementFields(a);
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
-        if (kind == "triggered" && a.TryGetProperty("limit", out _) && InVersion(DslVocabulary.Batch9aSince) && (depth > 0 || !E9aLists.IsLimitedAsWritten(a)))
+        if (kind == "triggered" && a.TryGetProperty("limit", out _) && InVersion(DslVocabulary.Batch9aSince) && (depth > 0 || !E9aLists.IsLimitedAsWritten(a, _minor)))
             Fail(RejectionCauses.Unimplemented, E9aLists.TriggerLimitRefused); // E9a row 8 (manifest triggerLimit)
         if (depth == 0) WrittenOutEquip(a, kind); // depth 1: the keyword's own expansion
         if (kind == "keyword") KeywordParams(a, true); // 0.3.36
@@ -1176,7 +1176,7 @@ public sealed class V06Checker
             }
             if (node == CastFree.Node && F.Count == before && CastFree.Refused(e) is string cfw) { Fail(RejectionCauses.Unimplemented, cfw); continue; } // D100 (manifest castFree)
             if (node == "pay" && F.Count == before && E8bLists.PayOf(e, out string? pwhy) == null) { Fail(RejectionCauses.Unimplemented, pwhy!); continue; } // E8b (manifest resolutionPayment)
-            if (node == "reflexive" && isList && F.Count == before && InVersion(DslVocabulary.Batch8bSince) && E8bLists.WhenPaidOf(e, out string? rwhy) == null) { Fail(RejectionCauses.Unimplemented, rwhy!); continue; } // E8b (manifest whenPaid)
+            if (node == "reflexive" && isList && F.Count == before && InVersion(DslVocabulary.Batch8bSince) && (E8bLists.WhenPaidOf(e, out string? rwhy) == null || AttachCreated.Is(e) && !InVersion(AttachCreated.Since))) { Fail(RejectionCauses.Unimplemented, rwhy ?? AttachCreated.Refused); continue; } // E8b (manifest whenPaid)
             if (node == PlayFromExile.DelayedNode && F.Count == before && PlayFromExile.DelayedOf(e, out string? dlwhy) == null) { Fail(RejectionCauses.Unimplemented, dlwhy!); continue; } // D99 (manifest delayedAfterExile)
             if (node == "lookTop" && F.Count == before && E8bLists.LookTopOf(e, out string? lwhy) == null) { Fail(RejectionCauses.Unimplemented, lwhy!); continue; } // E8b (manifest lookTop)
             // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
@@ -1226,6 +1226,7 @@ public sealed class V06Checker
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.PaysTwice(v)) Fail(RejectionCauses.Unimplemented, "more than one payment in an effect list not implemented"); // E8b
+        if (InVersion(AttachCreated.Since) && AttachCreated.Misplaced(v)) Fail(RejectionCauses.Unimplemented, AttachCreated.Refused); // D105 (manifest whenCreated)
         if (CastFree.Twice(v)) Fail(RejectionCauses.Unimplemented, CastFree.TwiceRefused); // D100
         if (PlayFromExile.Unlinked(v)) Fail(RejectionCauses.Unimplemented, "a delayed ability without an exileTop before it not implemented"); // D99
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v, kind) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b

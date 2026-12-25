@@ -309,6 +309,7 @@ public sealed record V06Tables(
         JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
         JoinSince(CastFree.Since, CastFree.Position, "of", "types", "notTypes", "anyTypes", "subtypes", "anySubtypes", "colors"); // D100 (608.2g): the spell as it would be cast
         JoinSince(AuraRules.Since, "effectCount", "anyTypes"); JoinSince(AuraRules.Since, "staticCount", "anyTypes"); // D98: "each artifact and/or enchantment you control"
+        JoinSince(DslVocabulary.Batch14Since, "triggerSource", "historic"); // D105 (700.6): "whenever you cast a historic spell" (castSource only)
         JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");
         JoinSince(DslVocabulary.Batch5bSince, "damageRecipient", "anyOf");                                     // 0.3.46 (v0.30): "to a player or planeswalker" (The Reaver Cleaver)                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
 
@@ -833,7 +834,7 @@ public sealed record V06Tables(
             new("recipientNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.recipient", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
             // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
             new("watcherEventSourceIsPermanent", "ability", "forbids",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"becomesTarget\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]"), M("trigger.amountAtLeast", "absent") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"attacksUnblocked\",\"becomesBlocked\",\"becomesTapped\",\"becomesTarget\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]"), M("trigger.amountAtLeast", "absent") },
                 Array.Empty<Match>()),
             // 0.3.42 (v0.28, §1.6): "a source you control deals N or more damage" watches any source (spells too), dealsDamage only.
             new("amountAtLeastNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.amountAtLeast", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
@@ -879,7 +880,7 @@ public sealed record V06Tables(
             new("eventAmountIsDamage", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("effects[*].node", "ne", "\"damage\"") }, Array.Empty<Match>()),
             new("eventAmountNotWithOrOn", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsPlayerEvent", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""),
-                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"beginningOfCombat\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
+                M("trigger.on", "in", "[\"attacks\",\"attacksUnblocked\",\"becomesBlocked\",\"becomesTapped\",\"beginningOfCombat\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // E9b (701.21a): "that player sacrifices" needs an event with a source's controller, and is that player's choice of what, not whether
@@ -1062,7 +1063,8 @@ public sealed record V06Tables(
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
         // E9a row 8 (603.2d): a trigger's `limit` is built on this event and source only, and not on a granted ability; the rest is Unimplemented.
-        ["triggerLimit"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "entersBattlefield", ["sourceOf"] = "permanent", ["orOn"] = false, ["granted"] = false },
+        ["triggerLimit"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "entersBattlefield", ["sourceOf"] = "permanent", ["orOn"] = false, ["granted"] = false,
+            ["also"] = new Dictionary<string, object> { ["since"] = E9aLists.CastLimitSince, ["event"] = "castSpell", ["sourceOf"] = "spell" } }, // D105
         // E9a (702.6a): an activated ability of exactly this shape is equip written out: refused, the keyword says it.
         ["writtenOutEquip"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["timing"] = "sorcery", ["node"] = "attach", ["attachment"] = "self",
             ["to"] = new Dictionary<string, object> { ["mode"] = "target", ["of"] = "permanent", ["controller"] = "you", ["type"] = "Creature" } },
@@ -1247,6 +1249,8 @@ public sealed record V06Tables(
         // `reflexive` in a list ("when you do", 603.12; word "you"): after a payment in the same list, exactly this `when` and one ability effect.
         ["whenPaid"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "reflexive", ["word"] = "you", ["after"] = "pay", ["when"] = "paid",
             ["effect"] = new Dictionary<string, object> { ["node"] = "attach", ["attachment"] = "self", ["to"] = "triggerObject" } },
+        // D105 (603.12): `reflexive` in a list after a token was made: exactly `whole`, right after a createToken of `count` with this `subtype`.
+        ["whenCreated"] = AttachCreated.Manifest,
         // `castFree` (word "you"): only with `optional`; `manaValue` and `compare` together or not at all; at most `maxPerList` in a list.
         [CastFree.Node] = CastFree.Manifest,
         // `delayed` (word "you"; triggered lists): after an exileTop in the same list, exactly these fields: at your next end step, `times` damage to each opponent for each
@@ -1310,7 +1314,7 @@ public sealed record V06Tables(
     /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
-    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "castSpell", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield", "leavesGraveyard" }; // E9a: + leavesGraveyard // 0.3.37: + becomesTapped, becomesTarget, castSpell (v0.26 files: TriggerEventsSince) // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
+    public static readonly string[] WatcherEvents = { "attacks", "attacksUnblocked", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "castSpell", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield", "leavesGraveyard" }; // E9a: + leavesGraveyard // 0.3.37: + becomesTapped, becomesTarget, castSpell (v0.26 files: TriggerEventsSince) // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
     /// <summary>0.3.37 (B1): static fields that are not node parameters (manifest `staticCommonFields`).</summary>
     public static readonly string[] StaticCommonFields = { "affected", "duration", "while", "zone" };
     /// <summary>0.3.37 (B1): multi-effect triggered shapes, node sequence -> first MINOR (manifest `triggerEffectSequences`).</summary>
@@ -1325,7 +1329,7 @@ public sealed record V06Tables(
         { ["anySubtypes"] = DslVocabulary.Batch2Since, ["anyTypes"] = DslVocabulary.Batch2Since, ["attachedBy"] = DslVocabulary.Batch2Since, ["stats"] = DslVocabulary.Batch2Since,
           ["anyKeywords"] = DslVocabulary.Batch3Since, ["notKeywords"] = DslVocabulary.Batch3Since }; // 0.3.38 (v0.27, §5): attacks watchers only (the loader names the rest)
     /// <summary>0.3.37 (v0.26, §2.1): castSpell's source: a selector over the spell as cast (manifest `castSource`).</summary>
-    public static readonly string[] CastSourceFields = { "anySubtypes", "anyTypes", "colors", "controller", "notTypes", "of", "subtypes", "supertypes", "types" };
+    public static readonly string[] CastSourceFields = { "anySubtypes", "anyTypes", "colors", "controller", "historic", "notTypes", "of", "subtypes", "supertypes", "types" };
     /// <summary>0.3.37 (v0.26, §5.1, O-30): a chosen target for these triggered nodes' `target` slot: `of` any/permanent/player, `mode`
     /// target, any controller, only these fields (manifest `triggerTargetAny`).</summary>
     public static readonly string[] TriggerTargetAnyFields = { "anyOf", "anySubtypes", "anyTypes", "attachedBy", "controller", "mode", "notSubtypes", "notTypes", "of", "other", "stats", "subtypes", "supertypes", "types" };
