@@ -763,7 +763,7 @@ public static class CheckCard
         if (ReturnsAnotherCreature(def)) SetupPaid(eng, 0, EquipHelper); // 0.3.52 (E6c): the creature the enter trigger returns, not the probe
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
-        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Attacks)
+        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Attacks) || t.On(TriggerEvent.AttacksUnblocked) // D105: the smoke's attack isn't blocked
             || (t.On(TriggerEvent.BecomesTapped) && !EffectHooks.HasKeyword(eng.State.Objects[me], Keywords.Vigilance, eng.State, eng.Cards)))); // 0.3.38 (§7.1): attacking taps it
         bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.DealsDamage));
         if (attacks || needsUnblockedDamage)
@@ -1139,6 +1139,13 @@ public static class CheckCard
             TestHelpers.FinishCombat(eng);
             TestHelpers.ResolveAll(eng);
         }
+        if (drivable.Any(t => t.On(TriggerEvent.AttacksUnblocked))) // D105: each side's probe attacks and isn't blocked
+            foreach (int ap in new[] { 0, 1 })
+            {
+                DeclareSingleAttack(eng, ap, TestHelpers.SetupCreature(eng, ap, probeDef.Id), 1 - ap);
+                TestHelpers.FinishCombat(eng);
+                TestHelpers.ResolveAll(eng);
+            }
         // A dealsDamage watcher whose recipient is a player: the probes above only met in blocked combats, so one probe also hits a player.
         if (drivable.Any(t => t.On(TriggerEvent.DealsDamage) && t.AmountAtLeast == 0 && t.Recipient != null))
         {

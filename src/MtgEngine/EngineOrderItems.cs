@@ -159,7 +159,7 @@ public sealed partial class GameEngine
                 var blocked = bl.Assignments.Where(b => ids.Contains(b.BlockerId)).Select(b => b.AttackerId).ToList();
                 if (blocked.Count > 0) return $"{Seen()} blocked {NamesFor(seat, blocked)}";
                 var by = bl.Assignments.Where(b => ids.Contains(b.AttackerId)).Select(b => b.BlockerId).ToList();
-                return by.Count > 0 ? $"{Seen()} was blocked by {NamesFor(seat, by)}" : null;
+                return by.Count > 0 ? $"{Seen()} was blocked by {NamesFor(seat, by)}" : t?.On(TriggerEvent.AttacksUnblocked) == true ? $"{Seen()} wasn't blocked" : null;
             case DamageDealtEvent dd:
                 if (t?.On(TriggerEvent.GainsLife) == true) return $"{P(dd.SourceController)} gained life";
                 if (dd.RecipientObjectId is int rid && t?.On(TriggerEvent.IsDealtDamage) == true) return $"{NameFor(seat, rid)} was dealt damage";

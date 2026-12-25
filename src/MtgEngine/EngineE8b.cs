@@ -79,6 +79,7 @@ internal static class E8bLists
         static bool Keys(JsonElement o, params string[] ks) => o.ValueKind == JsonValueKind.Object && o.EnumerateObject().Count() == ks.Length && ks.All(k => o.TryGetProperty(k, out _));
         static bool Is(JsonElement o, string k, string v) => o.GetProperty(k).ValueKind == JsonValueKind.String && o.GetProperty(k).GetString() == v;
         why = null;
+        if (AttachCreated.Is(e)) return AttachCreated.Of(e, out why); // D105
         if (Keys(e, "node", "when", "ability") && e.GetProperty("when") is var w && Keys(w, "paid") && w.GetProperty("paid").ValueKind == JsonValueKind.True
             && e.GetProperty("ability") is var ab && Keys(ab, "effects") && ab.GetProperty("effects") is { ValueKind: JsonValueKind.Array } fx && fx.GetArrayLength() == 1
             && fx[0] is var at && Keys(at, "node", "attachment", "to") && Is(at, "node", "attach")
@@ -95,7 +96,7 @@ internal static class E8bLists
         foreach (var e in effects.EnumerateArray())
         {
             string? n = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var nn) && nn.ValueKind == JsonValueKind.String ? nn.GetString() : null;
-            if (n == "pay") paid = true; else if (n == "reflexive" && !paid) return true;
+            if (n == "pay") paid = true; else if (n == "reflexive" && !paid && !AttachCreated.Is(e)) return true;
         }
         return false;
     }

@@ -111,7 +111,7 @@ internal static class LeaveForced
             switch (eng.Pending)
             {
                 case PriorityActionRequest pr: Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass))); break;
-                case DeclareAttackersRequest da: Ok(eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, da.PlayerIndex, ImmutableArray<AttackAssignment>.Empty))); break;
+                case DeclareAttackersRequest da: Ok(eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, da.PlayerIndex, da.Suggested ?? ImmutableArray<AttackAssignment>.Empty))); break;
                 case DeclareBlockersRequest db: Ok(eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, db.PlayerIndex, ImmutableArray<BlockAssignment>.Empty))); break;
                 case OptionalEffectRequest oe when TestHelpers.AutoOptionalUse is bool use: Ok(eng.SubmitDecision(new OptionalEffectResponse(oe.RequestId, oe.PlayerIndex, use))); break; // 0.3.29
                 default: LeaveTests.Answer(eng, rng); break;

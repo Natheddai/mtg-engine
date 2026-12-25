@@ -318,7 +318,7 @@ public static class TestHelpers
             {
                 case DeclareAttackersRequest dar:
                     {
-                        var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, ImmutableArray<AttackAssignment>.Empty));
+                        var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, dar.Suggested ?? ImmutableArray<AttackAssignment>.Empty));
                         if (!r.Ok) throw new Exception("AutoDeclareAttackers failed: " + r.Rejection?.Reason);
                         continue;
                     }

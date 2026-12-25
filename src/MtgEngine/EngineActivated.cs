@@ -38,7 +38,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null,
-    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null, ImmutableArray<(int Id, int Controller)>? LeftBy = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null, ImmutableArray<(int Id, int Controller)>? LeftBy = null, (int Id, int Seq)? Made = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -132,7 +132,7 @@ public sealed partial class GameEngine
         // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; the last known when the source is gone, D100),
         // which the target check reads for protection.
         var cols = SourceColorsNow(sourceId).ToList();
-        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget ? CardEffect.AddCounters : p.Effect;
+        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget or CardEffect.Goad ? CardEffect.AddCounters : p.Effect;
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
@@ -676,8 +676,12 @@ public sealed partial class GameEngine
                 return RunDestroyGroup(run, e, next);
             case CardEffect.GainLife when e.Amount?.Kind == "destroyedThisWay" && e.Value == 0: // E9b (119.9): no life gained, no event
                 return RunTail(next, null);
+            case CardEffect.Goad: // D105 (701.15a)
+                return RunGoad(run, tgt, next);
+            case CardEffect.NoCombatDamage: // D105 (510.1a)
+                return RunNoCombatDamage(run, next);
             case CardEffect.WhenPaid: // E8b (603.12)
-                RunWhenPaid(run, e);
+                if (e.Word == AttachCreated.Word) RunWhenCreated(run, e); else RunWhenPaid(run, e); // D105
                 return RunTail(next, null);
             case CardEffect.CastFree: // D100 (608.2g)
                 return RunCastFree(run, e, next);
@@ -968,7 +972,7 @@ public sealed partial class GameEngine
                     var gsel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
                     var gctx = new SelectorContext(run.SourceId, run.Controller);
                     foreach (var id in State.Battlefield)
-                        if (State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards), gctx)) ids.Add(id);
+                        if (State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards, full: gsel.AttachedBy != null), gctx)) ids.Add(id);
                     if (ids.Count == 0) return; // nothing matched: no effect (as a triggered group)
                     break;
                 }

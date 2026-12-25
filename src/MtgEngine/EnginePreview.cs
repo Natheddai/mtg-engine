@@ -315,6 +315,10 @@ public sealed partial class GameEngine
                     resp = new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, p.Attacks);
                     proposalAnswer = true;
                     break;
+                case DeclareAttackersRequest { Suggested: { } must } dar: // D105 (508.1d): a goaded creature attacks where the engine suggests
+                    run.Choose(dar.PlayerIndex, "508.1d", $"seat {dar.PlayerIndex} declares only the attacks its creatures must make (turn {State.TurnNumber})");
+                    resp = new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, must);
+                    break;
                 case DeclareAttackersRequest dar:
                     run.Choose(dar.PlayerIndex, "508.1", $"seat {dar.PlayerIndex} declares no attackers (turn {State.TurnNumber})");
                     resp = new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, ImmutableArray<AttackAssignment>.Empty);

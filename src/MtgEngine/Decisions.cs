@@ -367,6 +367,10 @@ public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray
     /// player, parallel to CanAttackPlayerIndices (a zero cost where that player has no attackCost); null when no player has one.
     /// Never serialized.</summary>
     [JsonIgnore] public ImmutableArray<ManaCost>? AttackCosts { get; init; }
+
+    /// <summary>1.26.0 (D105; 508.1d, 701.15b): the players this creature must be declared as attacking one of, because it is goaded: any of them obeys as many of its requirements as
+    /// it can. Those it attacks for free come first, and the first always is one. Null: it may stay home. A declaration that leaves it out, or sends it elsewhere, is rejected.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? MustAttack { get; init; }
 }
 
 /// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d-j): attacking with the declared creatures costs <paramref name="Cost"/> (the total
@@ -379,7 +383,11 @@ public sealed record AttackCostRequest(int RequestId, int PlayerIndex, Immutable
     : DecisionRequest(RequestId, PlayerIndex, "AttackCost");
 
 public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerOption> LegalAttackers)
-    : DecisionRequest(RequestId, PlayerIndex, "DeclareAttackers");
+    : DecisionRequest(RequestId, PlayerIndex, "DeclareAttackers")
+{
+    /// <summary>1.26.0 (D105; 508.1d): the fewest attacks that are legal and free when some creature must attack (AttackerOption.MustAttack); null when no creature must.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<AttackAssignment>? Suggested { get; init; }
+}
 
 /// <summary>Declare blockers (509.1). One request per defending player with attackers.</summary>
 public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPlayerIndex);

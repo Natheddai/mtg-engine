@@ -3082,17 +3082,15 @@ public sealed partial class GameEngine
     private List<AttackerOption> LegalAttackers(int player)
     {
         var list = new List<AttackerOption>();
-        var foes = State.Players.Where(p => p.IsAlive && p.Index != player).Select(p => p.Index).ToImmutableArray();
+        var foes = FoesOf(player);
         if (foes.IsEmpty) return list;
+        ImmutableArray<ManaCost>? costs = null; bool priced = false;
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (Ctl(o) != player || o.Zone != Zone.Battlefield) continue; // 508.1a: the creatures the player controls (layer 2)
-            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
-            if (o.Tapped) continue; // 508.1a
-            if (HasKeyword(o, Keywords.Defender) || HasKeyword(o, Keywords.CantAttack)) continue;
-            if (IsSick(o)) continue; // 302.6 summoning sickness
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = AttackCostsFor(foes) }); // 0.3.42 (D77)
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !CanAttackAtAll(o, player)) continue;
+            if (!priced) { costs = AttackCostsFor(foes); priced = true; } // 0.3.42 (D77): the same for every attacker
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = costs, MustAttack = MustAttack(o, foes, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero) }); // D105 (508.1d)
         }
         return list;
     }
@@ -3252,7 +3250,7 @@ public sealed partial class GameEngine
         }
         else
         {
-            Pending = new DeclareAttackersRequest(NextReq(), active, opts.ToImmutableArray());
+            Pending = WithAttackRequirements(new DeclareAttackersRequest(NextReq(), active, opts.ToImmutableArray())); // D105 (508.1d)
             return false;
         }
         return true;
@@ -3269,6 +3267,7 @@ public sealed partial class GameEngine
             string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex);
             if (err != null) return SubmitResult.Fail(err);
         }
+        if (CheckAttackRequirements(req.PlayerIndex, resp.Assignments) is string must) return SubmitResult.Fail(must); // D105 (508.1d, 701.15b)
         // 0.3.42 (D77; 508.1d, 508.1h): a declaration that costs something is paid before anything is committed.
         var attackCost = AttackCostTotal(resp.Assignments);
         if (!attackCost.IsZero) return RequestAttackCost(req.PlayerIndex, resp.Assignments, attackCost);
@@ -3348,7 +3347,7 @@ public sealed partial class GameEngine
             var blockers = LegalBlockers(pi).ToImmutableArray();
             if (blockers.IsEmpty)
             {
-                Append(new BlockersDeclaredEvent(0, pi, ImmutableArray<BlockAssignment>.Empty));
+                DetectBlockTriggers((BlockersDeclaredEvent)Append(new BlockersDeclaredEvent(0, pi, ImmutableArray<BlockAssignment>.Empty))); // D105: nothing can block, so its attackers aren't blocked
                 continue; // keep looking for more defenders
             }
             Pending = WithRequirements(new DeclareBlockersRequest(NextReq(), pi, attackers, blockers)); // 0.3.42 (509.1c)
@@ -3454,6 +3453,7 @@ public sealed partial class GameEngine
 
     private bool DealsThisStep(GameObject o, bool firstStrikeStep)
     {
+        if (AssignsNoCombatDamage(o)) return false; // D105 (510.1a)
         bool fs = HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike);
         if (firstStrikeStep) return fs;
         // 0.3.38 (ruling 41a321a-double-strike, 510.4): after a first combat damage step, the dealers are the ones that had neither
@@ -3506,10 +3506,12 @@ public sealed partial class GameEngine
     internal bool TestSacrificeDoesNothing { get; set; }
 
     /// <summary>One-shot token creation: tokens enter untapped with summoning sickness (302.6).</summary>
-    private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason, bool tapped = false)
+    /// <returns>The last token made and the Seq of its creation, or null.</returns>
+    private (int Id, int Seq)? CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason, bool tapped = false)
     {
-        if (!Cards.TryGet(tokenDefId, out var td) || td == null || !(td.IsCreature || td.IsArtifact)) return; // loader-guaranteed (D2: predefined Treasure is an artifact, 111.10a)
-        if (!AliveCheck(controller)) return; // §B4a CreateToken, 800.4b: no token under a player who left
+        (int Id, int Seq)? last = null;
+        if (!Cards.TryGet(tokenDefId, out var td) || td == null || !(td.IsCreature || td.IsArtifact)) return null; // loader-guaranteed (D2: predefined Treasure is an artifact, 111.10a)
+        if (!AliveCheck(controller)) return null; // §B4a CreateToken, 800.4b: no token under a player who left
         bool own = _group == null; // E1: one CreateTokens call is one event (603.6a, INT-4); inside another group it joins it
         if (own) OpenGroup("tokens", State);
         for (int i = 0; i < count; i++)
@@ -3523,8 +3525,10 @@ public sealed partial class GameEngine
             DetectStaticEntry(nobj, tev.Seq);
             DetectReplacementEntry(nobj, tev.Seq);
             WatchCreated(tev, s0);
+            last = (nid, tev.Seq);
         }
         if (own) CloseGroup("tokens");
+        return last;
     }
 
     private void DealCombatDamage(bool firstStrikeStep)

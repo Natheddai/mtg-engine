@@ -158,6 +158,10 @@ public enum CardEffect
     /// <summary>D104 (603.7): the delayed "sacrifice it" and "exile it" of a token an ability made; EffectValue is the token's object id.</summary>
     SacrificeMade,
     ExileMade,
+    /// <summary>D105 (701.15a): goad the ability's target.</summary>
+    Goad,
+    /// <summary>D105 (510.1a): the ability's source assigns no combat damage this turn.</summary>
+    NoCombatDamage,
 }
 
 public enum TriggerEvent
@@ -181,6 +185,7 @@ public enum TriggerEvent
     GainsLife,         // E8b (119.9): "whenever you gain life" (once per life-gain event, however much; lifelink: once per source and damage event)
     LeavesGraveyard,   // E9a (v0.40, 603.10a): "whenever one or more [type] cards leave your graveyard" (once per event, 603.2c)
     BeginningOfCombat, // D104 (507.1): "at the beginning of combat [on your turn]", each combat phase of the turn
+    AttacksUnblocked,  // D105 (509.3g): "whenever ~ attacks and isn't blocked", once, as blockers are declared
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 
@@ -756,6 +761,9 @@ public sealed class CardDatabase
     /// <summary>D104: whether any card has a noLegendRule static (LegendRule.Exempts).</summary>
     internal bool AnyNoLegendRule => _anyNoLegendRule ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LegendRule.Node) == true);
     private bool? _anyNoLegendRule;
+    /// <summary>D105: whether any card has, or gives, an "attacks and isn't blocked" trigger (UnblockedBy).</summary>
+    internal bool AnyUnblockedTrigger => _anyUnblockedTrigger ??= _byId.Values.Any(d => d.Triggers?.Any(t => t.On(TriggerEvent.AttacksUnblocked)) == true || d.GrantedAbilities?.Any(g => g.Trigger?.On(TriggerEvent.AttacksUnblocked) == true) == true);
+    private bool? _anyUnblockedTrigger;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.25.0)
+# Player surface (`PlayerApi` 1.26.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -592,6 +592,16 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - Not `Cancelable`: X = 0 is always legal and counts as paid. `Most` counts the pool and the mana sources the engine plans, as for any payment. When only 0 can be paid, X isn't asked: it is 0.
 - The texts in `Items` (§4s) are better for two cards: a "when that mana is spent" ability (Path of Ancestry) says what was cast, and two destroy triggers of one card (Duergar Hedge-Mage) say what each destroys. They are still not promised word for word.
 
+## 4u. Creatures that must attack (1.26.0; D105)
+
+- **`AttackerOption.MustAttack`** (508.1d, 701.15b; goad): set when this creature must attack: it has to be declared as attacking one of these players. Null (and left out of the JSON) when it may stay home. A player it can attack for free is always first; one with a cost (§4d, `AttackCosts`) is only
+  there when attacking them obeys as much. Nobody has to pay, so a creature that could attack only at a cost has null.
+- **`DeclareAttackersRequest.Suggested`**: the fewest attacks that are legal, all of them free; null when no creature must attack.
+- **A program must read one of them.** An answer that leaves such a creature home, or sends it at another player, is refused with a reason that names the creature, the players and 508.1d; the question stays open. "Attack with nothing" is therefore no longer always legal: send `Suggested ?? empty` instead,
+  also when a cost can't be paid or was taken back. The previews refuse such a proposal with the same reason, and make the suggested attacks for the other seats.
+- **`PermanentView.GoadedBy`** (public): the players who goaded it and whose next turn hasn't begun; left out when none. **`PermanentView.NoCombatDamage`** (public): it assigns no combat damage this turn (510.1a; Dwarven Vigilantes); left out when false.
+- Events: `PermanentGoadedEvent`, `CombatDamageWithheldEvent`. A mark's end has no event of its own: it is part of `TurnStartedEvent`.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -654,7 +664,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ProliferateRequest` (1.14.0) | the resolving source's id, every permanent and player with a counter, a sentence | yes (counters are public, 122.1) | "Object #N is not a permanent with a counter." (id only) |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |
-| `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
+| `DeclareAttackersRequest` / `DeclareBlockersRequest` (1.26.0: `MustAttack`, `Suggested`, from public marks and costs) | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
 | `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |
 | `SearchLibraryRequest` | every card of the searched library in order, which are eligible; 1.3.0: `CardDefinitions` (each card's definition id, same order) and `Sentence` ("Find up to one basic Plains card. Reveal it and put it into your hand, then shuffle.") | yes: the searcher looks at the whole library (701.23a); `library` accepts `you` only today (O-21); only the searcher is sent it, and only while it is pending | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |
 | `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found; 1.3.0: `CardDefinitions` for them | yes (own search) | checked against the found cards (no names) |
