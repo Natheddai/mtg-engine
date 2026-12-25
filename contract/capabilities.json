@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.73",
+  "engine": "0.3.74",
   "dsl": "0.46",
   "dslAccepted": [
     "0.1",
@@ -481,7 +481,8 @@
     "targetArtifactOrCreature",
     "targetCardInGraveyard",
     "targetArtifactOrEnchantment",
-    "targetCreatureYouDontControl"
+    "targetCreatureYouDontControl",
+    "targetArtifactEnchantmentOrTappedCreature"
   ],
   "spellTriples": [
     {
@@ -1794,6 +1795,31 @@
         "token",
         "types"
       ]
+    },
+    "wholeStatics": {
+      "since": "0.46",
+      "forms": {
+        "attackLimit": {
+          "kind": "static",
+          "static": "attackLimit",
+          "affected": {
+            "self": true
+          },
+          "moreThan": "$n",
+          "duration": "whileSourceRemains"
+        },
+        "loyaltyAtInstantSpeed": {
+          "kind": "static",
+          "static": "loyaltyAtInstantSpeed",
+          "affected": {
+            "self": true
+          },
+          "duration": "asLongAs",
+          "while": {
+            "condition": "enteredThisTurn"
+          }
+        }
+      }
     },
     "ruleStaticWhile": {
       "since": "0.38",
@@ -3636,6 +3662,7 @@
           "targetArtifactOrCreatureYouControl": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetArtifactOrCreature": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetArtifactOrEnchantment": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Enchantment\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
+          "targetArtifactEnchantmentOrTappedCreature": "{\u0022anyOf\u0022:[{\u0022types\u0022:[\u0022Artifact\u0022]},{\u0022types\u0022:[\u0022Enchantment\u0022]},{\u0022state\u0022:[\u0022tapped\u0022],\u0022types\u0022:[\u0022Creature\u0022]}],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetCreatureYouDontControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "eachCreatureOpponentsControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
@@ -3689,6 +3716,7 @@
           "eachCreatureOpponentsControl",
           "equippedCreature",
           "movedByPreviousEffect",
+          "targetArtifactEnchantmentOrTappedCreature",
           "targetArtifactOrCreature",
           "targetArtifactOrCreatureYouControl",
           "targetArtifactOrEnchantment",
@@ -4411,6 +4439,14 @@
           "supported": true,
           "since": "0.38"
         },
+        "enteredThisTurn": {
+          "params": {},
+          "positions": [
+            "while"
+          ],
+          "supported": true,
+          "since": "0.46"
+        },
         "is": {
           "params": {
             "selector": {
@@ -4527,6 +4563,7 @@
               "none",
               "targetAny",
               "targetArtifact",
+              "targetArtifactEnchantmentOrTappedCreature",
               "targetArtifactOrCreature",
               "targetArtifactOrCreatureYouControl",
               "targetArtifactOrEnchantment",
@@ -4545,6 +4582,7 @@
               "targetCardInGraveyard": "0.43",
               "targetArtifactOrEnchantment": "0.43",
               "targetCreatureYouDontControl": "0.44",
+              "targetArtifactEnchantmentOrTappedCreature": "0.46",
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
@@ -5314,6 +5352,7 @@
             "required": true,
             "values": [
               "attackCost",
+              "attackLimit",
               "cantBeCountered",
               "cantCast",
               "castAsThoughFlash",
@@ -5326,6 +5365,7 @@
               "freeFirstEquip",
               "grantAbility",
               "grantKeyword",
+              "loyaltyAtInstantSpeed",
               "modifyPT",
               "noLegendRule",
               "noMaximumHandSize",
@@ -5354,7 +5394,9 @@
               "freeFirstEquip",
               "equipAtInstantSpeed",
               "noLegendRule",
-              "cantBeCountered"
+              "cantBeCountered",
+              "attackLimit",
+              "loyaltyAtInstantSpeed"
             ],
             "nonEmpty": false,
             "valuesSince": {
@@ -5368,7 +5410,9 @@
               "freeFirstEquip": "0.40",
               "equipAtInstantSpeed": "0.40",
               "noLegendRule": "0.45",
-              "cantBeCountered": "0.46"
+              "cantBeCountered": "0.46",
+              "attackLimit": "0.46",
+              "loyaltyAtInstantSpeed": "0.46"
             }
           },
           "players": {
@@ -10679,6 +10723,20 @@
         "required": [],
         "anyOf": false
       },
+      "attackLimit": {
+        "allowed": [
+          "moreThan"
+        ],
+        "required": [
+          "moreThan"
+        ],
+        "anyOf": false
+      },
+      "loyaltyAtInstantSpeed": {
+        "allowed": [],
+        "required": [],
+        "anyOf": false
+      },
       "noLegendRule": {
         "allowed": [],
         "required": [],
@@ -10768,6 +10826,7 @@
     "targetWordsSince": {
       "movedByPreviousEffect": "0.33",
       "targetArtifact": "0.31",
+      "targetArtifactEnchantmentOrTappedCreature": "0.46",
       "targetArtifactOrCreature": "0.35",
       "targetArtifactOrEnchantment": "0.43",
       "targetCreatureYouDontControl": "0.44",
@@ -12904,6 +12963,7 @@
       "tokens": {
         "$amount": "an integer, 1 or more, or an $x",
         "$cardFilters": "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \u0022a [filter] card\u0022",
+        "$cardTypes": "a non-empty array of different permanent types (cardTypes and Planeswalker, not Instant or Sorcery)",
         "$color": "a colour (W U B R G)",
         "$colors": "a non-empty array of colour letters (W U B R G C)",
         "$copied": "{of: permanent, relation: host} (equipped creature), {of: permanent, ref: triggerObject} (\u0022it\u0022) or {self: true}: as it is when the ability resolves, or as it last was on the battlefield",
@@ -12922,6 +12982,7 @@
         "$mixAmount": "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
         "$mixColors": "two to five different colours (W U B R G)",
         "$n": "an integer, 1 or more",
+        "$name": "a non-empty string",
         "$namedCounter": "a plain counter name (namedCounters)",
         "$nat": "an integer, 0 or more",
         "$otherColors": "a non-empty array of different colours (W U B R G)",
@@ -14045,6 +14106,204 @@
                   "Creature"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "counterAndKeywordOnUpToOne",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "addCounters",
+              "kind": "p1p1",
+              "count": "$n",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ],
+                "quantity": {
+                  "kind": "upTo",
+                  "n": 1
+                }
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ],
+                "quantity": {
+                  "kind": "upTo",
+                  "n": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "exileTappedThenGainLife",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "moveZone",
+              "destination": "exile",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ],
+                "state": [
+                  "tapped"
+                ]
+              }
+            },
+            {
+              "node": "gainLife",
+              "amount": "$n",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        },
+        {
+          "name": "exileUpToOneUntilOwnersEndStep",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "moveZone",
+              "destination": "exile",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "anyTypes": [
+                  "Artifact",
+                  "Creature"
+                ],
+                "quantity": {
+                  "kind": "upTo",
+                  "n": 1
+                }
+              }
+            },
+            {
+              "node": "moveZone",
+              "destination": "battlefield",
+              "target": {
+                "of": "card",
+                "ref": "movedByPreviousEffect"
+              },
+              "under": "owner",
+              "delayUntil": "ownersNextEndStep"
+            }
+          ]
+        },
+        {
+          "name": "destroyUpToOneThenToken",
+          "kind": "spell",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "destroy",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "anyOf": [
+                  {
+                    "types": [
+                      "Artifact"
+                    ]
+                  },
+                  {
+                    "types": [
+                      "Enchantment"
+                    ]
+                  },
+                  {
+                    "types": [
+                      "Creature"
+                    ],
+                    "state": [
+                      "tapped"
+                    ]
+                  }
+                ],
+                "quantity": {
+                  "kind": "upTo",
+                  "n": 1
+                }
+              }
+            },
+            {
+              "node": "createToken",
+              "name": "$name",
+              "types": [
+                "Creature"
+              ],
+              "subtypes": "$creatureTypes",
+              "power": "$nat",
+              "toughness": "$n",
+              "colors": "$otherColors",
+              "keywords": "$keywords",
+              "count": "$n",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "if": {
+                "condition": "controlsEach",
+                "types": "$cardTypes"
+              }
+            }
+          ],
+          "targets": "targetArtifactEnchantmentOrTappedCreature"
+        },
+        {
+          "name": "sacrificeAllButOneEach",
+          "kind": "activated",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "sacrifice",
+              "target": {
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              },
+              "except": {
+                "chosenForEachPlayer": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "destroyChosenByEachPlayer",
+          "kind": "triggered",
+          "since": "0.46",
+          "effects": [
+            {
+              "node": "destroy",
+              "target": {
+                "mode": "chosen",
+                "of": "permanent",
+                "controller": "opponent",
+                "anyTypes": "$cardTypes"
+              },
+              "chosenBy": "eachPlayer"
             }
           ]
         }

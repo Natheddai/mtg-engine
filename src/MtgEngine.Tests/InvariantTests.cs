@@ -569,7 +569,7 @@ public static class InvariantTests
         }
         Assert.Equal("ComputeLayerPass", CallersOf("PickNext"), "613.8a-c ordering is reached only from the pass");
         Assert.Equal("LayerPass", CallersOf("ComputeLayerPass"), "the pass is computed only behind the memo");
-        Assert.Equal("Derive24,DerivedController", CallersOf("LayerPass"), "the readers of the pass: all of it, or the controller alone");
+        Assert.Equal("Derive24,DerivedController,HasDerivedType", CallersOf("LayerPass"), "the readers of the pass: all of it, the controller alone, or (D108) one card type alone");
         var lef = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
         foreach (int layer in new[] { 2, 4 })
         {
