@@ -70,6 +70,7 @@ public static class Costs
         Ways.Free => ManaCost.Zero,
         Ways.ManaValue => ManaCost.Zero with { Generic = (def.Cost ?? ManaCost.Zero).Total }, // 202.3
         Ways.Overload => def.OverloadCost ?? throw new InvalidOperationException($"{def.Id} has no overload cost"),
+        Ways.Sneak => def.SneakCost ?? throw new InvalidOperationException($"{def.Id} has no sneak cost"), // D114: returning the creature is no mana
         Ways.Flashback => (def.Flashback ?? throw new InvalidOperationException($"{def.Id} has no flashback")).Mana ?? ManaCost.Zero, // tapping is no mana
         _ => def.Cost ?? ManaCost.Zero,
     };
@@ -223,7 +224,7 @@ public static class Costs
     {
         IReadOnlyList<string> types = def.Types ?? new List<string>(); // 0.3.33: no Kind fallback
         return new CharView(caster, types, def.Subtypes ?? new List<string>(), Name: def.Name,
-            Colors: def.Colors ?? PrintedColors.Of(def.Cost, null));
+            Colors: def.Colors ?? PrintedColors.Of(def.Cost, null)) { Power = def.Power, Toughness = def.Toughness }; // D113: the card's own numbers; null where it has none
     }
 
     internal static ManaCost Add(ManaCost a, ManaCost b) => new(

@@ -18,7 +18,7 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Enchant, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost, AttachOnlyTo }
+    public enum PartKind { EntersTapped, Enchant, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost, AttachOnlyTo, Sneak }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
@@ -26,7 +26,7 @@ public static class Describe
             PartKind.EntersTapped => "enters tapped", PartKind.AttachOnlyTo => "attach only to", PartKind.Enchant => "enchant", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
-            PartKind.Spell => "spell", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
+            PartKind.Spell => "spell", PartKind.Sneak => "sneak", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
         };
     }
 
@@ -54,6 +54,7 @@ public static class Describe
         if (def.EntersTapped) o.Add((new(PartKind.EntersTapped, 0), $"{def.Name} enters the battlefield tapped."));
         if (Auras.IsAura(def)) o.Add((new(PartKind.Enchant, 0), "Enchant " + Noun(ParseSelector(def.EnchantSelector!), false))); // D98 (702.5a)
         if (def.AttachOnlyTo is { } only) o.Add((new(PartKind.AttachOnlyTo, 0), $"{def.Name} can be attached only to {ANoun(ParseSelector(only), false)}.")); // D103 (301.5b)
+        if (def.SneakCost != null) o.Add((new(PartKind.Sneak, 0), $"Sneak {def.SneakCost}")); // D114 (702.190a)
         var kws = def.Keywords ?? new List<string>();
         for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
         var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
@@ -720,8 +721,13 @@ public static class Describe
 
     /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
     /// <summary>D110: "artifact spells and colorless spells": each alternative of an `anyOf` with its own noun.</summary>
-    private static string SpellsNoun(Selector s) => string.Join(" and ", s.AnyOf.IsDefaultOrEmpty ? new[] { Noun(s, true, false).Replace(" or ", " and ", StringComparison.Ordinal) }
+    private static string SpellsNoun(Selector s) => OneStatOf(s) is { } one ? one : string.Join(" and ", s.AnyOf.IsDefaultOrEmpty ? new[] { Noun(s, true, false).Replace(" or ", " and ", StringComparison.Ordinal) }
         : s.AnyOf.Select(m => Noun(m with { Of = "spell" }, true, false)));
+    /// <summary>D113: "creature spells with power or toughness 1 or less": two alternatives that differ in the characteristic alone.</summary>
+    private static string? OneStatOf(Selector s)
+        => s.AnyOf is { IsDefault: false, Length: 2 } a && a[0].Stats is { IsDefault: false, Length: 1 } p && a[1].Stats is { IsDefault: false, Length: 1 } t && p[0] with { Stat = t[0].Stat } == t[0]
+           && Noun(a[0] with { Of = "spell", Stats = default }, true, false) is var n && n == Noun(a[1] with { Of = "spell", Stats = default }, true, false)
+            ? $"{n} with {p[0].Stat} or {StatsPhrase(a[1].Stats)}" : null;
     private static string RuleStaticSentence(RuleStaticDef rs, string name = "this permanent")
     {
         bool walkers = rs.Player == Planeswalkers.Covers; // D107 (Norn's Annex, Sphere of Safety)
@@ -737,6 +743,7 @@ public static class Describe
             DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
             LibraryTop.See => "You may look at the top card of your library any time.", // D110 (401.5)
             LibraryTop.Cast => $"You may cast {SpellsNoun(ParseSelector(rs.Spells!))} from the top of your library.",
+            GraveyardStatic.Node => $"During your turn, you may cast {SpellsNoun(ParseSelector(rs.Spells!))} from your graveyard. If you cast a spell this way, that creature enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)", // D113
             CantBeCountered.Node => Cap(Noun(ParseSelector(rs.Spells!), true, false)) + " you control can't be countered.", // D106
             "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
             "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
@@ -1285,6 +1292,8 @@ public static class Describe
         string s = def.Modal is { } m && choices.Modes is { } ms ? ModesText(def, m, db, ms) : "";
         if (choices.Way == Ways.Overload && def.Overloaded is { } od) s = SpellSentence(od, db); // 702.96a: what it does now
         if (choices.Way == Ways.Flashback) s = SpellSentence(def with { Flashback = null }, db) + "\nCast with flashback: exiled when it leaves the stack.";
+        if (choices.Way == Ways.Sneak) s += (s == "" ? "" : "\n") + "Cast with sneak: the creature enters tapped and attacking."; // 702.190b
+        if (choices.EntersWith is { } mark) s += (s == "" ? "" : "\n") + $"The creature enters with a {mark} counter on it."; // D113: public
         if (choices.X is int x) s += (s == "" ? "" : "\n") + $"X = {x}."; // 107.3a: public
         if (choices.GiftTo is int p) s += (s == "" ? "" : "\n") + $"The gift is promised to player {p}.";
         return s == "" ? null : s;

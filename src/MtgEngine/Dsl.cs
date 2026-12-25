@@ -507,7 +507,7 @@ public static class DslVocabulary
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
-    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize", "castAsThoughFlash", CastForManaValue, "extraTrigger", "freeFirstEquip", "equipAtInstantSpeed", LegendRule.Node, CantBeCountered.Node, WholeStatics.AttackLimit, WholeStatics.LoyaltyAtInstantSpeed, WholeStatics.ExtraDice, LibraryTop.See, LibraryTop.Cast }; // D110: the last two; 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
+    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize", "castAsThoughFlash", CastForManaValue, "extraTrigger", "freeFirstEquip", "equipAtInstantSpeed", LegendRule.Node, CantBeCountered.Node, WholeStatics.AttackLimit, WholeStatics.LoyaltyAtInstantSpeed, WholeStatics.ExtraDice, LibraryTop.See, LibraryTop.Cast, GraveyardStatic.Node }; // D110: the two before the last, D113: the last; 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -1082,6 +1082,13 @@ public static partial class DslLoader
             else if (!E9aLists.IsFreeWithCommander(altEl)) bad = E9aLists.AlternativeCostRefused;
             else freeCmd = true;
         }
+        ManaCost? sneak = null; // D114: card field sneak
+        if (bad == null && c.TryGetProperty(SneakField.Name, out var snEl))
+        {
+            if (dslMinor < DslVocabulary.MinorOf(SneakField.Since)) bad = $"card key '{SneakField.Name}' needs schema {SneakField.Since}";
+            else if (!SneakField.Fits(c, snEl)) bad = SneakField.Refused;
+            else sneak = ManaCost.Parse(snEl.GetString()!);
+        }
         if (bad == null && c.TryGetProperty("costModifier", out var scmEl))
         {
             if (dslMinor < 16) bad = "card key 'costModifier' needs a v0.16 file"; // a pre-0.16 or lowered file never reads it
@@ -1367,7 +1374,7 @@ public static partial class DslLoader
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, FreeWithCommander: freeCmd, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
             SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector, SpellEffects: spellList,
-            RuleStatics: ruleStatics) { SpellDiscardCount = spellDiscard, Loyalty = bad == null && isPlaneswalker ? IntProp(c, Planeswalkers.Field) : null, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget, EnchantSelector = enchant,
+            RuleStatics: ruleStatics) { SneakCost = bad == null ? sneak : null, SpellDiscardCount = spellDiscard, Loyalty = bad == null && isPlaneswalker ? IntProp(c, Planeswalkers.Field) : null, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget, EnchantSelector = enchant,
                 AttachOnlyTo = v06Words && dslMinor >= DslVocabulary.MinorOf(EquipmentRules.Since) && c.TryGetProperty(EquipmentRules.Field, out var aoEl) ? aoEl.GetRawText() : null }; // D103
     }
 
@@ -1427,6 +1434,10 @@ public static partial class DslLoader
             case CantBeCountered.Node: // D106 (101.2): Rhythm of the Wild
                 if (dslMinor < DslVocabulary.MinorOf(CantBeCountered.Since)) { why = $"static '{node}' needs schema {CantBeCountered.Since}"; return false; }
                 rs = CantBeCountered.Of(a); why = rs == null ? CantBeCountered.Refused : "";
+                return rs != null;
+            case GraveyardStatic.Node: // D113 (601.3, 122.1h)
+                if (dslMinor < DslVocabulary.MinorOf(GraveyardStatic.Since)) { why = $"static '{node}' needs schema {GraveyardStatic.Since}"; return false; }
+                rs = GraveyardStatic.Of(a); why = rs == null ? GraveyardStatic.Refused : "";
                 return rs != null;
             case LibraryTop.Cast: // D110 (601.3)
                 if (dslMinor < DslVocabulary.MinorOf(LibraryTop.Since)) { why = $"static '{node}' needs schema {LibraryTop.Since}"; return false; }

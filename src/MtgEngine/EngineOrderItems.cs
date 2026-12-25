@@ -187,14 +187,14 @@ public sealed partial class GameEngine
     /// <summary>A candidate by its id: stored, made by protection for this damage, or (a batch member looking back, 704.3) from the fact that created it.</summary>
     private ReplacementEntry? EntryById(int id, GameEvent proposed)
         => State.ReplacementEffects.FirstOrDefault(e => e.Id == id)
-            ?? (proposed is DamageDealtEvent dd ? ReplacementEngine.ProtectionEntries(dd, State, Cards).FirstOrDefault(e => e.Id == id) : null)
+            ?? ReplacementEngine.RulesEntries(proposed, State, Cards).FirstOrDefault(e => e.Id == id)
             ?? _log.OfType<ReplacementCreatedEvent>().LastOrDefault(e => e.Effect.Id == id)?.Effect;
 
     internal OrderItem ReplacementItem(int seat, ReplacementEntry e, string? what)
     {
         // O-37: an entry can stand for a card still in a hidden zone. Its owner may know it (A-3); no one else is told, nor what it does.
         if (State.Objects.ContainsKey(e.SourceObjectId) && !MayName(seat, e.SourceObjectId)) return new OrderItem(e.Id, HiddenCard, "An ability of a hidden card.", what);
-        bool ownCard = e.ReplacesEvent == ReplacementEngine.CommanderReturnKind || ReplacementEngine.DecodeSelfEntryId(e.Id) is { AbilityIndex: ReplacementEngine.ProtectionIndex };
+        bool ownCard = e.ReplacesEvent == ReplacementEngine.CommanderReturnKind || ReplacementEngine.DecodeSelfEntryId(e.Id) is { AbilityIndex: ReplacementEngine.ProtectionIndex or ReplacementEngine.FinalityIndex };
         string name = ownCard && State.Objects.ContainsKey(e.SourceObjectId) ? NameFor(seat, e.SourceObjectId) : DefName(e.SourceDefId);
         return new OrderItem(e.Id, name, ReplacementItemText(e, name), what);
     }
@@ -205,6 +205,7 @@ public sealed partial class GameEngine
         if (ReplacementEngine.DecodeSelfEntryId(e.Id) is { } self)
         {
             if (self.AbilityIndex == ReplacementEngine.ProtectionIndex) return $"Protection: prevent all of that damage to {name}.";
+            if (self.AbilityIndex == ReplacementEngine.FinalityIndex) return $"Finality counter: exile {name} instead.";
             if (self.AbilityIndex == ReplacementEngine.LoweredFlagIndex) return $"{name} enters tapped.";
         }
         Cards.TryGet(e.SourceDefId, out var def);

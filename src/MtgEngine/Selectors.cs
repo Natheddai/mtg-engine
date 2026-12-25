@@ -241,7 +241,7 @@ public static class Selectors
             foreach (var t in s.Stats)
             {
                 int? have = t.Stat switch { "manaValue" => c.View.ManaValue, "power" => c.View.Power, "toughness" => c.View.Toughness, _ => null };
-                if (c.Kind != CandidateKind.Permanent && !(c.Kind == CandidateKind.Spell && t.Stat == "manaValue") || have is not int h) return false; // D96: a spell's mana value, X counted (202.3e); no trigger with one loads yet
+                if (c.Kind != CandidateKind.Permanent && c.Kind != CandidateKind.Spell || have is not int h) return false; // D96: a spell's mana value, X counted (202.3e); no trigger with one loads yet. D113: its printed power and toughness
                 bool ok = t.Op switch { "<=" => h <= t.Value, ">=" => h >= t.Value, "=" => h == t.Value, _ => false };
                 if (!ok) return false;
             }

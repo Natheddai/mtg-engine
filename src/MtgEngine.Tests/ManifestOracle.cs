@@ -457,6 +457,12 @@ public sealed class ManifestOracle
             if (alt.ValueKind != JsonValueKind.Object) Bad("Structure");
             else if (alt.EnumerateObject().Count() != 2 || Str(alt, "mana") != Str(alts, "mana") || !Prop(alt, "if", out var aif) || E9aO(aif) != E9aO(alts.GetProperty("if"))) Bad("Unimplemented");
         }
+        if (V.TryGetProperty("sneak", out var snk) && InVersion(snk) && Prop(c, "sneak", out var sneak)) // D114 (manifest v06.sneak)
+        {
+            if (sneak.ValueKind != JsonValueKind.String) Bad("Structure");
+            else if (!System.Text.RegularExpressions.Regex.IsMatch(sneak.GetString()!, Str(snk, "manaPattern")!) || snk.GetProperty("notBeside").EnumerateArray().Any(f => Prop(c, f.GetString()!, out _))
+                || !(Prop(c, "types", out var sty) && sty.ValueKind == JsonValueKind.Array && Has(sty, Str(snk, "type")!))) Bad("Unimplemented");
+        }
         if (V.TryGetProperty("selfCostModifier", out var scs) && InVersion(scs) && Prop(c, "costModifier", out var scm))
         {
             if (scm.ValueKind != JsonValueKind.Object) Bad("Structure");
@@ -1180,6 +1186,8 @@ public sealed class ManifestOracle
                     if (val.ValueKind != JsonValueKind.Array || val.GetArrayLength() < 2) { Bad("Structure"); break; }
                     foreach (var e in val.EnumerateArray()) NestedSel(e, f.GetProperty("sub").GetProperty("position")[0].GetString()!);
                     foreach (var e in val.EnumerateArray()) if (e.ValueKind == JsonValueKind.Object && e.EnumerateObject().Any(m => V.GetProperty("selector").GetProperty("fields").TryGetProperty(m.Name, out var mf) && mf.TryGetProperty("sub", out var ms) && ms.ValueKind == JsonValueKind.Object && ms.TryGetProperty("inAnyOfAt", out var at) && !Has(at, position))) Bad("Unimplemented"); // D110: `colorless`, over spells only
+                    if (f.ValueKind == JsonValueKind.Object && V.GetProperty("selector").GetProperty("fields").GetProperty("stats").GetProperty("sub").TryGetProperty("inAnyOfStat", out var ist)) // D113
+                        foreach (var e in val.EnumerateArray()) if (e.ValueKind == JsonValueKind.Object && Prop(e, "stats", out var est) && est.ValueKind == JsonValueKind.Array && est.EnumerateArray().Any(x => Str(x, "stat") is { } sn && sn == "manaValue" && !Has(ist, sn))) Bad("Unimplemented");
                     break;
                 case "enumlist":
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }

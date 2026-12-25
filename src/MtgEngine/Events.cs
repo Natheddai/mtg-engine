@@ -381,7 +381,11 @@ public sealed record AdditionalLandEvent(int Seq, int PlayerIndex, int Count, in
 public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, §9; 508.4, 702.116a): a permanent was put onto the battlefield attacking DefenderPlayerIndex (myriad): it
 /// joins the combat's attackers without being declared (no attack triggers, no attack costs, not counted for "attacks alone").</summary>
-public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq);
+public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq)
+{
+    /// <summary>D114 (508.4): the planeswalker it entered attacking, or null (the player).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PlaneswalkerId { get; init; }
+}
 
 /// <summary>0.3.49 (v0.33, D84; 610.3): an effect linked the cards it exiled to a later return (the link's id is this event's Seq).</summary>
 public sealed record ExileLinkCreatedEvent(int Seq, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under, string Rule) : GameEvent(Seq)
@@ -500,7 +504,7 @@ public static class EventApplier
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
             ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },
             AttackerAddedEvent e => s.Combat == null ? throw new InvalidOperationException($"AttackerAdded: no combat for {e.AttackerId}.")
-                : s with { Combat = s.Combat with { Attackers = s.Combat.Attackers.Add(new AttackerDecl(e.AttackerId, e.DefenderPlayerIndex)) } },
+                : s with { Combat = s.Combat with { Attackers = s.Combat.Attackers.Add(new AttackerDecl(e.AttackerId, e.DefenderPlayerIndex) { PlaneswalkerId = e.PlaneswalkerId }) } },
             BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only

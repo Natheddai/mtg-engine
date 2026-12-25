@@ -239,9 +239,9 @@ public sealed record V06Tables(
             // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
             ["attacking"] = new("bool", null, new[] { "effectCount" }, Since: "0.17"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
-            ["stats"] = new("stats", null, new[] { "attachment", "conditionObject", "effectCount", "target" },
-                new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
-                PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
+            ["stats"] = new("stats", null, new[] { "anyOfMember", "attachment", "conditionObject", "effectCount", "target" }, // D113: anyOfMember, over spells: their printed power or toughness
+                new() { ["inAnyOfAt"] = new[] { "spellSpent" }, ["inAnyOfStat"] = new[] { "power", "toughness" }, ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
+                PositionsSince: new() { ["anyOfMember"] = GraveyardStatic.Since, ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["sharesTypeWith"] = new("enum", new[] { "commander" }, new[] { "spellSpent" }, Since: RiderEffects.Since), // D97 (205.3m, 903.3): a creature type of one of the caster's commanders
             ["sharesWithHost"] = new("enum", new[] { EquipmentRules.Color, EquipmentRules.CreatureType }, new[] { "staticAffected" }, Since: EquipmentRules.Since), // D103 (105.2, 205.3m): with the equipped creature
             ["state"] = new("enumlist", new[] { "attached", "attacking", "blocking", "tapped", "unattached", "untapped" }, notStatic,
@@ -725,11 +725,12 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since, [CantBeCountered.Node] = CantBeCountered.Since, [WholeStatics.AttackLimit] = WholeStatics.Since, [WholeStatics.LoyaltyAtInstantSpeed] = WholeStatics.Since, [WholeStatics.ExtraDice] = WholeStatics.Since, [LibraryTop.See] = LibraryTop.Since, [LibraryTop.Cast] = LibraryTop.Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since, [CantBeCountered.Node] = CantBeCountered.Since, [WholeStatics.AttackLimit] = WholeStatics.Since, [WholeStatics.LoyaltyAtInstantSpeed] = WholeStatics.Since, [WholeStatics.ExtraDice] = WholeStatics.Since, [LibraryTop.See] = LibraryTop.Since, [LibraryTop.Cast] = LibraryTop.Since, [GraveyardStatic.Node] = GraveyardStatic.Since } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
+                    [GraveyardStatic.During] = Enum(new[] { GraveyardStatic.YourTurn }) with { Since = GraveyardStatic.Since }, [GraveyardStatic.With] = Enum(new[] { GraveyardStatic.Counter }) with { Since = GraveyardStatic.Since }, // D113
                     [WholeStatics.ExtraField] = Int(false, 1) with { Since = WholeStatics.Since }, // D109 (706.6): extraDice: so many dice more, and so many of the lowest ignored
                     // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack). D107: or "you or planeswalkers you control".
                     ["defender"] = Enum(new[] { "you", Planeswalkers.Covers }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { [Planeswalkers.Covers] = Planeswalkers.Since } },
@@ -789,7 +790,7 @@ public sealed record V06Tables(
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
             [WholeStatics.AttackLimit] = new(new[] { "moreThan" }, new[] { "moreThan" }, false), [WholeStatics.LoyaltyAtInstantSpeed] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D108 (508.1c; 606.3)
-            [LibraryTop.See] = new(new[] { "players" }, new[] { "players" }, false), [LibraryTop.Cast] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // D110 (401.5, 601.3)
+            [LibraryTop.See] = new(new[] { "players" }, new[] { "players" }, false), [LibraryTop.Cast] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), [GraveyardStatic.Node] = new(new[] { GraveyardStatic.During, "players", "spells", GraveyardStatic.With }, new[] { GraveyardStatic.During, "players", "spells", GraveyardStatic.With }, false), // D110 (401.5, 601.3)
             [WholeStatics.ExtraDice] = new(new[] { WholeStatics.ExtraField, "players" }, new[] { WholeStatics.ExtraField, "players" }, false), // D109 (706.6)
             [LegendRule.Node] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D104 (704.5j)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
@@ -951,9 +952,9 @@ public sealed record V06Tables(
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
     public static readonly string[] CardFields = { "abilities", "alternativeCost", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
-        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors", EquipmentRules.Field };
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors", EquipmentRules.Field, SneakField.Name };
     /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
-    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17", [EquipmentRules.Field] = EquipmentRules.Since }; // 0.3.22: colors = the colour indicator (204)
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17", [EquipmentRules.Field] = EquipmentRules.Since, [SneakField.Name] = SneakField.Since }; // 0.3.22: colors = the colour indicator (204)
 
     /// <summary>0.3.21 (v0.16): the selector position of a cost modifier's `affected` (walkthrough 2026-11-28 §6 W2).</summary>
     public const string CostAffected = "costAffected";
@@ -1072,11 +1073,12 @@ public sealed record V06Tables(
         // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
         // its durations and the common fields it does not take.
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
-            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" }, [CantBeCountered.Node] = new[] { "whileSourceRemains" }, [LibraryTop.Cast] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
+            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" }, [CantBeCountered.Node] = new[] { "whileSourceRemains" }, [LibraryTop.Cast] = new[] { "whileSourceRemains" }, [GraveyardStatic.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         // D104 (704.5j): the `affected` of noLegendRule: `of`, `mode` and `controller` as given, and any of `optional`.
         ["legendRuleAffected"] = new Dictionary<string, object> { ["since"] = LegendRule.Since, ["nodes"] = new[] { LegendRule.Node }, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", ["optional"] = LegendRule.Optional },
         ["classLevels"] = ClassLevels.Manifest, ["exileSelfCost"] = LibraryDepth.CostManifest, // D109 (717; 118)
         ["cardNeeds"] = LibraryTop.Manifest, // D110: a card that has this and not that is refused
+        ["sneak"] = SneakField.Manifest, // D114
         ["wholeStatics"] = WholeStatics.Manifest, // D108: these nodes in exactly this form, a "$" string being a token of abilityShapes
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
@@ -1674,10 +1676,10 @@ public sealed record V06Tables(
     public static readonly string[] FilteredAffectedStates = { "tapped", "untapped" }, FilteredAffectedStateNodes = { "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
     public static readonly string[] RuleStaticConditions = { "enduringStory" };
-    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" }, [CantBeCountered.Node] = new[] { "you" }, [LibraryTop.Cast] = new[] { "you" } };
+    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" }, [CantBeCountered.Node] = new[] { "you" }, [LibraryTop.Cast] = new[] { "you" }, [GraveyardStatic.Node] = new[] { "you" } };
     public static readonly string[] RuleStaticWhileNodes = { "attackCost", "extraTrigger" };
     /// <summary>E8a rows 7, 10: the common static fields a rule static does not take (manifest `ruleStaticPlayers.without`).</summary>
-    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" }, [LegendRule.Node] = new[] { "while", "zone" }, [CantBeCountered.Node] = CantBeCountered.Without, [LibraryTop.Cast] = LibraryTop.Without };
+    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" }, [LegendRule.Node] = new[] { "while", "zone" }, [CantBeCountered.Node] = CantBeCountered.Without, [LibraryTop.Cast] = LibraryTop.Without, [GraveyardStatic.Node] = GraveyardStatic.Without };
     public static bool IsRuleStaticWhile(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);

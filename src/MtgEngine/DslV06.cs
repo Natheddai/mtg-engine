@@ -181,6 +181,8 @@ public sealed class V06Checker
         ManaCostSymbols(c, "");
         if (c.TryGetProperty("alternativeCost", out var alt) && InVersion(DslVocabulary.Batch9aSince) && !E9aLists.IsFreeWithCommander(alt)) // E9a row 4 (manifest alternativeCost)
             Fail(alt.ValueKind == JsonValueKind.Object ? RejectionCauses.Unimplemented : RejectionCauses.Structure, E9aLists.AlternativeCostRefused);
+        if (c.TryGetProperty(SneakField.Name, out var snk) && InVersion(SneakField.Since) && !SneakField.Fits(c, snk)) // D114 (manifest sneak)
+            Fail(snk.ValueKind == JsonValueKind.String ? RejectionCauses.Unimplemented : RejectionCauses.Structure, SneakField.Refused);
         if (InVersion(EquipmentRules.Since) && EquipmentRules.Refusal(c) is { } only) Fail(only.Cause, only.Why); // D103
         if (InVersion(Planeswalkers.Since) && Planeswalkers.Refusal(c) is { } noWalker) Fail(RejectionCauses.Unimplemented, noWalker); // D107
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
@@ -450,7 +452,7 @@ public sealed class V06Checker
                 Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
             if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: `spells` is a selector of: spell");
-            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue or CantBeCountered.Node or LibraryTop.Cast && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
+            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue or CantBeCountered.Node or LibraryTop.Cast or GraveyardStatic.Node && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: only for as long as its source remains, without affected, while or zone, is implemented");
         }
@@ -868,7 +870,9 @@ public sealed class V06Checker
                 case "selectors": // 0.3.37 (v0.26): anyOf: alternatives, each a nested selector
                     if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() < 2) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of at least two selectors"); break; }
                     foreach (var e in v.EnumerateArray()) Nested(e, f.Sub!["position"][0], p.Name);
-                    if (position != "spellSpent" && v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("colorless", out _))) Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}' with `colorless` implemented for spells only"); // D110
+                    if (position != "spellSpent" && v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && (e.TryGetProperty("colorless", out _) || e.TryGetProperty("stats", out _)))) Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}' with `colorless` or `stats` implemented for spells only"); // D110, D113
+                    else if (v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Array && st.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("stat", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "manaValue"))) // D113
+                        Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}': a spell's power or toughness only, not its mana value");
                     break;
                 case "enumlist":
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }

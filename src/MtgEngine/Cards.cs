@@ -675,6 +675,8 @@ public sealed record CardDefinition(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }
 
     /// <summary>D101 (702.96a): the overload cost, and the spell it makes: the same card with "each" for "target", read from the printed effects at load.</summary>
+    /// <summary>D114 (702.190a): the mana part of the sneak cost.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ManaCost? SneakCost { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ManaCost? OverloadCost { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CardDefinition? Overloaded { get; init; }
     /// <summary>D101 (702.34a): the flashback cost, or null.</summary>
@@ -815,6 +817,9 @@ public sealed class CardDatabase
     private bool? _anySeeTop;
     internal bool AnyCastFromTop => _anyCastFromTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.Cast) == true);
     private bool? _anyCastFromTop;
+    /// <summary>D113: whether any card of the game lets a player cast from their graveyard with a static (asked with every offer).</summary>
+    internal bool AnyCastFromGraveyard => _anyCastFromGraveyard ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == GraveyardStatic.Node) == true);
+    private bool? _anyCastFromGraveyard;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

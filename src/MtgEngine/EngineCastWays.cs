@@ -21,12 +21,17 @@ public sealed partial class GameEngine
     private List<CastWay> WaysToCast(int player, int cardId, CardDefinition def)
     {
         var ways = new List<CastWay>();
+        bool sneaks = def.SneakCost != null, normal = !sneaks || CanCastNow(player, def); // D114: the other ways keep their own timing
         bool inGraveyard = State.Objects.TryGetValue(cardId, out var o) && o.Zone == Zone.Graveyard; bool costs = !(def.Cost ?? ManaCost.Zero).IsZero;
         if (!inGraveyard || GraveyardCastAllowed(cardId, player))
         {
-            if (costs && FreeSpell(player, def)) ways.Add(new(Ways.Free, cardId));
-            ways.Add(new(Ways.Printed));
-            if (costs && ManaValueWay(player, def) is int src) ways.Add(new(Ways.ManaValue, src));
+            if (normal)
+            {
+                if (costs && FreeSpell(player, def)) ways.Add(new(Ways.Free, cardId));
+                ways.Add(new(Ways.Printed));
+                if (costs && ManaValueWay(player, def) is int src) ways.Add(new(Ways.ManaValue, src));
+            }
+            if (sneaks && SneakNow(player, def)) ways.Add(new(Ways.Sneak)); // 702.190a: only then
             if (def.OverloadCost != null) ways.Add(new(Ways.Overload));
         }
         if (inGraveyard && FlashbackOf(cardId, player) != null) ways.Add(new(Ways.Flashback));
@@ -55,11 +60,11 @@ public sealed partial class GameEngine
     {
         var view = AsCast(def, way.Kind);
         if (!HasLegalTargets(view, player)) return "no legal target (601.2c)";
-        var taps = way.Kind == Ways.Flashback && def.Flashback!.Tap != null ? TapCostOptions(player, def) : (ImmutableArray<int>?)null;
-        if (taps is { IsEmpty: true }) return "nothing to tap for it (118.3)";
+        var taps = WayPermanents(player, def, way.Kind);
+        if (taps is { IsEmpty: true }) return way.Kind == Ways.Sneak ? "no unblocked attacking creature to return (702.190a)" : "nothing to tap for it (118.3)";
         if (!priced || view.MayTarget && Costs.TargetDependentReduction(State, Cards, player, view)) return null;
         var total = WayTotal(player, cardId, def, way.Kind);
-        bool can = taps is { } ts ? ts.Any(t => CastAffordable(player, view, total, out _, out _, t)) : CastAffordable(player, view, total, out _, out _);
+        bool can = taps is { } ts ? ts.Any(t => CastAffordable(player, view, total, out _, out _, NoManaFrom(way.Kind, t))) : CastAffordable(player, view, total, out _, out _);
         return can ? null : $"{total} can't be paid (601.2h)";
     }
     private ManaCost WayTotal(int player, int cardId, CardDefinition def, string way)
@@ -94,7 +99,7 @@ public sealed partial class GameEngine
         {
             if (WhyNotWay(player, a.CardObjectId, def, w, priced: false) != null) continue;
             var total = WayTotal(player, a.CardObjectId, def, w.Kind); var src = WithConvoke(player, def, sources); int life = State.Players[player].Life;
-            var one = w.Kind == Ways.Flashback && def.Flashback!.Tap != null
+            var one = w.Kind != Ways.Sneak && WayPermanents(player, def, w.Kind) != null
                 ? TapCostOptions(player, def).Select(t => Priced(a, total, pool, src.Where(s => s.ObjectId != t).ToList(), life)).OrderByDescending(x => x.Payable).ThenByDescending(x => x.Affordable).First() : Priced(a, total, pool, src, life);
             if (AsCast(def, w.Kind).TargetsRequired != a.TargetsRequired) one = one with { TargetsRequired = AsCast(def, w.Kind).TargetsRequired };
             if (best == null || one.Payable && !best.Payable || one.Affordable && !best.Affordable) best = one;
@@ -113,16 +118,16 @@ public sealed partial class GameEngine
     /// <summary>After the targets: which permanent is tapped for the flashback cost. Asked when there is more than one; one that leaves the total unpayable is not offered.</summary>
     private SubmitResult? AskTapCost(int player, int cardId, CardDefinition def, ImmutableArray<Target> targets)
     {
-        if (_cast is not { Alternative: Ways.Flashback, TapForCost: null } || def.Flashback?.Tap == null) return null;
+        if (_cast is not { TapForCost: null, Alternative: var way } || WayPermanents(player, def, way) is not { } options) return null;
         var total = TotalCastCost(def, targets, player, cardId);
-        var can = TapCostOptions(player, def).Where(t => CastAffordable(player, def, total, out _, out _, t)).ToImmutableArray();
-        if (can.IsEmpty) return SubmitResult.Fail($"{def.Name}: {total} can't be paid beside tapping a permanent for its flashback cost (601.2h).");
+        var can = options.Where(t => CastAffordable(player, def, total, out _, out _, NoManaFrom(way, t))).ToImmutableArray();
+        if (can.IsEmpty) return SubmitResult.Fail($"{def.Name}: {total} can't be paid beside {(way == Ways.Sneak ? "returning an unblocked attacker for its sneak" : "tapping a permanent for its flashback")} cost (601.2h).");
         if (can.Length == 1) { _cast = _cast with { TapForCost = can[0] }; return null; }
-        Pending = new AbilityCostChoiceRequest(NextReq(), player, cardId, 0, "tap", 1, can.Select(t => ImmutableArray.Create(t)).ToImmutableArray()) { Cancelable = true, SpellObjectId = cardId };
+        Pending = new AbilityCostChoiceRequest(NextReq(), player, cardId, 0, way == Ways.Sneak ? "return" : "tap", 1, can.Select(t => ImmutableArray.Create(t)).ToImmutableArray()) { Cancelable = true, SpellObjectId = cardId };
         return SubmitResult.Success();
     }
     /// <summary>The permanent this cast taps as a cost: it can't make mana for the same cast.</summary>
-    private int? TapReserved => Cwa(CastWaysAblation.TapAndMana) ? null : _cast?.TapForCost;
+    private int? TapReserved => Cwa(CastWaysAblation.TapAndMana) ? null : NoManaFrom(_cast?.Alternative, _cast?.TapForCost);
 
     /// <summary>The word of "prevent all damage that sources of the color of your choice would deal this turn" (Prismatic Strands).</summary>
     internal const string PreventChosenColor = "chosenColor";

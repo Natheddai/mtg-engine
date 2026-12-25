@@ -148,8 +148,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>What the cast in progress puts on the stack item, or null for a spell with no such choice (old logs keep their bytes).</summary>
-    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null && c.X == null && c.Alternative is not (Ways.Overload or Ways.Flashback) ? null
-            : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo, c.X, c.Alternative is Ways.Overload or Ways.Flashback ? c.Alternative : null);
+    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null && c.X == null && c.EntersWith == null && c.Alternative is not (Ways.Overload or Ways.Flashback or Ways.Sneak) ? null
+            : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo, c.X, c.Alternative is Ways.Overload or Ways.Flashback or Ways.Sneak ? c.Alternative : null) { EntersWith = c.EntersWith };
 
     /// <summary>800.4a: a player left while modes, the gift or a mode's targets were being chosen: asked again from the live state. A promised opponent
     /// who left can't be the choice any more (601.2b), so the cast goes back (734.1).</summary>
@@ -239,7 +239,9 @@ public sealed partial class GameEngine
 
     /// <summary>707.10, 700.2g, 702.174: a copy has the same modes, the same promised opponent, and its own targets for each mode.</summary>
     private CastChoices? CopiedChoices(StackItem copied, ImmutableArray<ImmutableArray<Target>>? byMode)
-        => Cwa(CastWaysAblation.CopyForgets) && copied.Choices is { Way: not null } noWay ? noWay with { Way = null } : (TestXAblation & XAblation.CopyForgets) != 0 && copied.Choices is { X: not null } noX ? noX with { X = 0 } : (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode };
+        => Uncast(Cwa(CastWaysAblation.CopyForgets) && copied.Choices is { Way: not null } noWay ? noWay with { Way = null } : (TestXAblation & XAblation.CopyForgets) != 0 && copied.Choices is { X: not null } noX ? noX with { X = 0 } : (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode });
+    /// <summary>D113: a copy of a spell isn't cast (707.10), so nothing it was cast by gives it a counter.</summary>
+    private static CastChoices? Uncast(CastChoices? c) => c is { EntersWith: not null } ? c with { EntersWith = null } : c;
 
     // ------------------------------------------------------------------ the single pieces
     /// <summary>608.2h, 400.7: the creature "equipped creature" means as the ability resolves: the source's host now, or, if the source left the battlefield,
