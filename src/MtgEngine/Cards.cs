@@ -162,6 +162,10 @@ public enum CardEffect
     Goad,
     /// <summary>D105 (510.1a): the ability's source assigns no combat damage this turn.</summary>
     NoCombatDamage,
+    /// <summary>D106 (611.2a, 613.1f): the target gains an ability, with no end (LastingGrants).</summary>
+    GrantAbility,
+    /// <summary>D106 (205.1b, 613.1d): the target becomes these creature types in addition to its others, with no end.</summary>
+    ChangeTypes,
 }
 
 public enum TriggerEvent
@@ -300,6 +304,10 @@ public sealed record AbilityEffect(
 {
     /// <summary>D104 (707.2): what a listed "create a token that's a copy of [Word]" says besides what it copies; null on every other effect.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TokenCopy? Copy { get; init; }
+    /// <summary>D106: GrantAbility: the ability it gives, by its place in the GrantedAbilities of the card GrantFrom; ChangeTypes: the creature types it adds.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? GrantIndex { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? GrantFrom { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? AddSubtypes { get; init; }
 }
 
 /// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed
@@ -721,6 +729,8 @@ public static class Keywords
     public const string Storied = "storied"; // E8a row 1 (702.195a)
     public const string Convoke = "convoke"; // D97 (702.51a): read by the payment (TapRuleOf)
     public const string Improvise = "improvise"; // D97 (702.126a)
+    public const string Changeling = "changeling"; // D106 (702.73a): read by the loader (MtgEngine.Changeling)
+    public const string Riot = "riot"; // D106 (702.136a): the loader makes it the entry replacement (MtgEngine.Riot)
     public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
     // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
     /// <summary>0.3.41 (O-48, 509.1b): "can't be blocked except by N or more creatures", by keyword: menace (702.111b) needs 2. Read

@@ -490,7 +490,7 @@ public static class EffectHooks
     private static List<string> ChangeTypes(List<string> cur, IEnumerable<string>? remove, IEnumerable<string>? add)
     {
         var n = new List<string>(cur);
-        foreach (var t in remove ?? Enumerable.Empty<string>()) n.Remove(t);
+        foreach (var t in remove ?? Enumerable.Empty<string>()) Changeling.Remove(n, t); // D106: card types too, which it leaves to a plain Remove
         foreach (var t in add ?? Enumerable.Empty<string>()) if (!n.Contains(t)) n.Add(t);
         return n;
     }
@@ -1777,6 +1777,21 @@ public static class ReplacementEngine
                     if (!opts.Contains(ans)) break; // validated at submit (I15); defensive
                     cur = emv with { NewObject = kind == "word" ? emv.NewObject with { ChosenWord = ans } : kind == "color" ? emv.NewObject with { ChosenColor = ans } : emv.NewObject with { ChosenType = ans } };
                     applied.Add(new ReplacementApplication(e.Id, "choose", null, false, $"replacement #{e.Id} ({e.SourceDefId}) chose {ans}"));
+                    break;
+                }
+                // map: instead riot, keyword riot
+                if (e.InsteadNode == Riot.Node)
+                {
+                    // D106 (702.136a, 614.12a): one instance, one choice of the player it enters under. The haste is made right after the move (CommitRiotHaste).
+                    if (ep?.Entry == null) break;
+                    if (!ep.TryAnswer(out var how))
+                    {
+                        ep.Ask = new EntryAsk(ep.Entry.EntersUnder, emv.OldObjectId, ep.Entry.DefinitionId, Riot.Node, Riot.Options, false,
+                            $"{NameOf(ep.Entry.DefinitionId, cards)} enters with your choice of a +1/+1 counter or haste (riot, {Riot.Rule}).");
+                        return;
+                    }
+                    if (how == Riot.Counter) cur = emv with { NewObject = emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + 1 } };
+                    applied.Add(new ReplacementApplication(e.Id, how == Riot.Counter ? Riot.Node : Riot.HasteKind, null, false, $"replacement #{e.Id} ({e.SourceDefId}) riot: {how}"));
                     break;
                 }
                 // map: effect enterTapped, effect enterWithCounters

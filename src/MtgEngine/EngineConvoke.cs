@@ -165,22 +165,22 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ "shares a creature type with your commander" (903.3e, 205.3m)
     /// <summary>205.3m: the creature types, from the CR's own list (so a new CR brings its new types, and Book or Vibranium is none).</summary>
     internal static readonly HashSet<string> CreatureTypeNames = new(SubtypeTable.Creature, StringComparer.Ordinal);
-    private static IEnumerable<string> CreatureTypes(IEnumerable<string>? types, IEnumerable<string>? subtypes)
-        => types?.Contains("Creature") == true ? (subtypes ?? Array.Empty<string>()).Select(SubtypeTable.Normalize).Where(CreatureTypeNames.Contains) : Array.Empty<string>();
+    private static HashSet<string> CreatureTypes(IEnumerable<string>? types, IEnumerable<string>? subtypes)
+        => types?.Contains("Creature") == true ? Changeling.Of(subtypes) : new HashSet<string>(); // D106
 
     /// <summary>Whether the spell shares a creature type with a commander its caster owns, wherever that is and whoever controls it: its types as they are now on the
     /// battlefield, the printed ones elsewhere (nothing here changes them there). A noncreature spell shares none.</summary>
     private bool SharesTypeWithCommander(CardDefinition spell, int caster)
     {
-        var own = CreatureTypes(spell.Types, spell.Subtypes).ToHashSet(StringComparer.Ordinal);
+        var own = CreatureTypes(spell.Types, spell.Subtypes);
         if (own.Count == 0) return false;
         var mine = State.Objects.Values.Where(o => EffectHooks.IsCommander(o) && o.OwnerIndex == caster).ToList();
         if (mine.Count == 0) // a game set up with commander names only (O-24)
-            return new[] { State.Players[caster].CommanderDefId, State.Players[caster].PartnerDefId }.Where(id => !string.IsNullOrEmpty(id)).Any(id => CreatureTypes(Cards.Get(id!).Types, Cards.Get(id!).Subtypes).Any(own.Contains));
+            return new[] { State.Players[caster].CommanderDefId, State.Players[caster].PartnerDefId }.Where(id => !string.IsNullOrEmpty(id)).Any(id => Changeling.Shares(CreatureTypes(Cards.Get(id!).Types, Cards.Get(id!).Subtypes), own) > 0);
         return mine.Any(o =>
         {
-            if (o.Zone == Zone.Battlefield && (TestConvokeAblation & ConvokeAblation.PrintedCommander) == 0) { var (ts, subs) = EffectHooks.DerivedTypes(o, State, Cards); return CreatureTypes(ts, subs).Any(own.Contains); }
-            return Cards.TryGet(o.DefinitionId, out var d) && d != null && CreatureTypes(d.Types, d.Subtypes).Any(own.Contains);
+            if (o.Zone == Zone.Battlefield && (TestConvokeAblation & ConvokeAblation.PrintedCommander) == 0) { var (ts, subs) = EffectHooks.DerivedTypes(o, State, Cards); return Changeling.Shares(CreatureTypes(ts, subs), own) > 0; }
+            return Cards.TryGet(o.DefinitionId, out var d) && d != null && Changeling.Shares(CreatureTypes(d.Types, d.Subtypes), own) > 0;
         });
     }
 }

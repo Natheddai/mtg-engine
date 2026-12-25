@@ -215,9 +215,10 @@ public static class HardeningTests
             + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[];"
             + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[];" // C1 (0.3.10)
             + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[];" // batch 3 (0.3.38)
-            + "addDamage:damage=[];lifeFloor:damage=[]", // batch 4 (0.3.42, v0.28: Torbran 616.1, Worship 615)
+            + "addDamage:damage=[];lifeFloor:damage=[];" // batch 4 (0.3.42, v0.28: Torbran 616.1, Worship 615)
+            + "riot:entersBattlefield=[]", // 0.3.72 (v0.46, D106)
             Flat(root.GetProperty("insteadPairings")));
-        Assert.Equal(22, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(23, DslVocabulary.InsteadPairings.Length);
         Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
         // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.

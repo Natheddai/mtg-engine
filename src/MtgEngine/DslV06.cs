@@ -438,7 +438,7 @@ public sealed class V06Checker
                 Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
             if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: `spells` is a selector of: spell");
-            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
+            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue or CantBeCountered.Node && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: only for as long as its source remains, without affected, while or zone, is implemented");
         }

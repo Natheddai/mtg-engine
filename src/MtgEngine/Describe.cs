@@ -432,6 +432,8 @@ public static class Describe
             CardEffect.WhenPaid when e.Word == AttachCreated.Word => $"when you do, attach it to {TargetPhrase(e.ReflexiveTargetSpec!)}", // D105 (603.12)
             CardEffect.AttachSourceTo when e.Word == "triggerObject" && targetSpec != null => $"attach it to {TargetPhrase(targetSpec)}", // D105: that ability in an ordering question
             CardEffect.Goad => Goad.Text, // D105 (701.15)
+            CardEffect.GrantAbility => $"that creature gains bushido {e.Power}", // D106
+            CardEffect.ChangeTypes => $"that creature becomes {Article(e.AddSubtypes!.Value[0])} {string.Join(" ", e.AddSubtypes.Value)} in addition to its other creature types",
             CardEffect.NoCombatDamage => $"{name} assigns no combat damage this turn", // D105 (510.1a)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
@@ -708,6 +710,7 @@ public static class Describe
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
         DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
+        CantBeCountered.Node => Cap(Noun(ParseSelector(rs.Spells!), true, false)) + " you control can't be countered.", // D106
         "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
         "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
         "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
@@ -925,6 +928,7 @@ public static class Describe
         {
             if (r.ChooseWords is { } words) return $"As {def.Name} enters, choose {ChosenWords.Or(words)}."; // D99 (614.12c)
             if (r.InsteadNode == "choose" && r.ChooseKind is { } ck) return $"As {def.Name} enters, choose a {(ck == "color" ? "color" : "creature type")}."; // D103
+            if (r.InsteadNode == Riot.Node) return r.Affected is { } rioters ? $"{Cap(Noun(rioters, true))} have riot. (They enter with your choice of a +1/+1 counter or haste.)" : $"{def.Name} enters with your choice of a +1/+1 counter or haste."; // D106 (702.136a)
             string? how = r.InsteadNode switch
             {
                 "enterTapped" => "tapped",

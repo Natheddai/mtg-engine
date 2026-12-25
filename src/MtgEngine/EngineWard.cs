@@ -83,12 +83,12 @@ public sealed partial class GameEngine
 
     /// <summary>701.6a: counter the spell or ability with this stack id, wherever it is on the stack. A spell's card goes to its owner's graveyard
     /// (routed, may pause); an ability or a copy just ceases (707.10a). The countering ability leaves in the same event; it is that ability's
-    /// only effect. "Can't be countered" isn't in the engine; when it comes, this is the one place that must read it.</summary>
+    /// only effect. A spell that can't be countered stays (D106).</summary>
     private bool RunCounterStackItem(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         var item = State.Stack.FirstOrDefault(it => it.StackId == e.StackItem);
         if (item != null && (TestWardAblation & WardAblation.CounterBySource) != 0) item = State.Stack.First(it => it.StackId != run.StackId && it.DefinitionId == item.DefinitionId);
-        if (item == null) return RunTail(next, null);
+        if (item == null || SpellCantBeCountered(item)) return RunTail(next, null); // D106: whatever was asked and not paid, nothing is countered
         var done = new ResolveSpellTail(null, null, "", run.StackId, SpellOutcome.Counter, null, item.StackId);
         if (item.Kind != StackItemKind.Spell) return RunTail(done, null);
         MoveSpellToGraveyardOrCeasePausable(item.SourceObjectId, run.StackId, "countered", done);

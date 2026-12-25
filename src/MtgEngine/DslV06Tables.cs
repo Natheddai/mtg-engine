@@ -719,7 +719,7 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since, [CantBeCountered.Node] = CantBeCountered.Since } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
@@ -776,6 +776,7 @@ public sealed record V06Tables(
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
             ["castAsThoughFlash"] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // E8a row 7 (601.3b, 702.8a)
             [DslVocabulary.CastForManaValue] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // D101 (118.9)
+            [CantBeCountered.Node] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // D106 (101.2)
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
             [LegendRule.Node] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D104 (704.5j)
@@ -1057,7 +1058,7 @@ public sealed record V06Tables(
         // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
         // its durations and the common fields it does not take.
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
-            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
+            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" }, [CantBeCountered.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         // D104 (704.5j): the `affected` of noLegendRule: `of`, `mode` and `controller` as given, and any of `optional`.
         ["legendRuleAffected"] = new Dictionary<string, object> { ["since"] = LegendRule.Since, ["nodes"] = new[] { LegendRule.Node }, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", ["optional"] = LegendRule.Optional },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
@@ -1656,10 +1657,10 @@ public sealed record V06Tables(
     public static readonly string[] FilteredAffectedStates = { "tapped", "untapped" }, FilteredAffectedStateNodes = { "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
     public static readonly string[] RuleStaticConditions = { "enduringStory" };
-    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" } };
+    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" }, [CantBeCountered.Node] = new[] { "you" } };
     public static readonly string[] RuleStaticWhileNodes = { "attackCost", "extraTrigger" };
     /// <summary>E8a rows 7, 10: the common static fields a rule static does not take (manifest `ruleStaticPlayers.without`).</summary>
-    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" }, [LegendRule.Node] = new[] { "while", "zone" } };
+    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" }, [LegendRule.Node] = new[] { "while", "zone" }, [CantBeCountered.Node] = CantBeCountered.Without };
     public static bool IsRuleStaticWhile(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);

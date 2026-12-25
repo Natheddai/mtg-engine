@@ -51,12 +51,17 @@ public static class ConvokeTests
     internal static string FileText(string n) => File.ReadAllText(V06GridTests.RepoFile($"src/MtgEngine.Tests/data/shapes/convoke-{n}.json"));
     private static string Doc(params string[] cards) => "{\"schemaVersion\":\"0.43\",\"cards\":[" + string.Join(",", cards) + "]}";
     private static CardDefinition Load(string card, string v = "0.43") => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First();
+    private static readonly string[] Changelings = // D106
+    {
+        Body("v_every", "{1}", 1, ",\"subtypes\":[\"Shapeshifter\"],\"keywords\":[\"changeling\"]"),
+        C("v_every_boss", "Creature", ",\"supertypes\":[\"Legendary\"],\"colorIdentity\":[\"W\"],\"subtypes\":[\"Shapeshifter\"],\"keywords\":[\"changeling\"],\"power\":2,\"toughness\":5", "{W}"),
+    };
     private static CardDatabase? _db;
     private static CardDatabase Db()
     {
         if (_db != null) return _db;
         var all = DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(FileText(f)).All).Concat(DslLoader.LoadFromJson(Doc(Extra)).All))
+        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(FileText(f)).All).Concat(DslLoader.LoadFromJson(Doc(Extra)).All).Concat(DslLoader.LoadFromJson(Doc(Changelings).Replace("0.43", "0.46")).All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -324,6 +329,13 @@ public static class ConvokeTests
         Two(ConvokeAblation.None); Fails("one trigger for all the mana", () => { // two mana of one pile: Path untapped again between
             var e3 = Paths(6092, new[] { "v_boss" }, 1, "v_sam2", before: true); e3.TestConvokeAblation = ConvokeAblation.OneRiderTrigger; int p = One(e3, Path, 0); e3.TestFact(new ObjectTappedEvent(0, p, false)); Ok(Start(e3, 0, p, 0)); Announce(e3, "v_sam2"); Pay(e3); Assert.Equal(2, Scries(e3), "two mana from one Path"); });
         var e4 = Paths(6092, new[] { "v_boss" }, 1, "v_sam2", before: true); int q = One(e4, Path, 0); e4.TestFact(new ObjectTappedEvent(0, q, false)); Ok(Start(e4, 0, q, 0)); Announce(e4, "v_sam2"); Pay(e4); Assert.Equal(2, Scries(e4), "two mana from one Path in one spell: two triggers"); ScryAll(e4); Assert.Equal(2, e4.Log.OfType<DecisionLoggedEvent>().Count(d => d.Request is ScryRequest), "two separate scries"); Done(e4);
+    }
+    /// <summary>702.73a (D106): a changeling spell shares a creature type with every commander that has one, and any creature spell with a changeling commander.</summary>
+    [MtgTest]
+    public static void Test_Path_Changeling()
+    {
+        foreach (var (boss, spell) in new[] { ("v_boss", "v_every"), ("v_every_boss", "v_sam1"), ("v_every_boss", "v_every") })
+        { var eng = Paths(6094, new[] { boss }, 1, spell, 2, true); Announce(eng, spell); Pay(eng); Assert.Equal(1, Scries(eng), $"{spell} with {boss}"); ScryAll(eng); Done(eng); }
     }
     private static void ScryAll(GameEngine eng)
     {

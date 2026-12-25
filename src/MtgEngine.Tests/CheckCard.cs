@@ -521,7 +521,8 @@ public static class CheckCard
             .Where(id => id.StartsWith("smoke_", StringComparison.Ordinal) ? db.TryGet(id, out _) : true).Distinct().ToList();
         var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0)))
             .Concat(CheckCardHelpers.GraveyardCardType(def) != null ? Enumerable.Repeat(CheckCardHelpers.GraveyardCardId(def), 3) : Enumerable.Empty<string>())
-            .Concat(gateCards.SelectMany(g => Enumerable.Repeat(g, 4))).ToList(), 2101,
+            .Concat(gateCards.SelectMany(g => Enumerable.Repeat(g, 4)))
+            .Concat(def.Replacements?.Any(r => r.InsteadNode == Riot.Node && r.Scope == "other") == true ? Enumerable.Repeat("grizzly", 4) : Enumerable.Empty<string>()).ToList(), 2101, // D106: a creature that gets riot
             cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -1244,7 +1245,7 @@ public static class CheckCard
             int player = aff?.Controller == "you" ? 0 : 1;
             bool creature = types.Count == 0 || types.SequenceEqual(new[] { "Creature" });
             bool land = types.SequenceEqual(new[] { "Land" });
-            bool plain = aff == null || ((aff.Subtypes.IsDefaultOrEmpty) && aff.Supertypes.IsDefaultOrEmpty && aff.Keywords.IsDefaultOrEmpty && aff.Token == null);
+            bool plain = aff == null || ((aff.Subtypes.IsDefaultOrEmpty) && aff.Supertypes.IsDefaultOrEmpty && aff.Keywords.IsDefaultOrEmpty && aff.Token != true); // D106: the probe is a nontoken creature
             if (!(creature || land) || !plain) { notes.Add($"{r.InsteadNode} for others not driven (no stage permanent meets its selector)"); continue; }
             if (creature && player == 0 && !eng.State.Players[0].Library.Concat(eng.State.Players[0].Hand).Any(id => eng.State.Objects[id].DefinitionId == "grizzly"))
             { notes.Add($"{r.InsteadNode} for your creatures not driven (no stage creature in the smoke deck)"); continue; }
