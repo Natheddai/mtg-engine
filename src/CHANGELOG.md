@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.71, ruling ENGINE-2026-12-24-small-shapes, slice A: goad and attack requirements, "attacks and isn't blocked", "assigns no combat damage this turn", "when you do" after a token (schema v0.46, D105)
-- Dáin Ironfoot, Dwarven Vigilantes, Glóin, Dwarf Emissary: `reports/PENDING`.
+- Dáin Ironfoot, Dwarven Vigilantes, Glóin, Dwarf Emissary: `reports/2026-12-25-1040f2a.md`.
 
 ## 0.3.70, ruling ENGINE-2026-12-24-token-copies: token copies made by an ability, beginning of combat, no legend rule for some permanents (schema v0.45, D104)
 - Helm of the Host, Cadric, Soul Kindler: `reports/2026-12-25-bc6331e.md`.
