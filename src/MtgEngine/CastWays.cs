@@ -19,7 +19,7 @@ public sealed record FlashbackDef(
 /// <summary>What a cast was paid with (AlternativeCostOption.Kind, PendingCast.Alternative, and CastChoices.Way for the two that change what the spell does).</summary>
 internal static class Ways
 {
-    internal const string Printed = "printed", Free = "free", ManaValue = "manaValue", Overload = "overload", Flashback = "flashback";
+    internal const string Printed = "printed", Free = "free", ManaValue = "manaValue", Overload = "overload", Flashback = "flashback", Sneak = "sneak";
 }
 
 /// <summary>The JSON shape of `overload` and `flashback` (manifest `v06.castWays`), read by the checker and the loader.</summary>

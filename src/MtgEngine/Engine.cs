@@ -48,6 +48,8 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
     public ManaCost? CostLeft { get; init; }
     /// <summary>D101 (702.34a): the permanent tapped as the flashback cost; it makes no mana for this cast.</summary>
     public int? TapForCost { get; init; }
+    /// <summary>D113: the counter the permanent will enter with (CastChoices.EntersWith), settled as the cast began (601.3).</summary>
+    public string? EntersWith { get; init; }
     /// <summary>D100 (608.2g): the resolving effect this cast belongs to, and what follows it; null for a cast made with priority.</summary>
     public PendingEffectChoice? For { get; init; }
 } // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
@@ -682,10 +684,10 @@ public sealed partial class GameEngine
             DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
             LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
-                Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
+                WithCastCounter(Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
-                    Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), // D98: re-read from the stack (I18)
+                    Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), old), // D98: re-read from the stack (I18)
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop) { LibraryBeneath = m.Beneath },
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
@@ -939,6 +941,9 @@ public sealed partial class GameEngine
                     }
                 Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
                 return true;
+            case SneakInTail si: // D114 (508.4): before anything that waits for the resolution
+                if (main is ObjectMovedZoneEvent smv && smv.OldObjectId == si.SpellObjectId && smv.NewObject.Zone == Zone.Battlefield) JoinAttack(smv.NewObject.Id, si.Attacks);
+                return RunTail(si.Inner, main);
             case AdventureExileTail ax:
                 if (main is ObjectMovedZoneEvent amv && amv.OldObjectId == ax.SpellObjectId && amv.NewObject.Zone == Zone.Exile && AliveCheck(ax.Controller)
                     && (EffectHooks.TestFAblation & EffectHooks.FAblation.NoPermission) == 0)
@@ -1454,14 +1459,16 @@ public sealed partial class GameEngine
         Pending = null;
         _czAnswers = null; // CZ (704.6d): the check is asked again from live state; the leaver's commanders left with them (800.4a)
         if (State.IsGameOver) { ClearStaging(); return; }
+        PassMonarchOn(); // D112 (726.4)
+        ExileLeftBehind(); // D111 (800.4a)
         bool asksL = asked?.PlayerIndex == L;
         bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
         if (_cast != null)
         {
             var during = _cast.For;
             if (asksL) _cast = null; // the spell never became cast; its card left the game
-            else if (_cast is { Alternative: Ways.Flashback, TapForCost: null } fc && Cards.Get(fc.DefinitionId) is { Flashback.Tap: not null } fd && TapCostOptions(asked!.PlayerIndex, fd).IsEmpty) _cast = null; // D101: nothing left to tap (734.1)
-            else if (asked is AbilityCostChoiceRequest { CostKind: "tap" }) ContinueCastCosts(asked.PlayerIndex, _cast.HandCardId, Cards.Get(_cast.DefinitionId), _cast.Targets);
+            else if (_cast is { Alternative: not null, TapForCost: null } fc && WayPermanents(asked!.PlayerIndex, Cards.Get(fc.DefinitionId), fc.Alternative) is { IsEmpty: true }) _cast = null; // D101: nothing left to tap (734.1)
+            else if (asked is AbilityCostChoiceRequest { CostKind: "tap" or "return" }) ContinueCastCosts(asked.PlayerIndex, _cast.HandCardId, Cards.Get(_cast.DefinitionId), _cast.Targets);
             else if (asked is ChooseModesRequest or GiftRequest or ChooseXRequest or AlternativeCostRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
             else { Pending = RecheckTargets(asked!, () => _cast = null); RecheckPaymentAfterLeave(); }
             if (during != null && _cast == null && Pending == null) { ran = true; FreeCastAfterLeave(during, L); } // D100: back to its question, not to priority
@@ -1851,7 +1858,7 @@ public sealed partial class GameEngine
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
-        nobj = Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)); // D98 (608.3c)
+        nobj = WithCastCounter(Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)), old); // D98 (608.3c); D113 (614.12)
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop) { LibraryBeneath = beneath }, out bool consumed, tail, copy, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
@@ -2060,6 +2067,7 @@ public sealed partial class GameEngine
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
         if (k == ClassLevels.Condition) return ClassLevels.Holds(r, State.Objects.GetValueOrDefault(sourceId)); // D109 (717.2a)
+        if (k == Monarch.NoMonarch) return State.Monarch == null; // D112 (603.4)
         if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
         if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
@@ -2393,7 +2401,7 @@ public sealed partial class GameEngine
                         try
                         {
                             var d2 = Cards.Get(ho2.DefinitionId);
-                            if (!CanCastNow(req.PlayerIndex, d2))
+                            if (!MayCastNow(req.PlayerIndex, d2))
                                 return SubmitResult.Fail($"{d2.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
                             if (CastProhibited(req.PlayerIndex) is string cp2) return SubmitResult.Fail($"{d2.Name} can't be cast: {cp2}"); // 0.3.42 (§4)
                             if (d2.NeedsTargets && LegalTargetOptions(d2, req.PlayerIndex).IsEmpty)
@@ -2502,7 +2510,7 @@ public sealed partial class GameEngine
         if (!def.Supported)
             return SubmitResult.Fail($"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.");
         if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
-        if (!CanCastNow(req.PlayerIndex, def))
+        if (!MayCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
         if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
         var ways = WaysToCast(req.PlayerIndex, handCardId, def); // D101: each way with its own targets and price
@@ -2523,7 +2531,7 @@ public sealed partial class GameEngine
             CastAffordable(req.PlayerIndex, def, startCost, out var refPool, out var refSources);
             return SubmitResult.Fail(CantPayMessage($"cast {def.Name}", startCost, refPool, refSources));
         }
-        _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
+        _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false) { EntersWith = fromGraveyard && !GraveyardPermission(handCardId, req.PlayerIndex) && GraveyardStaticAllows(handCardId, req.PlayerIndex) ? GraveyardStatic.Counter : null }; // D113
         return ContinueCastChoices(req.PlayerIndex, handCardId, def); // 601.2b: modes, the way to pay (E9a), the gift; then the targets
     }
 
@@ -2723,6 +2731,7 @@ public sealed partial class GameEngine
         {
             if (!CastStillPayable(t, def)) return ReverseCast(t);
             foreach (var c in t.Convoke) Append(new ObjectTappedEvent(0, c.ObjectId, true)); // 702.51a, 601.2h: after the mana abilities; no mana
+            if (t is { TapForCost: int back, Choices.Way: Ways.Sneak }) return PaySneak(t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty, TapForCost = null }, back); // D114 (702.190a)
             if (t.TapForCost is int tap) Append(new ObjectTappedEvent(0, tap, true)); // D101 (702.34a): once, however often a waiting cost brings the payment back here
             t = t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty, TapForCost = null };
         }
@@ -3732,7 +3741,7 @@ public sealed partial class GameEngine
 
     /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
     private bool CastableNow(int player, CardDefinition def, int cardId)
-        => CanCastNow(player, def) && CastProhibited(player) == null && SomeWay(player, cardId, def); // 0.3.42 (§4); D101: each way with its own targets
+        => MayCastNow(player, def) && CastProhibited(player) == null && SomeWay(player, cardId, def); // 0.3.42 (§4); D101: each way with its own targets
 
     private bool CanCastNow(int player, CardDefinition def)
     {
@@ -3963,6 +3972,7 @@ public sealed partial class GameEngine
 
             _paying = false; // 401.5: whatever was being paid for is done
             AddHiddenCardLookers(); // D110 (406.3)
+            if (ExileUncontrolled()) continue; // D111 (800.4c)
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             RemoveChangedFromCombat(); // D107 (506.4)
             if (SbaStep()) continue;
@@ -4151,6 +4161,7 @@ public sealed partial class GameEngine
             : step == TurnStep.Main1 || (step == TurnStep.Main2 && (TestGAblation & GAblation.NotOnlyFirstMain) != 0) ? TriggerEvent.FirstMainPhase
             : TriggerEvent.None;
         if (want == TriggerEvent.None) return;
+        if (want == TriggerEvent.EndStep) QueueMonarchDraw(stepSeq); // D112 (726.2)
         foreach (var id in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
@@ -4429,6 +4440,7 @@ public sealed partial class GameEngine
         }
         foreach (var (p, reason) in losers)
             if (State.Players[p].IsAlive) Append(new PlayerLostEvent(0, p, reason));
+        if (!losers.IsEmpty && !State.IsGameOver) { PassMonarchOn(); ExileLeftBehind(); } // D112 (726.4), D111 (800.4a)
     }
 
     /// <summary>Place queued triggers APNAP (603.3b). Returns false if a request was emitted.</summary>
@@ -4884,8 +4896,8 @@ public sealed partial class GameEngine
                     if (Auras.IsAura(def) && !top.Targets.Any(t => IsTargetLegal(t, def, top.ControllerIndex))) // 608.3b: an Aura spell with an illegal target
                     { FizzleSpell(top); if (Paused()) return; break; }
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
-                        "spell resolved", top.ControllerIndex, false, // C1: enters tapped = a self entry
-                        tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null));
+                        "spell resolved", top.ControllerIndex, top.Choices?.Way == Ways.Sneak, // C1: enters tapped = a self entry; D114 (702.190b): or by sneak
+                        tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null) is var done && top.Choices?.Sneak is { } attacks ? new SneakInTail(attacks, top.SourceObjectId, done) : done);
                     if (Paused()) return; // tail ran inside on success (or staged on pause)
                     break;
                 }

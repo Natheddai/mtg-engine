@@ -20,7 +20,7 @@ public static class CastWaysTests
     internal static bool PoolPays(GameEngine eng, int player, int cardId, ManaPool pool)
     {
         var ways = eng.TestWays(player, cardId, eng.Cards.Get(eng.State.Objects[cardId].DefinitionId));
-        return ways.Any(w => w.Kind is Ways.Overload or Ways.Flashback or Ways.ManaValue) ? ways.Any(w => w.Kind != Ways.Free && pool.CanPay(w.Total)) : pool.CanPay(Costs.CastTotal(eng.State, eng.Cards, player, cardId));
+        return ways.Any(w => w.Kind is Ways.Overload or Ways.Flashback or Ways.ManaValue or Ways.Sneak) ? ways.Any(w => w.Kind != Ways.Free && pool.CanPay(w.Total)) : pool.CanPay(Costs.CastTotal(eng.State, eng.Cards, player, cardId));
     }
 
     internal static int PickWay(AlternativeCostRequest q) { int i = q.Options.ToList().FindIndex(o => o.Kind == (Pay ?? Ways.Printed)); return i >= 0 ? i : throw new Exception($"no way '{Pay ?? Ways.Printed}' among {string.Join(", ", q.Options.Select(o => o.Kind))}"); }

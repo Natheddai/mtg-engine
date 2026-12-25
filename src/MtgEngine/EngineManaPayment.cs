@@ -356,7 +356,7 @@ public sealed partial class GameEngine
             var taps = ConvokeOptions(p, def, cost);
             bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, TapReserved)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
                 : !StagedSourcesLive(p, c.ManaSources, TapReserved) || !c.Convoke.All(taps.Contains);
-            if (c.TapForCost is int tapped && !TapCostOptions(p, def).Contains(tapped)) { _cast = null; Pending = null; return; } // 734.1: the creature to tap left with its owner
+            if (c.TapForCost is int tapped && WayPermanents(p, def, c.Alternative)?.Contains(tapped) != true) { _cast = null; Pending = null; return; } // 734.1: the creature to tap left with its owner
             if (!stale) return;
             if (!CastAffordable(p, def, cost, out _, out _)) { _cast = null; Pending = null; return; }
             _cast = c with { ManaSources = null, Convoke = ImmutableArray<ConvokeOption>.Empty, CostLeft = null };

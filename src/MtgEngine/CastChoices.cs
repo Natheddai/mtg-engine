@@ -30,8 +30,12 @@ public sealed record CastChoices(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<Target>>? ModeTargets = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GiftTo = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null, // 107.3a (D96): the number chosen for {X}
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Way = null) // D101: "overload" or "flashback", the two ways that change what the spell does
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Way = null) // D101: "overload", "flashback" or "sneak", the ways that change what the spell does
 {
+    /// <summary>D113 (122.1h, 614.12): the counter the permanent this spell becomes enters with, because of the effect that let it be cast. A copy isn't cast, so it has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EntersWith { get; init; }
+    /// <summary>D114 (702.190b): what the creature returned for the sneak cost was attacking.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SneakTarget? Sneak { get; init; }
     /// <summary>A mode or a gift was chosen, or the spell was overloaded, so it resolves by its parts (X alone changes no path).</summary>
     [JsonIgnore] public bool HasParts => Modes != null || GiftTo != null || Way == Ways.Overload;
     /// <summary>Every chosen mode's targets in one list, what StackItem.Targets holds (ward and "becomes the target" read that).</summary>

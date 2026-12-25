@@ -683,6 +683,8 @@ public sealed partial class GameEngine
                 return RunDestroyGroup(run, e, next);
             case CardEffect.GainLife when e.Amount?.Kind == "destroyedThisWay" && e.Value == 0: // E9b (119.9): no life gained, no event
                 return RunTail(next, null);
+            case CardEffect.BecomeMonarch: // D112 (726.1)
+                return RunBecomeMonarch(run, e, next);
             case CardEffect.Goad: // D105 (701.15a)
                 return RunGoad(run, tgt, next);
             case CardEffect.GainLevel: // D109 (717.2a)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json;
 
 namespace MtgEngine;
 
@@ -54,20 +55,51 @@ public sealed partial class GameEngine
     }
 
     /// <summary>The player may cast this graveyard card now (a permission of theirs for this object).</summary>
-    private bool GraveyardCastAllowed(int cardId, int player)
+    private bool GraveyardCastAllowed(int cardId, int player) => GraveyardPermission(cardId, player) || GraveyardStaticAllows(cardId, player);
+    private bool GraveyardPermission(int cardId, int player)
         => State.Objects.TryGetValue(cardId, out var o) && o.Zone == Zone.Graveyard
            && (State.PlayPermissions?.Any(p => p.ObjectId == cardId && p.Player == player && p.FromGraveyard) ?? false);
+
+    /// <summary>D113 (601.3): "during your turn, you may cast creature spells with power or toughness 1 or less from your graveyard": read afresh, nothing is granted.</summary>
+    private bool GraveyardStaticAllows(int cardId, int player) => Cards.AnyCastFromGraveyard && State.ActivePlayer == player && StaticAllows(cardId, player); // the first two are asked for every card, without a closure
+    private bool StaticAllows(int cardId, int player)
+        => State.Objects.TryGetValue(cardId, out var o) && o.Zone == Zone.Graveyard && State.Players[player].Graveyard.Contains(cardId)
+           && Cards.TryGet(o.DefinitionId, out var d) && d is { IsLand: false } && HasRule(player, rs => rs.Node == GraveyardStatic.Node && SpellMatches(rs.Spells!, d, player));
+
+    /// <summary>D113 (614.12): the counter a spell's permanent enters with, read from the stack at the move and again at the resume of a paused one (I18).</summary>
+    private GameObject WithCastCounter(GameObject entering, GameObject old)
+    {
+        if (old.Zone != Zone.Stack || entering.Zone != Zone.Battlefield) return entering;
+        foreach (var s in State.Stack)
+            if (s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id && s.Choices?.EntersWith is { } c) return NamedCounters.Set(entering, c, NamedCounters.CountOf(entering, c) + 1);
+        return entering;
+    }
 
     /// <summary>The CastSpell offers for the player's graveyard permissions (never a land: cast only).</summary>
     private void AddGraveyardCastOffers(int pi, ImmutableArray<AvailableAction>.Builder avail)
     {
         // the cards a permission names, then those with flashback (702.34a), each once
         foreach (int id in (State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Where(p => p.Player == pi && p.FromGraveyard && GraveyardCastAllowed(p.ObjectId, pi)).Select(p => p.ObjectId)
-            .Concat(State.Players[pi].Graveyard.Where(g => FlashbackOf(g, pi) != null)).Distinct().ToList())
+            .Concat(State.Players[pi].Graveyard.Where(g => FlashbackOf(g, pi) != null || GraveyardStaticAllows(g, pi))).Distinct().ToList())
         {
             if (!State.Objects.TryGetValue(id, out var go) || !Cards.TryGet(go.DefinitionId, out var gdef) || gdef == null
                 || gdef.IsLand || !CastableNow(pi, gdef, id) || !SpellDiscardPayable(pi, gdef, id)) continue; // 0.3.48 (D83)
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, id, gdef.Id) { TargetsRequired = gdef.TargetsRequired });
         }
+    }
+}
+
+/// <summary>D113: the static `castFromGraveyard`, judged by the loader and the checker (manifest `v06.graveyardStatic`): beside `castFromTop`, with "during your turn" and the finality counter as part of
+/// its form. `finality` is placed by nothing else, so it stays refused as a counter name.</summary>
+internal static class GraveyardStatic
+{
+    internal const string Node = "castFromGraveyard", Since = DslVocabulary.Batch15Since, Counter = ReplacementEngine.Finality, During = "during", With = "withCounter", YourTurn = "yourTurn";
+    internal static readonly string[] Without = { "affected", "while", "zone" };
+    internal static string Refused => $"{Node}: `spells` (of: spell) cast from `you`r graveyard {During} {YourTurn} {With} {Counter}, for as long as its source remains, without affected, while or zone, only";
+    internal static RuleStaticDef? Of(JsonElement a)
+    {
+        string Str(string f) => a.TryGetProperty(f, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
+        return Str("players") == "you" && Str("duration") == "whileSourceRemains" && Str(During) == YourTurn && Str(With) == Counter && !Without.Append("target").Append("whileV06").Any(f => a.TryGetProperty(f, out _))
+            && a.TryGetProperty("spells", out var s) && s.ValueKind == JsonValueKind.Object && Selectors.Parse(s).Of == "spell" ? new RuleStaticDef(Node, null, "you", Spells: s.GetRawText()) : null;
     }
 }

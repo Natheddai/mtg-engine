@@ -168,7 +168,9 @@ public sealed record GameState(
     // ExileLinkCreatedEvent / ExileLinkEndedEvent only (I3, I4), never cached on an object (I10); null when none, so older logs keep
     // their hash.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ImmutableList<ExileLink>? ExileLinks = null
+    ImmutableList<ExileLink>? ExileLinks = null,
+    // D112 (726.1): who is the monarch; null when nobody is, so older logs keep their hash. Set by MonarchEvent only.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Monarch = null
 )
 {
     public IEnumerable<int> AliveIndices =>

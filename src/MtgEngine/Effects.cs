@@ -1211,8 +1211,8 @@ public static class ReplacementEngine
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission, ep);
             if (ep.Ask != null) return EntryStop(applied, ep);
         }
-        if (ev is DamageDealtEvent add) // 0.3.36 (702.16e): protection's rules-made prevention (the fast path has at most one candidate)
-            foreach (var e in ProtectionEntries(add, state, cards))
+        if (ev is DamageDealtEvent or ObjectMovedZoneEvent) // 0.3.36 (702.16e), D113 (122.1h): the rules-made ones (the fast path has at most one candidate)
+            foreach (var e in RulesEntries(ev, state, cards))
             {
                 if (cur == null || excluded?.Contains(e.Id) == true) continue;
                 TryApplyOne(e, e.ControllerIndex, ref cur, state, cards, applied, excluded, depth, ref emission);
@@ -1415,6 +1415,25 @@ public static class ReplacementEngine
             "indefinite", null, false, int.MaxValue, 0, EffectHooks.Ctl(r, state, cards, StoredCtl.Replacement), PreventAll: true));
         return list;
     }
+
+    /// <summary>D113 (122.1h): a finality counter's replacement uses the same id encoding with index 60. Never stored: made up for the move from the live counter, one for a
+    /// permanent however many it has. It is only ever a candidate for battlefield to graveyard, so it never shares a list with a self entry or protection.</summary>
+    public const int FinalityIndex = 60;
+    /// <summary>TEST-ONLY ablation: a sacrifice ignores it. Never set by engine code.</summary>
+    internal static bool TestFinalityIgnoresSacrifice { get; set; }
+    private static readonly List<ReplacementEntry> NoEntries = new();
+
+    /// <summary>The replacements the rules make up for one event: protection's prevention (702.16e), a finality counter's exile (122.1h). Read afresh wherever candidates are listed.</summary>
+    internal static IReadOnlyList<ReplacementEntry> RulesEntries(GameEvent ev, GameState state, CardDatabase cards) => ev switch
+    {
+        DamageDealtEvent dd => ProtectionEntries(dd, state, cards),
+        ObjectMovedZoneEvent { FromZone: Zone.Battlefield, NewObject.Zone: Zone.Graveyard } mv when state.Objects.TryGetValue(mv.OldObjectId, out var o) && NamedCounters.CountOf(o, Finality) > 0
+            && !(TestFinalityIgnoresSacrifice && mv.Reason.Contains("sacrific", StringComparison.Ordinal)) => new List<ReplacementEntry> {
+            new(-(o.Id * 64 + FinalityIndex + 1), o.Id, o.DefinitionId, "zoneChange", "self", "battlefield", "graveyard", "moveZone", 0, false, null, "exile",
+                "indefinite", null, false, int.MaxValue, 0, EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement)) },
+        _ => NoEntries,
+    };
+    public const string Finality = "finality";
 
     public static (int OldObjectId, int AbilityIndex)? DecodeSelfEntryId(int id)
         => id >= 0 ? null : ((-id - 1) / 64, (-id - 1) % 64);
@@ -1684,8 +1703,9 @@ public static class ReplacementEngine
             foreach (var e in SelfEntries(pm, entry, state, cards))
                 if (excluded?.Contains(e.Id) != true && !CountsChosen(e, cards)) list.Add(e); // D103: it applies once the type is chosen (616.1f), so there is nothing to order
         // 0.3.36 (702.16e, walkthrough 2026-12-11 §3.4): protection's prevention, a rules-made candidate in the 616.1 set.
-        if (proposed is DamageDealtEvent pdd)
-            foreach (var e in ProtectionEntries(pdd, state, cards))
+        // D113 (122.1h): a finality counter's exile, the same way.
+        if (proposed is DamageDealtEvent or ObjectMovedZoneEvent)
+            foreach (var e in RulesEntries(proposed, state, cards))
                 if (excluded?.Contains(e.Id) != true) list.Add(e);
         // CZ part B (903.9b): the rules-made candidate, presented last; never excluded (an exception to 614.5). A self entry needs a
         // battlefield destination and 903.9b a hand or library, so the two never meet in one list.
@@ -1706,7 +1726,7 @@ public static class ReplacementEngine
         bool defaultOrder = entry != null && (entry.TestAblation & EntryContext.AblateResumeDefaultOrder) != 0;
         if (ev is ObjectMovedZoneEvent emv && !defaultOrder)
             foreach (var e in SelfEntries(emv, entry, state, cards)) byId[e.Id] = e;
-        if (ev is DamageDealtEvent odd) foreach (var e in ProtectionEntries(odd, state, cards)) byId[e.Id] = e; // 0.3.36 (702.16e), recomputed at resume (I18)
+        foreach (var e in RulesEntries(ev, state, cards)) byId[e.Id] = e; // 0.3.36 (702.16e), D113 (122.1h): recomputed at resume (I18)
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;

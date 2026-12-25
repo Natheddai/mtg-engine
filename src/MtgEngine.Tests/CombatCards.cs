@@ -80,13 +80,13 @@ internal static class CombatCards
     internal static int? Host(GameEngine eng, int id) => EffectHooks.HostOf(O(eng, id), eng.State)?.Id;
     internal static List<int> Tokens(GameEngine eng, string id, int p = 0) => All(eng, id, p).Where(x => O(eng, x).IsToken).ToList();
 
-    /// <summary>Loads and passes the card check without a gap, says every one of these parts, agrees with the oracle, and is refused as v0.45.</summary>
+    /// <summary>Loads and passes the card check without a gap, says every one of these parts, agrees with the oracle, and is refused under the version before the one its file names.</summary>
     internal static void LoadsAndSays(string file, params string[] parts)
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson()); string json = AuraTests.Shape(file), r = CheckCard.RunJson(json), says = Describe.Card(DslLoader.LoadFromJson(json).All.First(), DslLoader.LoadFromJson(json));
         Assert.True(r.Contains("\"pass\"", StringComparison.Ordinal) && !r.Contains("not driven", StringComparison.Ordinal), $"{file}: {r}");
-        string card = System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("cards")[0].GetRawText();
-        Assert.True(oracle.Check(card, "0.46").Supported && !oracle.Check(card, "0.45").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.46\"", "\"0.45\"")).All.First().Supported, $"{file}: from v0.46");
+        var doc = System.Text.Json.JsonDocument.Parse(json).RootElement; string card = doc.GetProperty("cards")[0].GetRawText(), v = doc.GetProperty("schemaVersion").GetString()!, before = "0." + (int.Parse(v[2..]) - 1);
+        Assert.True(oracle.Check(card, v).Supported && !oracle.Check(card, before).Supported && !DslLoader.LoadFromJson(json.Replace($"\"{v}\"", $"\"{before}\"")).All.First().Supported, $"{file}: from v{v}");
         foreach (var part in parts) Assert.True(says.Contains(part, StringComparison.Ordinal), $"{file} says: {part}\n{says}");
     }
     /// <summary>Each of these abilities, on a creature, is refused by the loader and by the oracle, and the first with that reason somewhere in its text.</summary>
@@ -95,7 +95,7 @@ internal static class CombatCards
         var oracle = new ManifestOracle(DslCapabilities.ToJson()); var wrong = new List<string>();
         foreach (var (what, ability) in cases)
         {
-            string card = C("z_miss", "Creature", "{1}", Body("Dwarf", 2, 2, ",\"abilities\":[" + ability + "]")); bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + card + "]}").All.First().Supported, says = oracle.Check(card, "0.46").Supported;
+            string card = C("z_miss", "Creature", "{1}", Body("Dwarf", 2, 2, ",\"abilities\":[" + ability + "]")); bool loads = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + DslVersion.Supported + "\",\"cards\":[" + card + "]}").All.First().Supported, says = oracle.Check(card, DslVersion.Supported).Supported;
             if (loads || says) wrong.Add($"{what}: loader {loads}, oracle {says}");
         }
         Assert.True(wrong.Count == 0, "accepted: " + string.Join("; ", wrong));
