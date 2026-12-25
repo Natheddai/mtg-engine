@@ -694,6 +694,8 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.CastFree: // D100 (608.2g)
                 return RunCastFree(run, e, next);
+            case CardEffect.PlayExiled: // D110 (608.2g)
+                return RunPlayExiled(run, e, next);
             case CardEffect.ExileTop: // D99 (701.18b)
                 return RunExileTop(run, e, next);
             case CardEffect.DelayedDamage: // D99 (603.7a)

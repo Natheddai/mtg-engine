@@ -183,7 +183,7 @@ public sealed partial class GameEngine
     private bool LinkedReturnStep()
     {
         if (State.ExileLinks is not { Count: > 0 } links || (TestZoneReturnAblation & ZoneReturnAblation.NoLinkedReturn) != 0) return false;
-        var ended = links.Where(l => l.SourceObjectId >= 0 // a delayed return's link: its delayed trigger returns the cards
+        var ended = links.Where(l => l.SourceObjectId >= 0 && !l.FaceDown // D110: a hidden card never returns;  a delayed return's link: its delayed trigger returns the cards
             && !(State.Objects.TryGetValue(l.SourceObjectId, out var src) && src.Zone == Zone.Battlefield)).ToList();
         if (ended.Count == 0) return false;
         if ((TestZoneReturnAblation & ZoneReturnAblation.LinksOneByOne) != 0) ended = ended.Take(1).ToList();

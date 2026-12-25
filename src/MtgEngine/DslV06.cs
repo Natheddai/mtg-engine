@@ -94,6 +94,7 @@ public sealed class V06Checker
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor, _asMode = asMode };
         c.Card(card);
         if (c.InVersion(XAmounts.Since) && XAmounts.Misplaced(card) is { } noX) c.Fail(RejectionCauses.Unimplemented, noX); // 107.3i-m (D96)
+        if (c.InVersion(LibraryTop.Since) && LibraryTop.Missing(card) is { } lost) c.Fail(RejectionCauses.Unimplemented, lost); // D110 (manifest cardNeeds)
         return new V06Verdict(c.F);
     }
 
@@ -448,7 +449,7 @@ public sealed class V06Checker
                 Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
             if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: `spells` is a selector of: spell");
-            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue or CantBeCountered.Node && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
+            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue or CantBeCountered.Node or LibraryTop.Cast && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: only for as long as its source remains, without affected, while or zone, is implemented");
         }
@@ -865,6 +866,7 @@ public sealed class V06Checker
                 case "selectors": // 0.3.37 (v0.26): anyOf: alternatives, each a nested selector
                     if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() < 2) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of at least two selectors"); break; }
                     foreach (var e in v.EnumerateArray()) Nested(e, f.Sub!["position"][0], p.Name);
+                    if (position != "spellSpent" && v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("colorless", out _))) Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}' with `colorless` implemented for spells only"); // D110
                     break;
                 case "enumlist":
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }

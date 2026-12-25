@@ -59,7 +59,11 @@ public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Ki
 public sealed record FreeCastRequest(int RequestId, int PlayerIndex, int SourceObjectId, ImmutableArray<FreeCastOption> Options)
     : DecisionRequest(RequestId, PlayerIndex, "FreeCast");
 /// <summary>One card, and the definition it would be cast as: itself or its Adventure (716.3a), with that half's printed mana value.</summary>
-public readonly record struct FreeCastOption(int CardObjectId, string DefinitionId, int ManaValue);
+public readonly record struct FreeCastOption(int CardObjectId, string DefinitionId, int ManaValue)
+{
+    /// <summary>1.31.0 (D110): the card is a land and would be played, not cast (Mosswort Bridge).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Land { get; init; }
+}
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
     : DecisionRequest(RequestId, PlayerIndex, "Mulligan");
@@ -316,6 +320,8 @@ public sealed record LibraryLookRequest(int RequestId, int PlayerIndex, int Sour
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<ImmutableArray<int>>? Groups { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Least { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? Destinations { get; init; }
+    /// <summary>1.31.0 (D110; 702.75a): the card taken (exactly one: Least is 1) is exiled face down, and nobody else sees it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool FaceDown { get; init; }
 }
 /// <summary>E8b (608.2d; 105.4, 205.3m): a colour or a creature type chosen as an effect of stack item SourceStackId is reached. WordKind:
 /// color | creatureType; Options: every legal answer. The ability's controller answers with a ChooseWordResponse; it can't be declined.</summary>

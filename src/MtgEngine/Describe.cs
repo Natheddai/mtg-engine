@@ -397,7 +397,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -719,6 +719,9 @@ public static class Describe
     }
 
     /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
+    /// <summary>D110: "artifact spells and colorless spells": each alternative of an `anyOf` with its own noun.</summary>
+    private static string SpellsNoun(Selector s) => string.Join(" and ", s.AnyOf.IsDefaultOrEmpty ? new[] { Noun(s, true, false).Replace(" or ", " and ", StringComparison.Ordinal) }
+        : s.AnyOf.Select(m => Noun(m with { Of = "spell" }, true, false)));
     private static string RuleStaticSentence(RuleStaticDef rs, string name = "this permanent")
     {
         bool walkers = rs.Player == Planeswalkers.Covers; // D107 (Norn's Annex, Sphere of Safety)
@@ -732,6 +735,8 @@ public static class Describe
             "attackCost" => $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each {(walkers ? "of those creatures" : "creature they control that's attacking you")}.",
             "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
             DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
+            LibraryTop.See => "You may look at the top card of your library any time.", // D110 (401.5)
+            LibraryTop.Cast => $"You may cast {SpellsNoun(ParseSelector(rs.Spells!))} from the top of your library.",
             CantBeCountered.Node => Cap(Noun(ParseSelector(rs.Spells!), true, false)) + " you control can't be countered.", // D106
             "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
             "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
@@ -1186,6 +1191,7 @@ public static class Describe
     private static string TriggerSentence(CardDefinition def, TriggerDef t, CardDatabase? db)
     {
         if (t.IfChosen is { } chosen) return $"{chosen} — {TriggerSentence(def, t with { IfChosen = null }, db)}"; // D99 (607.2m)
+        if (Hideaway.Keyword(t) is { } hidden) return hidden; // D110: as printed
         string when = TriggerWhen(def, t, db);
         string? what = TriggerWhat(def, t, db);
         if (what == null || when.Contains(Marker)) return Marker;
@@ -1498,6 +1504,7 @@ public static class Describe
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
         if (s.Historic is bool hs) pre.Add(hs ? "historic" : "nonhistoric"); // E9a (700.6)
+        if (s.Colorless is bool cl) pre.Add(cl ? "colorless" : "colored"); // D110
         if (s.Attacking == true) pre.Add("attacking");
         foreach (var st in L(s.State)) if (st is "tapped" or "untapped") pre.Add(st); // D97
         if (s.Token == false) pre.Add("nontoken");

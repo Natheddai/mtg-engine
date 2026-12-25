@@ -902,11 +902,15 @@ public sealed partial class GameEngine
             case PlayLandTail pl:
                 if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield && AliveCheck(pl.PlayerIndex) && !(mv.FromZone == Zone.Exile && Pfe(PlayFromExileAblation.FreeLand)))
                     Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
+                if (pl.Then is { } during) return RunTail(AfterFreeCast(during, main is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield }), null); // D110
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
+            case HideTail ht: return RunHide(ht); // D110
+            case PlayExiledTail pet: return AskFreeCast(new PendingEffectChoice(pet.Run, pet.Effect, pet, pet.Run.Controller)); // D110 (607.3)
             case CastTail { Then: { } unmade } nct when !nct.Landed(main): // D100: a replacement kept the card off the stack: no cast, and the list goes on
                 return RunTail(AfterFreeCast(unmade, false), null);
             case CastTail ct:
+                _paying = false; // 401.5
                 var castEv = Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
                 QueueSpentRiders(ct, castEv.Seq); // D97 (603.7a)
                 if (ct.Then is { } made && !Cfa(CastFreeAblation.PriorityAfter)) return RunTail(AfterFreeCast(made, true), null); // D100 (608.2g, 117.3c): nobody gets priority here
@@ -2477,7 +2481,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Card {handCardId} does not exist.");
         var pl = State.Players[req.PlayerIndex];
         // 716.3d, 601.3: from exile only with this player's permission; as an Adventure only if they may play the card (D99, 701.18b).
-        bool fromExile = State.Exile.Contains(handCardId) && PlayableOutsideHand(req.PlayerIndex, handCardId) is var may && (asAdventure ? may.Adventure : may.Spell);
+        bool fromExile = (State.Exile.Contains(handCardId) || TopSeenBy(req.PlayerIndex) == handCardId) && PlayableOutsideHand(req.PlayerIndex, handCardId) is var may && (asAdventure ? may.Adventure : may.Spell);
         // 0.3.42 (§6, 601.3): or from a graveyard, with this player's permission (Norika); never as an Adventure.
         bool fromGraveyard = !asAdventure && (GraveyardCastAllowed(handCardId, req.PlayerIndex) || FlashbackOf(handCardId, req.PlayerIndex) != null); // or by its flashback (702.34a)
         // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
@@ -2753,7 +2757,7 @@ public sealed partial class GameEngine
         int predictedStackObj = State.NextObjectId;
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(t.HandCardId) != null; // CZ (903.8): counted for the tax
-        _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}",
+        _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}", controllerOverride: t.For != null ? t.Player : null, // D110: a card another player owns
             tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices, SpentRiders = SpentRidersOf(pool, paid), Then = t.For?.Next });
         return !Paused() && (t.For == null || Pending == null);
     }
@@ -3957,6 +3961,8 @@ public sealed partial class GameEngine
                 continue;
             }
 
+            _paying = false; // 401.5: whatever was being paid for is done
+            AddHiddenCardLookers(); // D110 (406.3)
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             RemoveChangedFromCombat(); // D107 (506.4)
             if (SbaStep()) continue;

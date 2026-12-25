@@ -30,7 +30,7 @@ public sealed partial class GameEngine
         for (int k = _log.Count - 1; k >= 0; k--)
             switch (_log[k])
             {
-                case ObjectMovedZoneEvent m when m.OldObjectId == id: return Public(m.FromZone) || Public(m.NewObject.Zone) || m.NewObject.OwnerIndex == seat;
+                case ObjectMovedZoneEvent m when m.OldObjectId == id: return HiddenLink(m.NewObject.Id) is { } face ? MayLook(face, seat) : Public(m.FromZone) || Public(m.NewObject.Zone) || m.NewObject.OwnerIndex == seat;
                 case CardDrawnEvent d when d.OldObjectId == id: return false;
             }
         return true; // it ceased to exist where everyone saw it (a token, a copy)

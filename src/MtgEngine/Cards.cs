@@ -168,6 +168,8 @@ public enum CardEffect
     ChangeTypes,
     /// <summary>D109 (717.2a): "this Class's level becomes N" (a level bar's ability, ClassLevels).</summary>
     GainLevel,
+    /// <summary>D110 (608.2g, 607.2a): play a card the source exiled face down, if the total power counted now is at least Value.</summary>
+    PlayExiled,
 }
 
 public enum TriggerEvent
@@ -800,6 +802,11 @@ public sealed class CardDatabase
     /// <summary>D109: whether any card of the game says "roll that many dice plus one and ignore the lowest" (RollDiceNow asks this first).</summary>
     internal bool AnyExtraDice => _anyExtraDice ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == WholeStatics.ExtraDice) == true);
     private bool? _anyExtraDice;
+    /// <summary>D110: whether any card of the game lets a player look at the top card of their library, or cast from there (both are asked all the time).</summary>
+    internal bool AnySeeTop => _anySeeTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.See) == true);
+    private bool? _anySeeTop;
+    internal bool AnyCastFromTop => _anyCastFromTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.Cast) == true);
+    private bool? _anyCastFromTop;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

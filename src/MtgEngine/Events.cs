@@ -90,6 +90,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
 [JsonDerivedType(typeof(ExileLinkCreatedEvent), "exileLinkCreated")]
 [JsonDerivedType(typeof(ExileLinkEndedEvent), "exileLinkEnded")]
+[JsonDerivedType(typeof(ExileLookerAddedEvent), "exileLookerAdded")]
 [JsonDerivedType(typeof(LibraryScriedEvent), "scried")]
 [JsonDerivedType(typeof(LibraryBottomedEvent), "libraryBottomed")]
 [JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
@@ -380,7 +381,14 @@ public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEven
 public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq);
 
 /// <summary>0.3.49 (v0.33, D84; 610.3): an effect linked the cards it exiled to a later return (the link's id is this event's Seq).</summary>
-public sealed record ExileLinkCreatedEvent(int Seq, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under, string Rule) : GameEvent(Seq);
+public sealed record ExileLinkCreatedEvent(int Seq, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under, string Rule) : GameEvent(Seq)
+{
+    /// <summary>D110: face-down cards (ExileLink.FaceDown) and who may look at them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool FaceDown { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Lookers { get; init; }
+}
+/// <summary>D110 (406.3): this player may look at the link's face-down cards from now on (they control the permanent that exiled them).</summary>
+public sealed record ExileLookerAddedEvent(int Seq, int LinkId, int Player) : GameEvent(Seq);
 /// <summary>0.3.49: a link ended (its return is happening now, 610.3; or nothing is left to return). The moves follow as their own events.</summary>
 public sealed record ExileLinkEndedEvent(int Seq, int LinkId, string Rule) : GameEvent(Seq);
 /// <summary>0.3.50 (v0.34; 701.22a, 701.22d): a player scried <paramref name="Count"/>: of the top cards they looked at, Top went back on
@@ -497,7 +505,8 @@ public static class EventApplier
             CommanderReturnDeclinedEvent e => s.Objects.TryGetValue(e.ObjectId, out var cdo) && cdo.CommanderKey != null
                 ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
-            ExileLinkCreatedEvent e => s with { ExileLinks = (s.ExileLinks ?? ImmutableList<ExileLink>.Empty).Add(new ExileLink(e.Seq, e.SourceObjectId, e.Controller, e.ExiledIds, e.Under)) },
+            ExileLinkCreatedEvent e => s with { ExileLinks = (s.ExileLinks ?? ImmutableList<ExileLink>.Empty).Add(new ExileLink(e.Seq, e.SourceObjectId, e.Controller, e.ExiledIds, e.Under) { FaceDown = e.FaceDown, Lookers = e.Lookers }) },
+            ExileLookerAddedEvent e => s with { ExileLinks = s.ExileLinks?.Select(l => l.LinkId == e.LinkId ? l with { Lookers = l.Lookers | 1 << e.Player } : l).ToImmutableList() },
             LibraryScriedEvent e => ApplyScried(s, e),
             LibraryBottomedEvent e => s with { Rng = new RngState(e.NewRngS), Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with
                 { Library = s.Players[e.PlayerIndex].Library.Where(id => !e.Bottom.Contains(id)).Concat(e.Bottom).ToImmutableArray() }) }, // E8b
@@ -770,6 +779,14 @@ public static class EventApplier
     }
 
     /// <summary>F: an object that leaves its zone (or ceases) takes no permission with it (400.7); null when none remain.</summary>
+    /// <summary>D110 (400.7): the face-down links without the cards that left exile; one with none left is gone. The other links keep their cards' old ids, as before.</summary>
+    private static ImmutableList<ExileLink>? DropHiddenCard(ImmutableList<ExileLink>? links, int card) => links == null ? null : DropHidden(links, id => id == card); // its own method, so other moves make no closure
+    private static ImmutableList<ExileLink>? DropHidden(ImmutableList<ExileLink>? links, Func<int, bool> gone)
+    {
+        if (links == null || !links.Any(l => l.FaceDown && l.ExiledIds.Any(gone))) return links;
+        var left = links.Select(l => l.FaceDown ? l with { ExiledIds = l.ExiledIds.Where(id => !gone(id)).ToImmutableArray() } : l).Where(l => !l.FaceDown || l.ExiledIds.Length > 0).ToImmutableList();
+        return left.IsEmpty ? null : left;
+    }
     internal static ImmutableList<PlayPermission>? DropPermissions(ImmutableList<PlayPermission>? l, int objectId)
     {
         if (l == null || !l.Any(p => p.ObjectId == objectId)) return l;
@@ -887,6 +904,7 @@ public static class EventApplier
             Players = players,
             Stack = stack,
             PlayPermissions = DropPermissions(s.PlayPermissions, e.OldObjectId), // F: 716.3d "for as long as that card remains exiled"
+            ExileLinks = e.FromZone == Zone.Exile ? DropHiddenCard(s.ExileLinks, e.OldObjectId) : s.ExileLinks, // D110
         };
     }
 
@@ -1347,6 +1365,7 @@ public static class EventApplier
         // D99 (800.4a): what the player may play ends with them, and so do others' permissions for cards that leave with their owner.
         if (s2.PlayPermissions is { } pps && pps.RemoveAll(x => x.Player == playerIndex || !s2.Objects.TryGetValue(x.ObjectId, out var po) || po.OwnerIndex == playerIndex) is var left && left.Count != pps.Count)
             s2 = s2 with { PlayPermissions = left.IsEmpty ? null : left };
+        s2 = s2 with { ExileLinks = DropHidden(s2.ExileLinks, id => s2.Objects.TryGetValue(id, out var ho) && ho.OwnerIndex == playerIndex) }; // D110
         // 800.4a: all objects owned by the player leave the game (not a zone change: no zone events).
         var objs = s2.Objects.ToBuilder();
         var bf = s2.Battlefield.ToBuilder();

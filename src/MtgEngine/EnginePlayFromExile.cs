@@ -61,25 +61,27 @@ public sealed partial class GameEngine
     /// offer, the cast and the land play. An exiled card with `Play` may be played as anything it could be from a hand (701.18b); the older two uses are casts only.</summary>
     private (bool Land, bool Spell, bool Adventure) PlayableOutsideHand(int player, int cardId)
     {
+        if (Cards.AnyCastFromTop && CastableFromTop(player, cardId) is var top && (top.Spell || top.Adventure)) return (false, top.Spell, top.Adventure); // D110: read afresh each time, nothing is granted
         if (State.PlayPermissions is not { } all || !State.Objects.TryGetValue(cardId, out var o)) return default;
         var p = all.FirstOrDefault(x => x.ObjectId == cardId && x.Player == player && (x.FromGraveyard ? o.Zone == Zone.Graveyard : o.Zone == Zone.Exile && State.Exile.Contains(cardId)));
         return p == null ? default : (p.Play, true, p.Play);
     }
 
-    /// <summary>The offers for exiled cards this player may play, in the order the permissions were given.</summary>
+    /// <summary>The offers for exiled cards this player may play, in the order the permissions were given, then for the top card of their library.</summary>
     private void AddExilePlayOffers(int pi, bool landNow, ImmutableArray<AvailableAction>.Builder avail)
     {
-        foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
+        void Offer(int id)
         {
-            if (perm.Player != pi || perm.FromGraveyard) continue;
-            var may = PlayableOutsideHand(pi, perm.ObjectId);
-            if (!may.Spell || !State.Objects.TryGetValue(perm.ObjectId, out var xo) || !Cards.TryGet(xo.DefinitionId, out var def) || def == null) continue;
-            if (def.IsLand) { if (may.Land && landNow) avail.Add(new AvailableAction(PriorityActionType.PlayLand, perm.ObjectId, def.Id)); continue; }
-            if (may.Adventure && def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv, perm.ObjectId))
-                avail.Add(new AvailableAction(PriorityActionType.CastAdventure, perm.ObjectId, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) });
-            if (CastableNow(pi, def, perm.ObjectId) && SpellDiscardPayable(pi, def, perm.ObjectId))
-                avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, def.Id) { TargetsRequired = def.TargetsRequired });
+            var may = PlayableOutsideHand(pi, id);
+            if (!may.Spell && !may.Adventure || !State.Objects.TryGetValue(id, out var xo) || !Cards.TryGet(xo.DefinitionId, out var def) || def == null) return;
+            if (def.IsLand) { if (may.Land && landNow) avail.Add(new AvailableAction(PriorityActionType.PlayLand, id, def.Id)); return; }
+            if (may.Adventure && def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv, id))
+                avail.Add(new AvailableAction(PriorityActionType.CastAdventure, id, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) });
+            if (may.Spell && CastableNow(pi, def, id) && SpellDiscardPayable(pi, def, id))
+                avail.Add(new AvailableAction(PriorityActionType.CastSpell, id, def.Id) { TargetsRequired = def.TargetsRequired });
         }
+        foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty) if (perm.Player == pi && !perm.FromGraveyard) Offer(perm.ObjectId);
+        if (Cards.AnyCastFromTop && TopSeenBy(pi) is int top) Offer(top); // D110 (601.3)
     }
 
     // ------------------------------------------------------------------ exileTop

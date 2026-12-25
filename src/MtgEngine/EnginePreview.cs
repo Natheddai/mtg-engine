@@ -75,7 +75,7 @@ public sealed partial class GameEngine
         ["<State>k__BackingField"] = "redacted", ["<Pending>k__BackingField"] = "copied", ["<Cards>k__BackingField"] = "sandbox",
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
         ["_preview"] = "sandbox",
-        ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
+        ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_paying"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
@@ -135,7 +135,7 @@ public sealed partial class GameEngine
     /// every staging field null, every TEST-ONLY seam at its default (only tests set seams: I1, 0.2.19). See SandboxFieldTable.</summary>
     private GameEngine(GameEngine real, int seat) : this(SandboxDatabaseOf(real.Cards))
     {
-        State = (TestPreviewAblation & PreviewAblation.NoRedaction) != 0 ? real.State : Redact(real.State, seat);
+        State = (TestPreviewAblation & PreviewAblation.NoRedaction) != 0 ? real.State : Redact(real.State, seat, real.TopSeenBy(seat));
         Pending = real.Pending;
         _log = new List<GameEvent>(real._log);
         _seq = real._seq;
@@ -144,15 +144,16 @@ public sealed partial class GameEngine
         _preview = new PreviewRun { Seat = seat, Prefix = real._log.Count, StartStep = real.State.Step };
     }
 
-    /// <summary>D64/D67: every object seat <paramref name="seat"/> may not see (every library, other seats' hands) becomes a placeholder
+    /// <summary>D64/D67: every object seat <paramref name="seat"/> may not see (every library but its own top card where it sees that, other seats' hands, face-down cards in exile it may not look at) becomes a placeholder
     /// with the same id, owner, controller and zone (the object with its definition replaced); zone sizes stay (401.2, 402.3). A
     /// commander card keeps its identity, as in the views (903.3, PLAYER_API.md §10). The random stream becomes a fixed constant.</summary>
-    internal static GameState Redact(GameState s, int seat)
+    internal static GameState Redact(GameState s, int seat, int? top = null)
     {
         var objs = s.Objects.ToBuilder();
         var hand = s.Players[seat].Hand;
         foreach (var (id, o) in s.Objects)
-            if (o.CommanderKey == null && (o.Zone == Zone.Library || (o.Zone == Zone.Hand && !hand.Contains(id))))
+            if (o.CommanderKey == null && (o.Zone == Zone.Library && id != top || (o.Zone == Zone.Hand && !hand.Contains(id))
+                || o.Zone == Zone.Exile && HiddenLink(s, id) is { } face && !MayLook(face, seat))) // D110
                 objs[id] = o with { DefinitionId = HiddenDefinitionId };
         return s with { Objects = objs.ToImmutable(), Rng = RngState.FromSeed(0) };
     }
