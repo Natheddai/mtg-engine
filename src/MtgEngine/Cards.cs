@@ -155,6 +155,9 @@ public enum CardEffect
     /// <summary>Batch 7b (113.10b, 611.2c, 613.1f): "[group] lose [keywords] until end of turn": one layer-6 removal per keyword on the
     /// permanents that match as the ability resolves.</summary>
     RemoveKeyword,
+    /// <summary>D104 (603.7): the delayed "sacrifice it" and "exile it" of a token an ability made; EffectValue is the token's object id.</summary>
+    SacrificeMade,
+    ExileMade,
 }
 
 public enum TriggerEvent
@@ -177,6 +180,7 @@ public enum TriggerEvent
     BecomesTapped,     // 0.3.37 (v0.26): "whenever ~ becomes tapped" (603.2e: not on entering tapped; a no-op tap is no event)
     GainsLife,         // E8b (119.9): "whenever you gain life" (once per life-gain event, however much; lifelink: once per source and damage event)
     LeavesGraveyard,   // E9a (v0.40, 603.10a): "whenever one or more [type] cards leave your graveyard" (once per event, 603.2c)
+    BeginningOfCombat, // D104 (507.1): "at the beginning of combat [on your turn]", each combat phase of the turn
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 
@@ -287,7 +291,11 @@ public sealed record AbilityEffect(
     // Ward (702.21a, 118.12a): "[this effect] unless that player pays [cost]"; and the stack id of the spell or ability a ward counters,
     // stamped as the ward triggers (I7).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnlessPays? Unless = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StackItem = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StackItem = null)
+{
+    /// <summary>D104 (707.2): what a listed "create a token that's a copy of [Word]" says besides what it copies; null on every other effect.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TokenCopy? Copy { get; init; }
+}
 
 /// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed
 /// cost; or Generic: a generic cost worked out once as the ability resolves (608.2h).</summary>
@@ -745,6 +753,9 @@ public sealed class CardDatabase
     /// <summary>E8a row 10: whether any card has an extraTrigger static (EffectHooks.ExtraTriggers).</summary>
     internal bool AnyExtraTrigger => _anyExtraTrigger ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == "extraTrigger") == true);
     private bool? _anyExtraTrigger;
+    /// <summary>D104: whether any card has a noLegendRule static (LegendRule.Exempts).</summary>
+    internal bool AnyNoLegendRule => _anyNoLegendRule ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LegendRule.Node) == true);
+    private bool? _anyNoLegendRule;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

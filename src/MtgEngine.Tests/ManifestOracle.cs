@@ -744,6 +744,7 @@ public sealed class ManifestOracle
             if (Prop(rsp.GetProperty("durations"), node, out var rdl) && Str(a, "duration") is string rdv && !Has(rdl, rdv)) Bad("Unimplemented");
             if (Prop(rsp.GetProperty("without"), node, out var rwl) && rwl.EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))) Bad("Unimplemented");
         }
+        if (V.TryGetProperty("legendRuleAffected", out var lra) && InVersion(lra) && Has(lra.GetProperty("nodes"), node) && !(Prop(a, "affected", out var laf) && LegendGroup(a, laf))) Bad("Unimplemented"); // D104
         if (node == "grantKeyword" && Str(a, "keyword") == "ward" && !Prop(a, "cost", out _)) Bad("Slot"); // 0.3.36: a granted ward names its cost
         if (node == "grantKeyword") ProtectionFrom(a);
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
@@ -764,6 +765,11 @@ public sealed class ManifestOracle
         if (Prop(a, "affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _)
             && (!Flag(rule, "hostAffected") || (Prop(rule, "hostAffectedSince", out var hs) && int.Parse(hs.GetString()!.Split('.')[1]) > minor))) Bad("Unimplemented"); // 0.3.36: hostAffectedSince
     }
+
+    /// <summary>D104 (manifest v06.legendRuleAffected): the one form of these nodes' `affected`.</summary>
+    private bool LegendGroup(JsonElement owner, JsonElement v)
+        => V.TryGetProperty("legendRuleAffected", out var lg) && InVersion(lg) && Str(owner, "static") is string n && Has(lg.GetProperty("nodes"), n) && new[] { "of", "mode", "controller" }.All(f => Str(v, f) == Str(lg, f))
+            && v.EnumerateObject().All(x => x.Name is "of" or "mode" or "controller" || Has(lg.GetProperty("optional"), x.Name) && (x.Value.ValueKind is JsonValueKind.True or JsonValueKind.False || Strings(x.Value) != null));
 
     private void Expand(JsonElement kw)
     {
@@ -981,6 +987,7 @@ public sealed class ManifestOracle
                     if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("playerAffected", out var pa) && InVersion(pa) && Str(owner, "static") is string pst
                         && Has(pa.GetProperty("nodes"), pst) && Str(v, "of") == Str(pa, "of") && Str(v, "controller") == Str(pa, "controller")
                         && v.EnumerateObject().All(x => Has(pa.GetProperty("fields"), x.Name))) break;
+                    if (ok && w == null && pos == "staticAffected" && LegendGroup(owner, v)) break; // D104
                     // 0.3.45 (manifest v06.filteredAffected): a modifyPT / grantKeyword / grantAbility static's group "other Samurai creatures
                     // you control": of and mode as given, only `fields`, at least one of `requiredOneOf` non-empty; no word.
                     if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("filteredAffected", out var fa) && InVersion(fa) && Str(owner, "static") is string fst
@@ -1345,6 +1352,10 @@ public sealed class ManifestOracle
                     || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent" || f.Name == "types" && Strings(f.Value) is { } gts && gts.All(t => Has(M.GetProperty("cardTypes"), t)));
                 case "$keyword": return v.ValueKind == JsonValueKind.String && v.GetString() is string kw && Has(M.GetProperty("keywords"), kw) && !kw.Contains(':') && kw != "ward" && kw is not ("protection" or "landwalk");
                 case "$counterRows": return CounterRows(v, all[0]);
+                case "$copied": return Canon(v) is "{\"self\":true}" || Str(v, "of") == "permanent" && v.EnumerateObject().Count() == 2 && (Str(v, "relation") == "host" || Str(v, "ref") == "triggerObject"); // D104
+                case "$mana": return v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("resolutionPayment").GetProperty("pattern").GetString()!);
+                case "$keywords": return Strings(v) is { } gk && gk.Distinct().Count() == gk.Count && gk.All(k => Has(M.GetProperty("keywords"), k) && !k.Contains(':') && k is not ("ward" or "protection" or "landwalk"));
+                case "$leaves": return v.ValueKind == JsonValueKind.String && v.GetString() is "sacrifice" or "exile";
                 default: return false;
             }
         }

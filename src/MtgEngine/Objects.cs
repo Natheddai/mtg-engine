@@ -163,7 +163,9 @@ public sealed record LastKnownInfo(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AttachmentInfo>? Attachments = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AttachedTo = null, // 608.2h: the permanent it was attached to (Umezawa's Jitte, 2005-02-01)
     // D100 (608.2h, 113.7a): the colours it had, only when they were not the printed ones of DefinitionId (a copy, a layer-5 effect).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Colors = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Colors = null,
+    // D104 (608.2h, 707.2): what it was a copy of, with its exceptions, only for an object that was a copy.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CopyEntry? Copy = null
 );
 
 /// <summary>E1: one object attached to a departed host, as it was immediately before the event (603.10a).</summary>
@@ -311,7 +313,8 @@ public sealed record CopyEntry(
     string CopiedDefId, // ultimate printed definition id being copied
     ImmutableArray<string>? ExceptKeywords, // keywords dropped from the copy (707.2 exceptions)
     ImmutableArray<string>? ExceptTypes, // types/subtypes dropped from the copy
-    int Timestamp // entering event's Seq
+    int Timestamp, // entering event's Seq
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? ExceptSupertypes = null // D104: supertypes dropped from the copy ("isn't legendary")
 );
 
 /// <summary>One attacker declaration (CR 508). DefenderPlayer = player/planeswalker attacked.</summary>

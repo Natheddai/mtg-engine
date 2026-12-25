@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.69",
+  "engine": "0.3.70",
   "dsl": "0.45",
   "dslAccepted": [
     "0.1",
@@ -90,6 +90,7 @@
     "becomesBlocked",
     "becomesTapped",
     "becomesTarget",
+    "beginningOfCombat",
     "blocks",
     "castSpell",
     "dealsDamage",
@@ -1719,6 +1720,9 @@
         ],
         "castForManaValue": [
           "whileSourceRemains"
+        ],
+        "noLegendRule": [
+          "whileSourceRemains"
         ]
       },
       "without": {
@@ -1734,9 +1738,28 @@
         ],
         "extraTrigger": [
           "zone"
+        ],
+        "noLegendRule": [
+          "while",
+          "zone"
         ]
       },
       "spellsOf": "spell"
+    },
+    "legendRuleAffected": {
+      "since": "0.45",
+      "nodes": [
+        "noLegendRule"
+      ],
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "optional": [
+        "anyTypes",
+        "subtypes",
+        "token",
+        "types"
+      ]
     },
     "ruleStaticWhile": {
       "since": "0.38",
@@ -4595,6 +4618,7 @@
                   "becomesBlocked",
                   "becomesTapped",
                   "becomesTarget",
+                  "beginningOfCombat",
                   "blocks",
                   "castSpell",
                   "dealsDamage",
@@ -4621,7 +4645,8 @@
                   "becomesTarget": "0.26",
                   "castSpell": "0.26",
                   "gainsLife": "0.39",
-                  "leavesGraveyard": "0.40"
+                  "leavesGraveyard": "0.40",
+                  "beginningOfCombat": "0.45"
                 }
               },
               "orOn": {
@@ -5230,6 +5255,7 @@
               "grantAbility",
               "grantKeyword",
               "modifyPT",
+              "noLegendRule",
               "noMaximumHandSize",
               "removeAllAbilities",
               "removeKeyword",
@@ -5254,7 +5280,8 @@
               "castForManaValue",
               "extraTrigger",
               "freeFirstEquip",
-              "equipAtInstantSpeed"
+              "equipAtInstantSpeed",
+              "noLegendRule"
             ],
             "nonEmpty": false,
             "valuesSince": {
@@ -5266,7 +5293,8 @@
               "castForManaValue": "0.44",
               "extraTrigger": "0.38",
               "freeFirstEquip": "0.40",
-              "equipAtInstantSpeed": "0.40"
+              "equipAtInstantSpeed": "0.40",
+              "noLegendRule": "0.45"
             }
           },
           "players": {
@@ -10548,6 +10576,11 @@
         "required": [],
         "anyOf": false
       },
+      "noLegendRule": {
+        "allowed": [],
+        "required": [],
+        "anyOf": false
+      },
       "noMaximumHandSize": {
         "allowed": [],
         "required": [],
@@ -10999,6 +11032,7 @@
             "path": "trigger.on",
             "op": "in",
             "value": [
+              "beginningOfCombat",
               "draw",
               "endStep",
               "firstMainPhase",
@@ -11507,6 +11541,7 @@
               "attacks",
               "becomesBlocked",
               "becomesTapped",
+              "beginningOfCombat",
               "blocks",
               "dealsDamage",
               "draw",
@@ -11698,6 +11733,7 @@
             "path": "trigger.on",
             "op": "in",
             "value": [
+              "beginningOfCombat",
               "draw",
               "endStep",
               "firstMainPhase",
@@ -12705,6 +12741,7 @@
         "$cardFilters": "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \u0022a [filter] card\u0022",
         "$color": "a colour (W U B R G)",
         "$colors": "a non-empty array of colour letters (W U B R G C)",
+        "$copied": "{of: permanent, relation: host} (equipped creature), {of: permanent, ref: triggerObject} (\u0022it\u0022) or {self: true}: as it is when the ability resolves, or as it last was on the battlefield",
         "$counter": "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         "$counterRows": "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         "$damageEach": "a group of permanents damage is dealt to: a target the manifest\u0027s eachTarget lists for damage in a spell",
@@ -12713,6 +12750,9 @@
         "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         "$graveyardCard": "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone\u0027s) and types",
         "$keyword": "a keyword without a parameter",
+        "$keywords": "a non-empty array of different $keyword",
+        "$leaves": "sacrifice or exile",
+        "$mana": "a mana cost that resolutionPayment.pattern matches",
         "$mixAmount": "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
         "$mixColors": "two to five different colours (W U B R G)",
         "$n": "an integer, 1 or more",
@@ -13438,6 +13478,286 @@
               },
               "destination": "hand",
               "rest": "bottomRandom",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "copyToken",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "atNextEndStep": "$leaves"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenGains",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "gains": "$keywords"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenGainsNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "gains": "$keywords",
+              "atNextEndStep": "$leaves"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenNotLegendary",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "copyTokenNotLegendaryNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "atNextEndStep": "$leaves"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenNotLegendaryGains",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "gains": "$keywords"
+            }
+          ]
+        },
+        {
+          "name": "copyTokenNotLegendaryGainsNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "gains": "$keywords",
+              "atNextEndStep": "$leaves"
+            }
+          ]
+        },
+        {
+          "name": "payCopyToken",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "atNextEndStep": "$leaves",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenGains",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "gains": "$keywords",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenGainsNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "gains": "$keywords",
+              "atNextEndStep": "$leaves",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenNotLegendary",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenNotLegendaryNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "atNextEndStep": "$leaves",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenNotLegendaryGains",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "gains": "$keywords",
+              "ifYouDid": true
+            }
+          ]
+        },
+        {
+          "name": "payCopyTokenNotLegendaryGainsNextEndStep",
+          "kind": "triggered",
+          "since": "0.45",
+          "effects": [
+            {
+              "node": "pay",
+              "mana": "$mana",
+              "optional": true
+            },
+            {
+              "node": "copyPermanent",
+              "target": "$copied",
+              "except": {
+                "supertypes": [
+                  "Legendary"
+                ]
+              },
+              "gains": "$keywords",
+              "atNextEndStep": "$leaves",
               "ifYouDid": true
             }
           ]

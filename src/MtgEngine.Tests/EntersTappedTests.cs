@@ -196,7 +196,7 @@ public static class EntersTappedTests
         int clone = eng.State.Objects.Values.Where(o => o.Zone == Zone.Hand && o.OwnerIndex == 0).Min(o => o.Id);
         Assert.False(db.Get("grizzly").EntersTapped, "the copied card does not say enters tapped");
         var mz = typeof(GameEngine).GetMethod("MoveZone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        (string, List<string>, List<string>)? copy = ("grizzly", new List<string>(), new List<string>());
+        var copy = new CopyIntent("grizzly", new List<string>(), new List<string>());
         var mv = (ObjectMovedZoneEvent?)mz.Invoke(eng, new object?[] { clone, Zone.Battlefield, null, "test: copy entering tapped", null, true, false, copy, null, 0, null });
         Assert.NotNull(mv, "the copy never moved");
         Assert.True(mv!.NewObject.Tapped, "caller asked for tapped; a copy branch must not drop it");

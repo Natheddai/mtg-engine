@@ -447,6 +447,9 @@ public sealed class V06Checker
             string G(string k) => a.TryGetProperty(k, out var gv) ? gv.ValueKind == JsonValueKind.String ? gv.GetString()! : gv.GetRawText() : "";
             if (E9aLists.WhyNotEquipStatic(s.GetString()!, G("players"), G("duration"), G("while"), a.TryGetProperty("zone", out _) || a.TryGetProperty("affected", out _)) is { } eqw) Fail(RejectionCauses.Unimplemented, eqw);
         }
+        if (s.GetString() == LegendRule.Node && InVersion(LegendRule.Since) && (V06Tables.RuleStaticWithout[LegendRule.Node].Any(f => a.TryGetProperty(f, out _)) // D104
+            || a.TryGetProperty("duration", out var ldv) && ldv.ValueKind == JsonValueKind.String && ldv.GetString() != "whileSourceRemains" || !a.TryGetProperty("affected", out var laf) || !LegendRule.IsAffected(laf)))
+            Fail(RejectionCauses.Unimplemented, LegendRule.Refused);
         if (s.GetString() == "extraTrigger" && V06Tables.RuleStaticWithout["extraTrigger"].Any(f => a.TryGetProperty(f, out _))) // E8a row 10
             Fail(RejectionCauses.Unimplemented, "extraTrigger: only from the battlefield, without zone, is implemented");
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
@@ -708,6 +711,10 @@ public sealed class V06Checker
                         && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
                         && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince), InVersion(RiderEffects.Since) && V06Tables.FilteredAffectedStateNodes.Contains(fan.GetString()!, StringComparer.Ordinal),
                             InVersion(EquipmentRules.Since) && EquipmentRules.HostNodes.Contains(fan.GetString()!, StringComparer.Ordinal)))
+                        break;
+                    // D104: noLegendRule's group (manifest legendRuleAffected); StaticParams names what isn't built.
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(LegendRule.Since)
+                        && ctx.Owner is System.Text.Json.JsonElement lre && lre.TryGetProperty("static", out var lrn) && lrn.ValueKind == JsonValueKind.String && lrn.GetString() == LegendRule.Node && LegendRule.IsAffected(v))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
@@ -1602,7 +1609,7 @@ public sealed class V06Checker
                         if (a["affected"] is JsonNode aff)
                         {
                             // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
-                            string? aw = (string?)a["static"] == "extraTrigger" ? aff.ToJsonString() : chk.TryWordNode("staticAffected", aff); // E8a row 10: always the selector, never a team word
+                            string? aw = (string?)a["static"] is "extraTrigger" or LegendRule.Node ? aff.ToJsonString() : chk.TryWordNode("staticAffected", aff); // E8a row 10: always the selector, never a team word
                             if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
                             // 0.3.45 (v0.29, §3): a filtered affected rides whole too (the checker gated the version and the node).
                             if (aw == null && V06Tables.FilteredAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject ffo

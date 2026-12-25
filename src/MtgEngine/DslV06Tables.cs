@@ -718,7 +718,7 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince, [LegendRule.Node] = LegendRule.Since } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
@@ -777,6 +777,7 @@ public sealed record V06Tables(
             [DslVocabulary.CastForManaValue] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // D101 (118.9)
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
+            [LegendRule.Node] = new(Array.Empty<string>(), Array.Empty<string>(), false), // D104 (704.5j)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
         };
 
@@ -839,7 +840,7 @@ public sealed record V06Tables(
             new("amountAtLeastNeedsAnySource", "ability", "implies", new[] { M("trigger.amountAtLeast", "present") }, new[] { M("trigger.source.of", "eq", "\"any\"") }),
             new("amountAtLeastNotWithOrOn", "ability", "forbids", new[] { M("trigger.amountAtLeast", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             // 0.3.26 (v0.19, ruling 684f7ce item 3): `orOn` lists further OBJECT events of one ability (603.2c).
-            new("orOnNeedsObjectEvent", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, Array.Empty<Match>()),
+            new("orOnNeedsObjectEvent", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.on", "in", "[\"beginningOfCombat\",\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, Array.Empty<Match>()),
             // The damage qualifiers belong to one dealsDamage event, so not to an ability with several events.
             new("combatNotWithOrOn", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.combat", "present") }, Array.Empty<Match>()),
             new("recipientNotWithOrOn", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.recipient", "present") }, Array.Empty<Match>()),
@@ -878,7 +879,7 @@ public sealed record V06Tables(
             new("eventAmountIsDamage", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("effects[*].node", "ne", "\"damage\"") }, Array.Empty<Match>()),
             new("eventAmountNotWithOrOn", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsPlayerEvent", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""),
-                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
+                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"beginningOfCombat\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // E9b (701.21a): "that player sacrifices" needs an event with a source's controller, and is that player's choice of what, not whether
@@ -892,7 +893,7 @@ public sealed record V06Tables(
             new("myriadTakesNoCosts", "ability", "forbids", new[] { M("keyword", "eq", "\"myriad\""), M("costs", "present") }, Array.Empty<Match>()), // 0.3.42 (702.116a)
             // E1: a permanent-watching source exists only for the object events above.
             new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
-                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"gainsLife\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
+                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"beginningOfCombat\",\"draw\",\"endStep\",\"firstMainPhase\",\"gainsLife\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
                 Array.Empty<Match>()),
             // E1: "one or more" counts matching objects of one event; a self source is one object.
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
@@ -1055,7 +1056,9 @@ public sealed record V06Tables(
         // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
         // its durations and the common fields it does not take.
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
-            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
+            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
+        // D104 (704.5j): the `affected` of noLegendRule: `of`, `mode` and `controller` as given, and any of `optional`.
+        ["legendRuleAffected"] = new Dictionary<string, object> { ["since"] = LegendRule.Since, ["nodes"] = new[] { LegendRule.Node }, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", ["optional"] = LegendRule.Optional },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
         // E9a row 8 (603.2d): a trigger's `limit` is built on this event and source only, and not on a granted ability; the rest is Unimplemented.
@@ -1652,7 +1655,7 @@ public sealed record V06Tables(
     public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" } };
     public static readonly string[] RuleStaticWhileNodes = { "attackCost", "extraTrigger" };
     /// <summary>E8a rows 7, 10: the common static fields a rule static does not take (manifest `ruleStaticPlayers.without`).</summary>
-    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" } };
+    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" }, [LegendRule.Node] = new[] { "while", "zone" } };
     public static bool IsRuleStaticWhile(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);

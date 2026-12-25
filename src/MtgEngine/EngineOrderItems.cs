@@ -89,6 +89,7 @@ public sealed partial class GameEngine
     {
         string text = Describe.Marker;
         if (def != null && t != null) text = Describe.TriggerText(def with { Name = name }, t, Cards);
+        else if (q.FromDelayed && q.Effect is CardEffect.SacrificeMade or CardEffect.ExileMade) return $"{(q.Effect == CardEffect.ExileMade ? "Exile" : "Sacrifice")} {NameFor(q.Controller, q.EffectValue)}."; // D104: tokens are public
         else if (WardCost(q) is { } cost) text = $"Ward {cost}."; // 702.21a
         else if (RiderOf(q, name) is { } rider) text = rider; // 603.7a (D103)
         else if (q.Pump is { } p && !q.FromDelayed && Describe.EffectText(p, name, Cards, q.TargetSpec) is { } what) text = $"When you do, {what}."; // 603.12
@@ -147,7 +148,7 @@ public sealed partial class GameEngine
                     : mv.FromZone == Zone.Graveyard ? $"{who} left the graveyard" : null;
             case CardDrawnEvent dw: return $"{P(dw.PlayerIndex)} drew a card"; // never which card
             case StepAdvancedEvent st:
-                string? step = st.NewStep switch { TurnStep.Upkeep => "upkeep", TurnStep.End => "end step", TurnStep.Main1 or TurnStep.Main2 => "main phase", TurnStep.EndOfCombat => "end of combat", _ => null };
+                string? step = st.NewStep switch { TurnStep.Upkeep => "upkeep", TurnStep.End => "end step", TurnStep.Main1 or TurnStep.Main2 => "main phase", TurnStep.BeginningOfCombat => "combat", TurnStep.EndOfCombat => "end of combat", _ => null };
                 return step == null ? null : $"{P(State.ActivePlayer)}'s {step} began";
             case AttackersDeclaredEvent at:
                 var att = at.Assignments.Where(a => ids.Contains(a.AttackerId)).ToList();

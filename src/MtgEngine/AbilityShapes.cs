@@ -42,6 +42,10 @@ internal static class AbilityShapes
         ["$mixColors"] = "two to five different colours (W U B R G)",
         ["$mixAmount"] = "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
         ["$spendOnly"] = "{cast: {of: spell}} with, optionally, activate: {of: permanent} beside it; each and any of types, anyTypes, subtypes, anySubtypes (non-empty arrays of words)",
+        ["$copied"] = "{of: permanent, relation: host} (equipped creature), {of: permanent, ref: triggerObject} (\"it\") or {self: true}: as it is when the ability resolves, or as it last was on the battlefield",
+        ["$mana"] = "a mana cost that resolutionPayment.pattern matches",
+        ["$keywords"] = "a non-empty array of different $keyword",
+        ["$leaves"] = "sacrifice or exile",
         ["$x"] = "{kind: x} and optionally plus and times, integers, 1 or more",
         ["$keyword"] = "a keyword without a parameter",
         ["$yourPermanents"] = "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)",
@@ -113,7 +117,9 @@ internal static class AbilityShapes
             // 107.3f, 118.12, 608.2g, 701.20a: "you may pay {X}. If you do, reveal the top X cards of your library, put all [filter] and [filter] cards from among them into your hand, then put
             // the rest on the bottom of your library in a random order" (Depala, Pilot Exemplar)
             .Add(S("payXRevealTakeAll", "triggered", "[{\"node\":\"pay\",\"mana\":\"{X}\",\"optional\":true},{\"node\":\"lookTop\",\"count\":{\"kind\":\"x\"},\"reveal\":true,\"take\":{\"all\":\"$cardFilters\"},"
-                + "\"destination\":\"hand\",\"rest\":\"bottomRandom\",\"ifYouDid\":true}]") with { Since = DslVocabulary.Batch13Since });
+                + "\"destination\":\"hand\",\"rest\":\"bottomRandom\",\"ifYouDid\":true}]") with { Since = DslVocabulary.Batch13Since })
+            // 707.2, 707.9b, 603.7: "create a token that's a copy of [the equipped creature, it or this]", and what is said of that token
+            .AddRange(CopyTokens.Shapes());
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -150,8 +156,12 @@ internal static class AbilityShapes
                 "$counter" => v.ValueKind == JsonValueKind.String && (v.GetString() == "p1p1" || NamedCounters.IsNamed(v.GetString()!)),
                 "$damageEach" => V06Tables.IsDamageEachShape(v) && !v.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Array && p.Value.GetArrayLength() == 0),
                 "$graveyardCard" => GraveyardCard(v),
-                "$keyword" => v.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(v.GetString()!, true) && !DslVocabulary.ParamKeywords.Contains(v.GetString()!) && v.GetString() != "ward" && !v.GetString()!.Contains(':'),
+                "$keyword" => Keyword(v),
                 "$yourPermanents" => YourPermanents(v),
+                "$copied" => CopyTokens.Word(v) != null,
+                "$mana" => v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, E8bLists.PayPattern),
+                "$keywords" => Words(v, Keyword) && v.EnumerateArray().Select(k => k.GetString()).Distinct().Count() == v.GetArrayLength(),
+                "$leaves" => v.ValueKind == JsonValueKind.String && v.GetString() is CopyTokens.Sacrifice or CopyTokens.Exile,
                 "$counterRows" => CounterRows(v, effects[0].TryGetProperty("sides", out var sd) && sd.ValueKind == JsonValueKind.Number && sd.TryGetInt32(out int sides) ? sides : 0),
                 _ => throw new InvalidOperationException($"abilityShapes: token '{tok}' has no reader"),
             };
@@ -166,6 +176,7 @@ internal static class AbilityShapes
         }
     }
     private static bool CardType(JsonElement x) => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!);
+    private static bool Keyword(JsonElement v) => v.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(v.GetString()!, true) && !DslVocabulary.ParamKeywords.Contains(v.GetString()!) && v.GetString() != "ward" && !v.GetString()!.Contains(':');
     private static bool Text(JsonElement x) => x.ValueKind == JsonValueKind.String && x.GetString()!.Length > 0;
     private static bool X(JsonElement v) => XAmounts.IsX(v) && v.EnumerateObject().All(p => p.Name == "kind" || p.Name is "plus" or "times" && IsInt(p.Value, 1));
     /// <summary>D96: the most targets of a listed "up to X target" shape's effects, or null.</summary>
@@ -224,6 +235,7 @@ internal static class AbilityShapes
             return ImmutableArray.Create(new AbilityEffect(CardEffect.AddMana, n.ValueKind == JsonValueKind.Number ? n.GetInt32() : 0, 0, "", "you", null, "you", Mix: e.GetProperty("mix").EnumerateArray().Select(C).ToImmutableArray(),
                 Amount: n.ValueKind == JsonValueKind.Number ? null : ComputedAmount.FromJson(n), SpendOnlyCast: Only("cast"), SpendOnlyActivate: Only("activate"), KeepMana: e.TryGetProperty("keep", out _)));
         }
+        if (shape.Name.StartsWith(CopyTokens.Prefix, StringComparison.Ordinal) || shape.Name.StartsWith(CopyTokens.PayPrefix, StringComparison.Ordinal)) return CopyTokens.Lower(ef); // D104
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)
         {
