@@ -196,7 +196,7 @@ public static class DslVocabulary
     // Cost kinds a non-mana activated ability may combine (each at most once), and the timing/limit/zone values implemented.
     public static readonly string[] ActivatedCostKinds = { "discard", "exert", LibraryDepth.ExileCost, "loyalty", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" };
     /// <summary>The costs a keyword ability (equip) can have: all but loyalty (606.2; D107).</summary>
-    public static readonly string[] KeywordCostKinds = ActivatedCostKinds.Where(k => k != Planeswalkers.CostKind).ToArray();
+    public static readonly string[] KeywordCostKinds = ActivatedCostKinds.Where(k => k is not (Planeswalkers.CostKind or LibraryDepth.ExileCost)).ToArray();
     // Target words a triggered ability's effect node accepts (0.3.0: TryTrigger reads this table; the v0.6 tables project it).
     public static readonly Dictionary<string, string[]> TriggerShapes = new(StringComparer.Ordinal)
     {
