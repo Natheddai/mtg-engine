@@ -41,6 +41,7 @@ public sealed record ComputedAmount(
         "count" => (Times != 1 ? $"{Times} for each" : "the number of") + " matching permanent" + (Times != 1 ? "" : "s"),
         "greatest" => $"the greatest {Stat} among matching permanents",
         "total" => $"the total {Stat} of matching permanents",
+        Sagas.WhoControl => "the number of opponents who control a matching permanent", // D118
         "statOf" => $"{(Ref == "source" ? "this object's" : Ref == "triggerObject" ? "that creature's" : "its target's")} {Stat}",
         "destroyedThisWay" => "the number of permanents destroyed this way", // E9b
         "diceResult" => "the result", // 0.3.51 (706.2)
@@ -72,6 +73,7 @@ public static class Amounts
             "count" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Count() * a.Times,
             "total" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Sum(o => StatOf(o, a.Stat!, state, cards)),
             "greatest" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => (int?)StatOf(o, a.Stat!, state, cards)).Max() ?? 0,
+            Sagas.WhoControl => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => EffectHooks.DerivedController(o, state, cards)).Distinct().Count(p => p != c.Controller && state.Players[p].IsAlive), // D118
             "statOf" => Referenced(a, c, state, cards),
             "x" => OfX(a, c.X),
             _ => throw new InvalidOperationException($"computed amount kind '{a.Kind}' has no reader (loader should have rejected it)"),

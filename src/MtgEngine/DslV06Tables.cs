@@ -412,6 +412,8 @@ public sealed record V06Tables(
             ["sharesType"] = new("layer", new[] { "static" }, false,
                 new() { ["of"] = Sel("effectCount", true), ["with"] = Enum(new[] { "affected" }, true), ["times"] = Int(false, 1) },
                 Since: DslVocabulary.Batch7bSince, SupportedSince: DslVocabulary.Batch7bSince, CountFields: CostCountFields, CountOf: "permanent"),
+            [Sagas.WhoControl] = new("resolve", new[] { "effect" }, false, new() { ["of"] = Sel("effectCount", true) }, // D118: "the number of opponents who control ..."
+                Since: Sagas.Since, SupportedSince: Sagas.Since, ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
             ["greatest"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
                 Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
@@ -1077,7 +1079,7 @@ public sealed record V06Tables(
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" }, [LegendRule.Node] = new[] { "whileSourceRemains" }, [CantBeCountered.Node] = new[] { "whileSourceRemains" }, [LibraryTop.Cast] = new[] { "whileSourceRemains" }, [GraveyardStatic.Node] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         // D104 (704.5j): the `affected` of noLegendRule: `of`, `mode` and `controller` as given, and any of `optional`.
         ["legendRuleAffected"] = new Dictionary<string, object> { ["since"] = LegendRule.Since, ["nodes"] = new[] { LegendRule.Node }, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", ["optional"] = LegendRule.Optional },
-        ["classLevels"] = ClassLevels.Manifest, ["exileSelfCost"] = LibraryDepth.CostManifest, // D109 (717; 118)
+        ["classLevels"] = ClassLevels.Manifest, ["sagas"] = Sagas.Manifest, ["exileSelfCost"] = LibraryDepth.CostManifest, // D109 (717; 118)
         ["cardNeeds"] = LibraryTop.Manifest, // D110: a card that has this and not that is refused
         ["sneak"] = SneakField.Manifest, // D114
         ["wholeStatics"] = WholeStatics.Manifest, // D108: these nodes in exactly this form, a "$" string being a token of abilityShapes

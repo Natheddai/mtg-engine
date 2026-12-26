@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.80, ruling ENGINE-2026-12-26-chaos-dragon-wording: "attacks each combat if able", players a creature can't attack this combat, five kinds of wrong wording (schema v0.49, D117)
+## [Unreleased] — 0.3.81, ruling ENGINE-2026-12-25-classes-dice-sagas (row 4): Sagas, a price on attacking a player until their next turn (schema v0.49, D118)
+- Summon: Yojimbo: `reports/2026-12-26-REPORTSHA.md`.
+
+## 0.3.80, ruling ENGINE-2026-12-26-chaos-dragon-wording: "attacks each combat if able", players a creature can't attack this combat, five kinds of wrong wording (schema v0.49, D117)
 - Chaos Dragon; 40 cards read right: `reports/2026-12-26-313b495.md`.
 
 ## 0.3.79, ruling ENGINE-2026-12-26-stack-copies: a triggered ability copied, new targets for a spell or ability on the stack, a number added to a die roll, the copy of an Aura spell (schema v0.48, D116)

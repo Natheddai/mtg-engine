@@ -149,6 +149,7 @@ public sealed partial class GameEngine
                 return mv.NewObject.Zone == Zone.Battlefield ? $"{who} entered"
                     : mv.FromZone == Zone.Battlefield ? mv.NewObject.Zone == Zone.Graveyard && mv.LastKnown.Types?.Contains("Creature") == true ? $"{who} died" : $"{who} left the battlefield"
                     : mv.FromZone == Zone.Graveyard ? $"{who} left the graveyard" : null;
+            case CounterChangedEvent { Kind: Sagas.Counter }: return $"{NameFor(seat, q.SourceObjectId)} got a lore counter"; // D118
             case CardDrawnEvent dw: return $"{P(dw.PlayerIndex)} drew a card"; // never which card
             case StepAdvancedEvent st:
                 string? step = st.NewStep switch { TurnStep.Upkeep => "upkeep", TurnStep.End => "end step", TurnStep.Main1 or TurnStep.Main2 => "main phase", TurnStep.BeginningOfCombat => "combat", TurnStep.EndOfCombat => "end of combat", _ => null };

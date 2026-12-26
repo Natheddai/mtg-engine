@@ -63,6 +63,8 @@ public sealed class V06Checker
                 bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, AuraRules.FaceRefused));
             if (minor >= DslVocabulary.MinorOf(Planeswalkers.Since) && (Planeswalkers.IsOne(fd.RootElement) || Planeswalkers.IsOne(bd.RootElement)))
                 bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, Planeswalkers.FaceRefused)); // D107
+            if (minor >= DslVocabulary.MinorOf(Sagas.Since) && (Sagas.IsOne(fd.RootElement) || Sagas.IsOne(bd.RootElement)))
+                bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, Sagas.FaceRefused)); // D118
             return new V06Verdict(ff.Concat(bf).ToList());
         }
         if (!asMode && strictVocabulary && CastWaysShape.Of(card, minor) is { } ways) // D101: the card without its overload or flashback, and the overloaded spell
@@ -85,7 +87,7 @@ public sealed class V06Checker
             }
             return new V06Verdict(all);
         }
-        if (strictVocabulary && ClassLevels.Of(card, minor) is { } leveled) // D109 (717): judged as the card with every ability of every level
+        if (strictVocabulary && (ClassLevels.Of(card, minor) ?? Sagas.Of(card, minor)) is { } leveled) // D118 (715): a Saga as the card with its chapters as triggered abilities; D109 (717): judged as the card with every ability of every level
         {
             if (leveled.Error != null) return new V06Verdict(new[] { new V06Failure(leveled.Cause!, leveled.Error) });
             using var ld = JsonDocument.Parse(leveled.Judged!.ToJsonString());
@@ -1883,6 +1885,7 @@ public static partial class DslLoader
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         }
         if (ClassLevels.Of(c, minor)?.Marked is { } marked) { using var ld = JsonDocument.Parse(marked.ToJsonString()); c = ld.RootElement.Clone(); } // D109: the abilities of each level carry it
+        if (Sagas.Of(c, minor)?.Marked is { } saga) { using var sd = JsonDocument.Parse(saga.ToJsonString()); c = sd.RootElement.Clone(); } // D118: one triggered ability per chapter number
         var reduced = V06Checker.Reduce(c, asMode: asMode);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor, asMode: asMode);

@@ -83,6 +83,7 @@ public sealed record PlayerState(
     // "Their first noncreature spell each turn": the definition ids of the spells this player cast this turn, in order (an Adventure as what was
     // cast), folded from SpellCastEvent and cleared with SpellsCastThisTurn. Null when none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<string>? SpellIdsCastThisTurn = null
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<AttackTax>? AttackTaxes = null // D118 (508.1h): what each creature that attacks this player costs, and until whose turn; null: nothing
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;

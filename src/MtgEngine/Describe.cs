@@ -73,9 +73,16 @@ public static class Describe
         if (basicColors.Count > 0) o.Add((new(PartKind.IntrinsicMana, 0), "({T}: Add " + OrList(basicColors) + ".)"));
         if (def.Produces.HasValue && !def.ProducesIsIntrinsic) o.Add((new(PartKind.Produces, 0), "{T}: Add " + ManaLetter(def.Produces.Value) + "."));
         if (def.Replacements != null)
-            for (int i = 0; i < def.Replacements.Count; i++) if (!Planeswalkers.IsIntrinsic(def.Replacements[i])) o.Add((new(PartKind.Replacement, i), ReplacementSentence(def, def.Replacements[i], db)));
+            for (int i = 0; i < def.Replacements.Count; i++) if (!Planeswalkers.IsIntrinsic(def.Replacements[i]) && !Sagas.IsIntrinsic(def.Replacements[i])) o.Add((new(PartKind.Replacement, i), ReplacementSentence(def, def.Replacements[i], db)));
         var trs = def.Triggers ?? new List<TriggerDef>();
-        for (int i = 0; i < trs.Count; i++) o.Add((new(PartKind.Trigger, i), TriggerSentence(def, trs[i], db)));
+        for (int i = 0; i < trs.Count; i++)
+        {
+            int to = i; // D118: "II, III — ...": chapters that follow each other and say the same are printed as one, under the first
+            while (trs[i].Chapter > 0 && to + 1 < trs.Count && trs[to + 1].Chapter == trs[to].Chapter + 1 && TriggerWhat(def, trs[to + 1], db) == TriggerWhat(def, trs[i], db)) to++;
+            string own = TriggerSentence(def, trs[i], db);
+            o.Add((new(PartKind.Trigger, i), to == i ? own : string.Join(", ", trs.Skip(i).Take(to - i + 1).Select(t => Sagas.Roman(t.Chapter))) + own[own.IndexOf(" — ", StringComparison.Ordinal)..]));
+            i = to;
+        }
         if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
         {
             var ss = SpellSentence(def, db);
@@ -397,7 +404,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e) ?? AttackDuties.Text(e, name)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e) ?? AttackDuties.Text(e, name) ?? Sagas.Text(e)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -1204,6 +1211,7 @@ public static class Describe
     {
         if (t.IfChosen is { } chosen) return $"{chosen} — {TriggerSentence(def, t with { IfChosen = null }, db)}"; // D99 (607.2m)
         if (Hideaway.Keyword(t) is { } hidden) return hidden; // D110: as printed
+        if (t.Chapter > 0) return TriggerWhat(def, t, db) is { } says ? $"{Sagas.Roman(t.Chapter)} — " + EndSentence(char.ToUpperInvariant(says[0]) + says[1..]) : $"{Sagas.Roman(t.Chapter)} — {Marker}"; // D118 (715.2)
         string when = TriggerWhen(def, t, db);
         string? what = TriggerWhat(def, t, db);
         if (what == null || when.Contains(Marker)) return Marker;
@@ -1461,6 +1469,7 @@ public static class Describe
         string? phrase = a.Kind switch
         {
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
+            Sagas.WhoControl when a.Of != null => $"the number of opponents who control {ANoun(a.Of, false)}", // D118
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
             "discardedThisWay" => "the number of cards discarded this way", // E10

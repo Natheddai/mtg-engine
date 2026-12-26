@@ -32,6 +32,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PermanentGoadedEvent), "permanentGoaded")]
 [JsonDerivedType(typeof(CombatDamageWithheldEvent), "combatDamageWithheld")]
 [JsonDerivedType(typeof(AttackBarredEvent), "attackBarred")]
+[JsonDerivedType(typeof(AttackTaxedEvent), "attackTaxed")]
 [JsonDerivedType(typeof(ObjectMovedZoneEvent), "movedZone")]
 [JsonDerivedType(typeof(CardDrawnEvent), "drawn")]
 [JsonDerivedType(typeof(DrawAttemptedEmptyEvent), "drawEmpty")]
@@ -238,7 +239,11 @@ public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Condition = null) : GameEvent(Seq); // 0.3.37: a v0.6 intervening-if; 0.3.29: "you may"; 0.3.28: a chosen target's selector; 0.3.27: a triggered token; 0.3.26: a triggered pump; G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Condition = null) : GameEvent(Seq) // 0.3.37: a v0.6 intervening-if; 0.3.29: "you may"; 0.3.28: a chosen target's selector; 0.3.27: a triggered token; 0.3.26: a triggered pump; G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
+{
+    /// <summary>D118 (704.5s): the number of the chapter ability of a Saga that this is; 0 for every other ability.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public int Chapter { get; init; }
+}
 /// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
 public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
 public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken, AbilityEffects }
@@ -469,6 +474,7 @@ public static class EventApplier
             PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
             ClassLevelChangedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { ClassLevel = e.Level }) }, // D109
             PermanentGoadedEvent e => s.Objects.TryGetValue(e.ObjectId, out var go) ? s with { Objects = s.Objects.SetItem(e.ObjectId, go with { GoadedBy = go.GoadedBy | 1 << e.PlayerIndex }) } : s, // D105
+            AttackTaxedEvent e => s with { Players = s.Players.SetItem(e.Player, s.Players[e.Player] with { AttackTaxes = (s.Players[e.Player].AttackTaxes ?? ImmutableList<AttackTax>.Empty).Add(new AttackTax(e.Cost, e.UntilTurnOf)) }) }, // D118
             AttackBarredEvent e => s.Objects.TryGetValue(e.ObjectId, out var ao) ? s with { Objects = s.Objects.SetItem(e.ObjectId, ao with { AttackBar = new AttackBar(e.Players.Aggregate(
                 ao.AttackBar is { } had && had.TurnNumber == e.TurnNumber && had.Combat == e.Combat ? had.Players : 0, (bits, p) => bits | 1 << p), e.TurnNumber, e.Combat) }) } : s, // D117
             CombatDamageWithheldEvent e => s.Objects.TryGetValue(e.ObjectId, out var wo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, wo with { NoCombatDamageTurn = e.TurnNumber }) } : s, // D105
@@ -672,9 +678,11 @@ public static class EventApplier
     private static GameState ApplyTurnStarted(GameState s, TurnStartedEvent e)
     {
         var players = s.Players;
+        int ending = Goad.EndingMarks(s, e.ActivePlayer); // whose "until your next turn" is over (D105, D118)
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
+            if (pl.AttackTaxes is { } taxes) pl = pl with { AttackTaxes = taxes.RemoveAll(t => (ending & 1 << t.UntilTurnOf) != 0) is { IsEmpty: false } left ? left : null };
             players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, SpellIdsCastThisTurn = null, CantCastThisTurn = false, ExtraLandsThisTurn = 0, Mana = pl.Mana.HasTagged ? ManaPool.Empty : pl.Mana }); // E10 (514.2): "until end of turn" is over
             // 0.3.42 (§4)
         }
@@ -682,7 +690,7 @@ public static class EventApplier
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
         var objects = s.Objects; // D105 (701.15a): goaded "until your next turn"
         foreach (var id in s.Battlefield)
-            if (objects.TryGetValue(id, out var go) && go.GoadedBy != 0) objects = objects.SetItem(id, go with { GoadedBy = go.GoadedBy & ~Goad.EndingMarks(s, e.ActivePlayer) });
+            if (objects.TryGetValue(id, out var go) && go.GoadedBy != 0) objects = objects.SetItem(id, go with { GoadedBy = go.GoadedBy & ~ending });
         return s with
         {
             Objects = objects,
@@ -1052,7 +1060,7 @@ public static class EventApplier
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
         var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId, TargetSpec = e.TargetSpec, Optional = e.Optional, Condition = e.Condition,
-            SourceTransformStamp = e.Effect == CardEffect.Transform && s.Objects.TryGetValue(e.SourceObjectId, out var tso) ? tso.TransformCount + 1 : 0 }; // 0.3.38 (701.27g)
+            SourceTransformStamp = e.Effect == CardEffect.Transform && s.Objects.TryGetValue(e.SourceObjectId, out var tso) ? tso.TransformCount + 1 : 0, Chapter = e.Chapter }; // 0.3.38 (701.27g); D118
         return s with
         {
             NextStackId = s.NextStackId + 1,
