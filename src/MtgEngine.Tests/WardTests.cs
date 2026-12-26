@@ -17,7 +17,7 @@ public static class WardTests
         AnyCreature = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", PT22 = ",\"power\":2,\"toughness\":2", V = "0.42";
     private static string Card(string id, string cost, string types, string more, string abilities = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"" + cost + "\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
-    private static string Ward(string mana) => "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + mana + "\"}]}";
+    internal static string Ward(string mana) => "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + mana + "\"}]}";
     private static string Destroy(string target) => "{\"node\":\"destroy\",\"target\":" + target + "}";
     private static string Spell(string targets, string effect) => ",\"spell\":{\"targets\":\"" + targets + "\",\"effects\":[" + effect + "]}";
     internal static string SentinelFile => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/ward-esper-sentinel.json"));

@@ -156,6 +156,7 @@ internal static class LeaveForced
         ("ChooseManaMixRequest (trigger)", ManaMixTests.LeaveSetupMix), ("ChooseManaMixRequest (mana ability)", ManaMixTests.LeaveSetupAbilityMix), // D102
         ("ChooseModesRequest", ModesTests.LeaveSetupModes), ("TargetSelectionRequest (a mode's)", ModesTests.LeaveSetupModeTarget), ("GiftRequest", ModesTests.LeaveSetupGift), ("ChooseXRequest", XCostTests.LeaveSetupX), ("ChooseXRequest (ability)", XCostTests.LeaveSetupAbilityX), ("ChooseXRequest (resolution)", PayXTests.LeaveSetupPayX), /* D103 */ ("LibraryLookRequest (revealed)", XCostTests.LeaveSetupReveal), // D96
         ("TargetSelectionRequest (up to X)", XCostTests.LeaveSetupUpTo), ("ChooseCopyTargetsRequest (two targets)", XCostTests.LeaveSetupCopy), // D95 (601.2b-c)
+        ("ChooseCopyTargetsRequest (the original's, 115.7d)", StackCopyTests.LeaveSetupOriginal), ("ChooseCopyTargetsRequest (a trigger's copy)", StackCopyTests.LeaveSetupTrigger), ("ChooseCopyTargetsRequest (after a roll)", StackCopyTests.LeaveSetupRolled), // D116
         ("ChooseModesRequest (ability)", ModesTests.LeaveSetupAbilityModes), ("ChooseCopyTargetsRequest (a mode's)", ModesTests.LeaveSetupCopy),
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)
         ("ChooseWordRequest", BatchE8bTests.LeaveSetupWord), // E8b (W1): the chooser leaving skips it, anyone else is re-asked

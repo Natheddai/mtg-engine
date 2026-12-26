@@ -66,6 +66,15 @@ public static class LayerReadMemoTests
         }
     }
 
+    /// <summary>A question about a changed copy of an object ("what would it be with two more counters?") is answered for the copy: what was kept for the state's own object isn't its answer.</summary>
+    [MtgTest]
+    public static void Test_LayerReadMemo_ChangedCopyOfAnObject()
+    {
+        var eng = Game(90, new[] { (0, "lm_lord"), (0, "lm_grunt") }); var s = eng.State; var own = O(eng, One(eng, "lm_grunt", 0)); var copy = own with { PlusOneCounters = 2 };
+        string Says(GameObject o) => $"{EffectHooks.FullPower(o, s, eng.Cards)}/{EffectHooks.FullToughness(o, s, eng.Cards)}";
+        Assert.Equal("2/2", Says(own), "with the lord"); Assert.Equal("4/4", Says(copy), "two more counters"); Assert.Equal(Bypassed(() => Says(copy)), Says(copy), "as worked out anew"); Assert.Equal("2/2", Says(own), "itself, still"); Done(eng);
+    }
+
     // ------------------------------------------------------------------ inside one resolution, one check
     /// <summary>611.3a: "as long as you control an artifact". First it begins and ends inside one resolution. Then it begins in the resolution that deals 3
     /// damage: the creature is 4/4 when state-based actions are checked (704.3) and lives. Then it ends again: a 2/2 with 3 damage dies in that check.</summary>

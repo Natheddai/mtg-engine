@@ -497,11 +497,13 @@ public static partial class FuzzTests
             if (ccrPending!.RequestId != stagedChoose.Value.RequestId) throw new Exception("Staged choose request id mismatch.");
             if (ccrPending.PlayerIndex != stagedChoose.Value.PlayerIndex) throw new Exception("Staged choose player mismatch.");
             if (ccrPending.SourceStackId != stagedChoose.Value.CopiedStackId) throw new Exception("Staged choose stack id mismatch.");
-            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.CopiedStackId && st.Kind == StackItemKind.Spell))
+            bool anyKind = ccrPending.Current != null; // D116: a triggered or activated ability too; "Twincast" copies a spell only
+            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.CopiedStackId && (anyKind || st.Kind == StackItemKind.Spell)))
                 throw new Exception("Staged choose cites a spell no longer on the stack.");
-            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.TwincastStackId && st.Kind == StackItemKind.Spell))
+            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.TwincastStackId && (anyKind || st.Kind == StackItemKind.Spell)))
                 throw new Exception("Staged choose cites a resolving spell no longer on the stack.");
             if (ccrPending.Options.IsEmpty) throw new Exception("Staged choose carries no options.");
+            if (ccrPending.Current is { } present && (present.IsEmpty || present.Length != ccrPending.Count)) throw new Exception("Staged choose: the targets that may stay aren't the ones it counts (115.7d).");
         }
     }
 

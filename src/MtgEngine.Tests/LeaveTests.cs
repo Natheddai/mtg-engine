@@ -125,18 +125,32 @@ public static class LeaveTests
 
     /// <summary>A random copy-target answer: empty ("keep the old targets", ruling 2d60a72 F4) a quarter of the time.</summary>
     internal static ImmutableArray<Target> CopyPicks(GameEngine eng, ChooseCopyTargetsRequest cc, Random rng)
-        => rng.NextDouble() < 0.25 ? ImmutableArray<Target>.Empty
+        => rng.NextDouble() < 0.25 ? ImmutableArray<Target>.Empty : cc.Current is { } now ? NewPicks(eng, cc, now, rng)
             : cc.Options.OrderBy(_ => rng.Next()).Take(cc.Count ?? (cc.Mode != null ? 1 : eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired)).Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
 
+    /// <summary>115.7d: each target stays or changes; of several, each to one of the same player's (legal for "for each opponent" too).</summary>
+    private static ImmutableArray<Target> NewPicks(GameEngine eng, ChooseCopyTargetsRequest cc, ImmutableArray<Target> now, Random rng)
+    {
+        int? Whose(Target t) => t.Type == TargetType.Permanent && eng.State.Objects.TryGetValue(t.Id, out var o) ? EffectHooks.DerivedController(o, eng.State, eng.Cards) : null;
+        var picks = now.ToArray();
+        for (int i = 0; i < picks.Length; i++)
+        {
+            if (rng.NextDouble() < 0.3) continue;
+            var free = cc.Options.Select(o => new Target(o.Type, o.Id)).Where(t => !picks.Contains(t) && (picks.Length == 1 || Whose(t) == Whose(now[i]))).ToList();
+            if (free.Count > 0) picks[i] = free[rng.Next(free.Count)];
+        }
+        return picks.ToImmutableArray();
+    }
+
     /// <summary>Ruling 2d60a72 F2: a pending target, ability-target or copy-target request offers at least as many options as
-    /// it requires. Null if it does, else the failure text.</summary>
+    /// it requires (a target that may stay counts, legal or not: 115.7d). Null if it does, else the failure text.</summary>
     internal static string? TooFewOptions(GameEngine eng)
     {
         (int have, int need)? c = eng.Pending switch
         {
             TargetSelectionRequest t => (t.Options.Length, t.Mode != null ? 1 : eng.Cards.Get(t.DefinitionId).TargetsRequired),
             AbilityTargetsRequest a => (a.Options.Length, 1),
-            ChooseCopyTargetsRequest cc => (cc.Options.Length, cc.Count ?? eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired),
+            ChooseCopyTargetsRequest cc => (cc.Current is { } now ? now.Union(cc.Options.Select(o => new Target(o.Type, o.Id))).Count() : cc.Options.Length, cc.Count ?? eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired),
             _ => null,
         };
         return c is { } x && x.have < x.need ? $"{eng.Pending!.GetType().Name} for p{eng.Pending.PlayerIndex} offers {x.have} option(s), needs {x.need}" : null;
