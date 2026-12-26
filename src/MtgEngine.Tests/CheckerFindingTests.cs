@@ -37,4 +37,17 @@ public static class CheckerFindingTests
         foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray()) Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetRawText());
         Assert.Contains(res, "entering twice"); Assert.Contains(res, "driven with probe cf_dwarf");
     }
+
+    /// <summary>0.3.83 (review 5225ee1, Battle-Mad Ronin): a creature that must attack was still tapped from its own attack when the blocking combat came,
+    /// so the checker said it can't block. One that really can't block still fails.</summary>
+    [MtgTest]
+    public static void Test_Checker_MustAttack_StillBlocks()
+    {
+        string C(string id, string more) => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{1}{R}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":["
+            + "{\"kind\":\"keyword\",\"keyword\":\"bushido\",\"n\":2},{\"kind\":\"static\"," + more + ",\"affected\":{\"self\":true},\"duration\":\"whileSourceRemains\"}]}";
+        using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson("{\"schemaVersion\":\"0.49\",\"cards\":[" + C("cf_must", "\"static\":\"attacksIfAble\"") + "," + C("cf_cant", "\"static\":\"grantKeyword\",\"keyword\":\"cant_block\"") + "]}"));
+        var res = doc.RootElement.GetProperty("results").EnumerateArray().ToDictionary(r => r.GetProperty("card").GetString()!, r => (r.GetProperty("outcome").GetString(), r.GetProperty("reason").GetString()));
+        Assert.Equal("pass", res["cf_must"].Item1, res["cf_must"].Item2 ?? "");
+        Assert.True(res["cf_cant"].Item1 != "pass", "a creature that can't block still fails"); Assert.Contains(res["cf_cant"].Item2 ?? "", "cannot block");
+    }
 }

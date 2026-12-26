@@ -802,7 +802,7 @@ public static class CheckCard
             && eng.State.Battlefield.Contains(me) && EffectHooks.HasKeyword(meObj, Keywords.Defender, eng.State, eng.Cards); // the probe may be gone (a sacrificed token)
         if (blockedOrHurt && cantAttack && !blocks) throw new Exception("creature has a becomes-blocked/damage trigger but cannot attack");
         if (blockedOrHurt && !cantAttack && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: true);
-        if (blocks && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: false);
+        if (blocks && eng.State.Battlefield.Contains(me)) me = BlockedCombat(eng, me, attackerIsMine: false);
         if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.BeginningOfCombat)) // G1: FirstMainPhase
         {
             int t0 = eng.State.TurnNumber;
@@ -906,15 +906,16 @@ public static class CheckCard
 
     /// <summary>0.3.26: one combat in which <paramref name="me"/> (player 0's) and an opponent's grizzly meet: player 0 attacks with
     /// `me` and the grizzly blocks it, or the grizzly attacks and `me` blocks it. A creature that can't attack or block (or can't be
-    /// blocked by a grizzly) fails with a reason, like the attack driver.</summary>
-    private static void BlockedCombat(GameEngine eng, int me, bool attackerIsMine)
+    /// blocked by a grizzly) fails with a reason, like the attack driver. Returns the id of `me` afterwards (MeetInCombat).</summary>
+    private static int BlockedCombat(GameEngine eng, int me, bool attackerIsMine)
     {
         // 0.3.28 (compiler finding at 1f6416d): a creature with flying is blocked only by flying or reach (702.9b, 702.17b): the
         // opponent's deck carries Giant Spiders (reach) for it (FreshMine).
         bool flier = attackerIsMine && EffectHooks.HasKeyword(eng.State.Objects[me], Keywords.Flying, eng.State, eng.Cards);
         int bear = TestHelpers.SetupCreature(eng, 1, flier ? "giant_spider" : "grizzly");
-        if (attackerIsMine) MeetInCombat(eng, 0, me, bear, "creature has a becomes-blocked/is-dealt-damage trigger but cannot attack or be blocked");
-        else MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
+        if (!attackerIsMine) return MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
+        MeetInCombat(eng, 0, me, bear, "creature has a becomes-blocked/is-dealt-damage trigger but cannot attack or be blocked");
+        return me;
     }
 
     private static bool Menace(GameEngine eng, int attacker)
@@ -934,11 +935,24 @@ public static class CheckCard
     }
 
     /// <summary>0.3.26: player <paramref name="attackingPlayer"/> attacks the other player with <paramref name="attacker"/>, and
-    /// <paramref name="blocker"/> blocks it; combat runs to its end and the stack resolves.</summary>
-    private static void MeetInCombat(GameEngine eng, int attackingPlayer, int attacker, int blocker, string why)
+    /// <paramref name="blocker"/> blocks it; combat runs to its end and the stack resolves. Returns the blocker's id, a new one if it had to come back (400.7).</summary>
+    private static int MeetInCombat(GameEngine eng, int attackingPlayer, int attacker, int blocker, string why)
     {
         if (Menace(eng, attacker)) TestHelpers.SetupCreature(eng, 1 - attackingPlayer, "grizzly"); // 0.3.38 (702.111b): a second blocker
-        var dar = TestHelpers.SetupAttack(eng, attackingPlayer);
+        // TestHelpers.SetupAttack, in its two steps. 0.3.83 (Battle-Mad Ronin): a creature that attacks each combat if able (508.1d) attacked on its own turn and is
+        // still tapped, so it can't block (509.1a): it leaves and comes back untapped. Only an attack requirement taps the blocker here.
+        int t = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t + 2 && e.State.Step == TurnStep.Main1 && e.Pending is PriorityActionRequest);
+        if (eng.State.Objects.TryGetValue(blocker, out var bo) && bo.Zone == Zone.Battlefield && bo.Tapped)
+        {
+            eng.TestMoveObject(blocker, Zone.Exile);
+            blocker = eng.State.Objects.Values.Where(o => o.Zone == Zone.Exile && o.DefinitionId == bo.DefinitionId).Max(o => o.Id);
+            var before = eng.State.Battlefield;
+            eng.TestMoveObject(blocker, Zone.Battlefield);
+            blocker = eng.State.Battlefield.Except(before).First(id => eng.State.Objects[id].DefinitionId == bo.DefinitionId);
+            TestHelpers.ResolveAll(eng);
+        }
+        var dar = TestHelpers.PassToDeclare(eng, attackingPlayer);
         if (!dar.LegalAttackers.Any(o => o.CreatureId == attacker)) throw new Exception(why);
         var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, attackingPlayer,
             ImmutableArray.Create(new AttackAssignment(attacker, 1 - attackingPlayer))));
@@ -953,6 +967,7 @@ public static class CheckCard
         });
         if (!blockedIt) throw new Exception(why);
         TestHelpers.ResolveAll(eng);
+        return blocker;
     }
 
     /// <summary>E9a (Kíli, Puresteel Paladin): "whenever a [Dwarf or Equipment] enters", which no pool creature matches: two blank cards made to

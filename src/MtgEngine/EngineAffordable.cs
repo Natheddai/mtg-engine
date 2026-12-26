@@ -60,8 +60,12 @@ public sealed partial class GameEngine
     {
         if (cost.Hybrid != null) // 0.3.38: either half (107.4e); 0.3.42 (D77): a life half only within the payer's life (119.4)
             return cost.DistinctResolutions().Any(r => ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PaysWithUnits(pool, r.Cost, units));
-        int plain = 0; for (int c = 0; c < 6; c++) plain += Amount(pool, c);
-        if (plain + units.Count < cost.Total) return false;
+        return pool.Total + units.Count >= cost.Total && UnitsCoverColours(pool, cost, units);
+    }
+
+    /// <summary>The coloured part of <see cref="PaysWithUnits"/>, for a cost with no hybrid symbols: Hall's condition over the 63 colour sets.</summary>
+    private static bool UnitsCoverColours(ManaPool pool, ManaCost cost, IReadOnlyList<int> units)
+    {
         for (int mask = 1; mask < 64; mask++)
         {
             int need = 0, have = 0;
@@ -73,12 +77,50 @@ public sealed partial class GameEngine
         return true;
     }
 
+    /// <summary>TEST-ONLY ablation (0.3.83): every combination of the sources' variants is tried, as before 0.3.83 (v variants on n sources: v^n).</summary>
+    [ThreadStatic] internal static bool TestEveryVariant;
+
     /// <summary>Whether the pool plus every source in <paramref name="use"/> (each used once, any variant) pays the cost.</summary>
     private static bool Feasible(ManaPool pool, ManaCost cost, IReadOnlyList<PlanSource> use, int life = 0)
     {
         if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted); // 0.3.38: callers pass a spell's legal piles already flattened
         var units = use.Where(s => s.Simple).Select(s => s.UnitMask).ToList();
         var complex = use.Where(s => !s.Simple).ToList();
+        if (complex.Count == 0) return PaysWithUnits(pool, cost, units, life);
+        if (TestEveryVariant) return PaysTryingEveryVariant(pool, cost, units, complex, life);
+        if (cost.Hybrid == null) return PaysWithComplex(pool, cost, units, complex);
+        return cost.DistinctResolutions().Any(r => ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PaysWithComplex(pool, r.Cost, units, complex)); // as PaysWithUnits
+    }
+
+    /// <summary>0.3.83: <see cref="Feasible"/> with sources that make more than one mana, for a cost with no hybrid symbols. Exact, source by source:
+    /// what counts of the mana made so far is how much of each colour the cost still asks for it covers (more of a colour than its symbols pays
+    /// generic only) and the total, where more is never worse. So for each covered part only the greatest total is kept: at most the product of
+    /// (symbols + 1) over the colours, however many sources there are. Trying every combination took 10^10 steps for ten Treasures under Goldspan
+    /// Dragon.</summary>
+    private static bool PaysWithComplex(ManaPool pool, ManaCost cost, List<int> units, List<PlanSource> complex)
+    {
+        if (pool.Total + units.Count + complex.Sum(s => s.Variants.Max(v => v.Produced.Total)) < cost.Total) return false;
+        ManaPool Covered(ManaPool p) => new(Math.Min(p.White, cost.White), Math.Min(p.Blue, cost.Blue), Math.Min(p.Black, cost.Black),
+            Math.Min(p.Red, cost.Red), Math.Min(p.Green, cost.Green), Math.Min(p.Colorless, cost.Colorless));
+        var reached = new Dictionary<ManaPool, int> { [Covered(pool)] = pool.Total };
+        foreach (var s in complex)
+        {
+            var next = new Dictionary<ManaPool, int>();
+            void Reach(ManaPool made, int total) { var k = Covered(made); if (!next.TryGetValue(k, out int t) || t < total) next[k] = total; }
+            foreach (var (made, total) in reached)
+            {
+                foreach (var v in s.Variants) Reach(Plus(made, v.Produced), total + v.Produced.Total);
+                if (s.Taps is not int own) continue;
+                Reach(made, total + 1); // tapped to pay instead (702.51a): one generic, or one symbol of a colour it may pay for
+                for (int c = 0; c < 6; c++) if ((own & (1 << c)) != 0) Reach(Plus(made, One(ColorOrder[c], 1)), total + 1);
+            }
+            reached = next;
+        }
+        return reached.Any(r => r.Value + units.Count >= cost.Total && UnitsCoverColours(r.Key, cost, units));
+    }
+
+    private static bool PaysTryingEveryVariant(ManaPool pool, ManaCost cost, List<int> units, List<PlanSource> complex, int life)
+    {
         bool Rec(int i, ManaPool p)
         {
             if (i == complex.Count) return PaysWithUnits(p, cost, units, life);
@@ -91,6 +133,10 @@ public sealed partial class GameEngine
         }
         return Rec(0, pool);
     }
+
+    /// <summary>TEST-ONLY: <see cref="Feasible"/> for sources given as what each may make and, if it can be tapped to pay, the colours it may pay for.</summary>
+    internal static bool TestFeasible(ManaPool pool, ManaCost cost, IEnumerable<(int? Taps, ImmutableArray<ManaPool> Makes)> sources, int life)
+        => Feasible(pool, cost, sources.Select((s, i) => new PlanSource(i, s.Makes.Select(m => new PlanVariant(PriorityActionType.ActivateAbility, 0, m, null)).ToImmutableArray()) { Taps = s.Taps }).ToList(), life);
 
     /// <summary>The seat's offered mana sources (ruling f6653ff item 3; 0.3.40, D75): plain mana abilities (ActivateManaAbility) and
     /// offered, payable ActivateAbility mana abilities whose total cost is zero, whose costs are only {T} and/or sacrificing their own
