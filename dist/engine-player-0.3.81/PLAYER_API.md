@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.34.0)
+# Player surface (`PlayerApi` 1.35.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -679,6 +679,14 @@ No new request and no new field.
 - **`AttackerOption.CanAttackPlayerIndices` and `Planeswalkers`** leave out the players this creature can't attack in this combat, and the planeswalkers they control. They can differ from one creature to the next. An attack that isn't offered is refused with 508.1c, and the same question stands.
 - **A bot** must take its attacks from the offered places of each creature, not from the list of all opponents.
 - The event `attackBarred` (public) names the creature and the players.
+
+## 4zd. Sagas, and a price on attacking a player (1.35.0; D118)
+
+No new request.
+- **`SeatView.AttackTaxes`** (null, and left out of the JSON, while there are none): one `AttackTaxView(Cost, UntilTurnOf)` for each effect that says "creatures can't attack you unless their controller pays": what each attacking creature costs, and whose next turn ends it. They add up. Permanents with such a static ability (Ghostly Prison) are not in it, as before; `AttackerOption.AttackCosts` has the full price of each offered place, these included.
+- **Lore counters** are in `PermanentView`'s counters under `lore`. Each chapter goes on the stack as an ability named after it ("Summon: Yojimbo chapter II").
+- Chapters that trigger together, also with other triggers of that moment, come as the usual `TriggerOrderRequest`; targets as the usual `AbilityTargetsRequest`.
+- The event `attackTaxed` (public) names the player, the price and whose turn ends it.
 
 ## 5. Runner checks without `State`
 ```csharp
