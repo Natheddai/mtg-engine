@@ -477,6 +477,7 @@ public static class V06GridTests
     // ------------------------------------------------------------------ helpers
     public static string RepoFile(string rel)
     {
+        if (TestHelpers.EmbeddedOnly) throw new InvalidOperationException($"check-card reads only its argument (D0), not {rel}"); // so a check run inside the repo fails as the published one would
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, rel))) return Path.Combine(dir.FullName, rel);

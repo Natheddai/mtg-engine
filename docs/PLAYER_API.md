@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.32.0)
+# Player surface (`PlayerApi` 1.33.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -661,6 +661,16 @@ Every new field is null or false, and left out of the JSON, unless one of these 
 - **`AlternativeCostRequest` option `sneak`** (702.190a): only in your own declare blockers step, when you control an unblocked attacking creature. It is asked only if there is another way to cast the card at that moment (a flash permission); otherwise the offer itself is the sneak cast.
 - **`AbilityCostChoiceRequest.CostKind` `return`**: which unblocked attacker goes back to its owner's hand, when there are several. The spell isn't cast yet: cancel takes it back.
 - **A bot** that casts any affordable offer will now also be offered sneak in its declare blockers step, and answers `return` as it answers `tap`: any option is legal.
+
+## 4zb. New targets for what is on the stack, a number added to a roll (1.33.0; D116)
+
+- **`ChooseCopyTargetsRequest`** is now also asked by Strionic Resonator (for the copy of an ability) and Wyll's Reversal (for a copy, or for the spell or ability itself).
+  - **`Original`** (left out of the JSON when false): true when the new targets are for the spell or ability itself, false for a copy of it. Tell the player which: after a 15 or more Wyll's Reversal asks both, one after the other.
+  - **`Current`** (null where a spell copies a spell, as before): the present targets, in order. **An empty answer keeps them all.** Otherwise name as many as `Current` has, place by place; naming the same one again in its place keeps it, also when it isn't in `Options` (it may be illegal by now). `Options` may hold fewer than `Current`.
+  - One request for each word "target" that something else could be chosen for; no request when there is nothing else.
+- **Abilities on the stack as targets**: the offers of these cards list `TargetType.StackItem` options for abilities too, with "ability of [card]" in the description.
+- **A roll** may have a number added to it (706.2); the history line and `DiceRolledEvent.Added` give it apart from what the die showed.
+- **A bot** that answers these requests with no targets keeps everything as it was, which is always legal.
 
 ## 5. Runner checks without `State`
 ```csharp

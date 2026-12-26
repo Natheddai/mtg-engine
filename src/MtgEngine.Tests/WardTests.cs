@@ -40,7 +40,7 @@ public static class WardTests
         Card("w_tally", "{0}", "Enchantment", "", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"leavesBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Artifact\"],\"controller\":\"you\"}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":" + You + "}]}"),
     };
     private static CardDatabase? _db;
-    internal static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => TestHelpers.EmbeddedOnly ? throw new InvalidOperationException("check-card reads only its argument (D0): this database reads shape files") : _db ??= Build();
     private static CardDatabase Build()
     {
         var all = BatchE8aTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

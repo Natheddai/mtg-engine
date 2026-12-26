@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.78, ruling ENGINE-2026-12-25-slow-boards: big boards at a normal pace (D115), Mask of Memory's trigger is the Mask's own (no schema change)
+## [Unreleased] — 0.3.79, ruling ENGINE-2026-12-26-stack-copies: a triggered ability copied, new targets for a spell or ability on the stack, a number added to a die roll, the copy of an Aura spell (schema v0.48, D116)
+- Strionic Resonator, Wyll's Reversal: `reports/2026-12-26-REPORTSHA.md`.
+
+## 0.3.78, ruling ENGINE-2026-12-25-slow-boards: big boards at a normal pace (D115), Mask of Memory's trigger is the Mask's own (no schema change)
 - What the layers and a seat's known cards say is worked out once for each state: `reports/2026-12-26-168befb.md`.
 
 ## 0.3.77, ruling ENGINE-2026-12-25-monarch-sneak: what a leaving player still controlled, the monarch, finality counters, casts from the graveyard, sneak (schema v0.47, D111 to D114)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using MtgEngine;
 using static MtgEngine.Tests.CombatCards;
@@ -423,4 +424,15 @@ public static class StackCopyTests
     internal static GameEngine LeaveSetupOriginal() { var eng = Game(4, new[] { (2, "w_bear"), (3, "w_bear") }, "w_kill", Swat); CastFree(eng, 1, "w_kill", One(eng, "w_bear", 2)); CastFree(eng, 0, Swat, eng.State.Stack[^1].StackId); Ask(eng); return eng; }
     internal static GameEngine LeaveSetupTrigger() { var eng = Game(4, new[] { (0, Strionic), (1, "w_bear"), (2, "w_bear"), (3, "w_bear") }, Tap); int t = Trig(eng, 0, Tap, One(eng, "w_bear", 1), One(eng, "w_bear", 2), One(eng, "w_bear", 3)); Copy(eng, t); Ask(eng); return eng; }
     internal static GameEngine LeaveSetupRolled() { var eng = Game(4, new[] { (0, "s_pot") }, Foe, Twist); int t = Trig(eng, 1, Foe, P(0)); CastFree(eng, 0, Twist, t); Choose(eng, P(2)); Ask(eng); return eng; }
+
+    /// <summary>D0: the published check-card reads no file but its argument, so the check of these two cards may not take its board from shape files.</summary>
+    [MtgTest]
+    public static void Test_StackCopy_PublishedCheckReadsNoFile()
+    {
+        var docs = new[] { "strionic-resonator", "wylls-reversal" }.Select(n => File.ReadAllText(V06GridTests.RepoFile($"src/MtgEngine.Tests/data/shapes/stackcopy-{n}.json"))).ToList();
+        bool was = TestHelpers.EmbeddedOnly;
+        TestHelpers.EmbeddedOnly = true;
+        try { foreach (var d in docs) { string r = CheckCard.RunJson(d); Assert.True(r.Contains("\"outcome\": \"pass\""), r); } }
+        finally { TestHelpers.EmbeddedOnly = was; }
+    }
 }
