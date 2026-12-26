@@ -35,7 +35,7 @@ public sealed partial class GameEngine
                 if (rs.Node == "attackCost" && rs.Cost != null && (!planeswalker || rs.Player == Planeswalkers.Covers || Planeswalkers.Off(Planeswalkers.Ablation.YouCoversThem)))
                     for (int n = rs.Per == null ? 1 : CountMatching(rs.Per, id, defender); n > 0; n--) total = Costs.Add(total, rs.Cost); // E10 (508.1h): "{X}, where X is the number of ..."
         }
-        return total;
+        return PlusAttackTaxes(total, defender, planeswalker); // D118
     }
 
     /// <summary>508.1h: the declaration's total, locked in when it is asked for.</summary>

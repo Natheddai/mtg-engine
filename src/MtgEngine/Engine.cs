@@ -1798,7 +1798,8 @@ public sealed partial class GameEngine
     internal void TestSetCounters(int objectId, int count, string? kind = null)
     {
         if (State.IsGameOver) return;
-        Append(new CounterChangedEvent(0, objectId, count, kind));
+        int lore = LoreOn(objectId);
+        DetectChapters(objectId, lore, Append(new CounterChangedEvent(0, objectId, count, kind)).Seq);
         Pending = null;
         AutoAdvance();
     }
@@ -2048,7 +2049,7 @@ public sealed partial class GameEngine
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
         var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn, Ability = ability == null ? null : Cards.TriggerRefOf(ability, defId), Cause = cause }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn, Chapter = ability?.Chapter ?? 0, Ability = ability == null ? null : Cards.TriggerRefOf(ability, defId), Cause = cause }));
         if (oncePerTurn != null && !TestTriggerLimitBeforeExtra) return; // INT-56: Bifur raises how many times it would trigger; its own limit still leaves one
         if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
         // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
@@ -2267,6 +2268,7 @@ public sealed partial class GameEngine
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
                 tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: isEnter ? tr.Pump : StampLeftHost(tr.Pump, mv), tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv), ability: tr);
         }
+        if (mv.NewObject.Zone == Zone.Battlefield && mode != EnterMode.SkipEnter) DetectChapters(mv.NewObject.Id, 0, mv.Seq); // D118 (715.3a): the lore counters it entered with
     }
 
     /// <summary>The state a departing object's own triggers look back at (603.10a): S0 of its batch or group, else the state just before its move.</summary>
@@ -2301,6 +2303,7 @@ public sealed partial class GameEngine
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
                 tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
         }
+        DetectChapters(entered.Id, 0, enterSeq); // D118
     }
 
     private void DetectDrawTriggers(int player, int drawSeq)
@@ -2963,7 +2966,7 @@ public sealed partial class GameEngine
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional, q.Condition));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional, q.Condition) { Chapter = q.Chapter });
     }
 
     /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 601.2c, 603.3d, 115.1d): a trigger's target groups, asked in order, when it
@@ -4140,6 +4143,7 @@ public sealed partial class GameEngine
         if (!next.HasValue) { AdvanceTurn(); return; }
         var sev = (StepAdvancedEvent)Append(new StepAdvancedEvent(0, next.Value));
         EndPermissionsAtEndStep(); // D99 (500.4): before anything triggers
+        PutTurnLoreCounters(); // D118 (505.4): before anything triggers, so chapters and what this step sets off are put on the stack together
         FireDueDelayed(sev.Seq);
         FireStepTriggers(sev.Seq, next.Value);
     }
@@ -4289,11 +4293,12 @@ public sealed partial class GameEngine
         var ruleOrder = new List<int>(); // gathering order (f, g, j): only the OnePerPass ablation reads it
         void Gather(int id, string reason) { if (moveRule.TryAdd(id, reason)) ruleOrder.Add(id); }
         // 704.5f: toughness 0 or less (indestructible does not prevent this).
-        bool walkers = Cards.AnyPlaneswalker; // D108
+        bool walkers = Cards.AnyPlaneswalker, sagas = Cards.AnySaga; // D108, D118
         foreach (var id in s0.Battlefield)
         {
             if (!s0.Objects.TryGetValue(id, out var o)) continue;
             if (walkers && IsPlaneswalker(o) && Planeswalkers.LoyaltyOf(o) == 0) Gather(id, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
+            if (sagas && o.Counters != null && SagaIsOver(o)) Gather(id, "704.5s: sacrificed after its last chapter"); // D118
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
         }

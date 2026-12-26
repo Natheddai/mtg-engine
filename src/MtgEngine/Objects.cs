@@ -148,6 +148,8 @@ public sealed record StackItem(
 {
     /// <summary>601.2b, 602.2b (D95): the modes, their targets and the promised opponent. Targets holds the same targets in one list.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CastChoices? Choices { get; init; }
+    /// <summary>D118 (704.5s): the number of the chapter ability of a Saga that this is; 0 for everything else, also for a copy of one, which never triggered (707.10).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Chapter { get; init; }
 }
 
 /// <summary>509.1c: every creature <paramref name="Player"/>'s opponents control blocks <paramref name="AttackerId"/> this turn if able.</summary>
@@ -216,6 +218,7 @@ public sealed record QueuedTrigger(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerRef? Ability = null // D102: which ability of which card this is, for the ordering question only
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? Cause = null // D102: the objects a watcher saw ("whenever a creature you control dies"), for the ordering question only
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Chapter = 0 // D118 (704.5s): the number of the chapter ability of a Saga that this is
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>

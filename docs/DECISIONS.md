@@ -122,6 +122,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D115 | 0.3.78, slow big boards | What the layer module works out in one state is kept beside that state, for its own objects only, and never carried to the next one; an effect knows its layer from the moment it is made |
 | D116 | 0.3.79, copies on the stack | A copy of an ability is its own event, not a trigger or an activation; new targets are one event with the whole final set, judged for the controller of what they are for; a copy of an Aura spell becomes a token without being "created" |
 | D117 | 0.3.80, attack duties | An own "attacks each combat if able" is one more requirement beside goad; whom a creature can't attack is one mark on it that names its combat; restrictions are taken out before requirements are counted |
+| D118 | 0.3.81, Sagas | A chapter is a trigger with a number, found where lore counters are put; the number travels to the stack, so 704.5s asks the stack and the queue; an attack tax from an effect is kept with the player |
 | D114 | 0.3.77, sneak | a way to pay with its own timing; the returned creature is a cost, and what it attacked is noted before it leaves |
 | D100 | 0.3.66, casting while resolving | A cast made during a resolution carries the staged run: a cancel goes back to its question, and the rest of the list rides the cast's own tails; one helper says what can be cast, for the offer and the answer; a gone source's colours are kept in its last known information; identical hybrid symbols are listed once per count |
 | D99 | 0.3.65, play from exile | One permission store and one helper for the offer, the cast and the land play; when a permission ends is decided at each cleanup or end step, never worked out ahead; "those cards" travel in a link of their own; a chosen word filters which abilities exist |
@@ -1373,3 +1374,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   its controller ties with them.
   (5) **Places at a planeswalker that only so many can attack** (D108) are now shared among creatures with any requirement, those with the most first; before, only goaded ones were counted.
   Limits: `attacksIfAble` for the source only and without a condition; no "attacks that player if able" and no "can't attack" outside this shape.
+- 2026-12-26 (0.3.81) — **D118.** *Sagas, and Summon: Yojimbo (ruling ENGINE-2026-12-25-classes-dice-sagas, row 4).*
+  (1) **A chapter is a triggered ability with a number.** The card file names chapters by number and never a lore counter: the entry with one (715.3a), the turn's counter (505.4) and the sacrifice (704.5s) are rules, given to
+  every card with chapters. `lore` stays refused in ordinary counter words.
+  (2) **Chapters are found where counters are put**, whoever puts them: every chapter above the old number, up to the new one (715.2b), queued together. Removing counters finds nothing.
+  (3) **The turn's counter** goes on before anyone gets priority and doesn't use the stack, so chapters and "at the beginning of your first main phase" are put on the stack together, ordered by their controller (603.3b).
+  (4) **The number is on the queued trigger and on the stack object.** A Saga at its last chapter stays while one of its own chapters, any of them, is in either place. A copy of a chapter ability wasn't triggered (707.10): its
+  number is 0 and it keeps nothing.
+  (5) **Chapters are read from the abilities it has now.** Without any it gets no counter and isn't sacrificed.
+  (6) **The attack tax is a fact about the player** (`PlayerState.AttackTaxes`), not a mark on creatures or a static of the Saga: it covers creatures that come later (611.2c), outlives its source, and is on the player only,
+  not on their planeswalkers. It ends as that player's next turn begins, or would have begun (800.4m). It adds to other costs (508.1h).
+  Limits: read ahead, removing a lore counter, Sagas with another face (O-85); this tax with "until your next turn" only.

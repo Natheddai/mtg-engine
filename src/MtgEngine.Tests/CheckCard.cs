@@ -532,7 +532,7 @@ public static class CheckCard
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
-        if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry;
+        if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me);
         var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.
@@ -576,7 +576,7 @@ public static class CheckCard
         }
         string what = def.IsPlaneswalker ? $"smoke scenario completed (cast, {order.Count} loyalty abilities); state valid" : !equip ? "smoke scenario completed (cast, activate); state valid"
             : equips.Count > 1 ? $"smoke scenario completed (cast, equip x{equips.Count}); state valid" : "smoke scenario completed (cast, equip); state valid";
-        return what + entry;
+        return what + entry + SmokeChapters(eng, def, me);
     }
 
     /// <summary>0.3.38 (K5, ruling 41a321a-double-strike): a mana ability that adds one mana of a chosen colour resolves at once
@@ -847,7 +847,7 @@ public static class CheckCard
         // Every non-conditional trigger (or satisfied condition) must have been placed by now.
         foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
         {
-            if (t.Source != null) continue; // E1: watcher triggers are driven by SmokeWatchers below
+            if (t.Source != null || t.Chapter > 0) continue; // E1: watcher triggers are driven by SmokeWatchers below; D118: chapters by SmokeChapters
             if (t.DelayedUntilStep.HasValue)
             {
                 if (!eng.Log.OfType<DelayedTriggerCreatedEvent>().Any(e => e.Delayed.DefinitionId == def.Id))
@@ -860,6 +860,7 @@ public static class CheckCard
         string storyNote = OpenStory(eng, db, def, me); // E8a: gates closed before the enduring story, open after it
         string staticNote = storyNote + ((def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) + ValidateGraveyardStatics(db, eng, def, me) : "");
         string replNote = (def.Replacements != null && def.Replacements.Count > 0) ? ValidateReplacements(db, eng, def, me) : "";
+        replNote += SmokeChapters(eng, def, me);
         Validate(eng);
         string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
         return "smoke scenario completed; state valid" + staticNote + replNote + watchNote + EvaluateTriggerExpect(eng, def, expectRaw);
@@ -872,6 +873,19 @@ public static class CheckCard
     {
         var mine = eng.Log.OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == defId).Select(e => e.Trigger.TriggerId).ToHashSet();
         return eng.Log.OfType<TriggerDroppedEvent>().Any(d => mine.Contains(d.TriggerId) && d.Reason.Contains("603.3d", StringComparison.Ordinal));
+    }
+
+    /// <summary>D118: a Saga gets its lore counters one by one: each chapter triggers (or had no target, 603.3d) and, once the last one has left the stack, the Saga is sacrificed (704.5s).</summary>
+    private static string SmokeChapters(GameEngine eng, CardDefinition def, int me)
+    {
+        var chapters = (def.Triggers ?? new List<TriggerDef>()).Where(t => t.Chapter > 0).Select(t => t.Chapter).OrderBy(n => n).ToList();
+        if (chapters.Count == 0) return "";
+        for (int n = 2; n <= chapters[^1] && eng.State.Objects.TryGetValue(me, out var o); n++)
+            if (NamedCounters.CountOf(o, Sagas.Counter) < n) { eng.TestSetCounters(me, n, Sagas.Counter); TestHelpers.ResolveAll(eng); }
+        var queued = eng.Log.OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == def.Id).Select(e => e.Trigger.Chapter).ToHashSet();
+        foreach (int n in chapters) if (!queued.Contains(n)) throw new Exception($"chapter {Sagas.Roman(n)} never triggered");
+        if (eng.State.Battlefield.Contains(me)) throw new Exception("the Saga was not sacrificed after its last chapter");
+        return $"; {chapters.Count} chapters, then sacrificed";
     }
 
     /// <summary>TEST-ONLY ablation (CheckCardAmountTests): the expected amount is the card's fixed EffectValue (the 0.3.26 bug).</summary>

@@ -332,6 +332,9 @@ public sealed class ManifestOracle
             && faces.EnumerateArray().Any(f => OwnEnchants(f, Str(ens, "keyword")!).Count > 0)) Bad("Unimplemented"); // D98
         if (V.TryGetProperty("planeswalkers", out var pws) && InVersion(pws) && !pws.GetProperty("dfcFace").GetBoolean()
             && faces.EnumerateArray().Any(f => Strings(f, "types", true)?.Contains(Str(pws, "type")!) == true)) Bad("Unimplemented"); // D107
+        if (V.TryGetProperty("sagas", out var sgs) && InVersion(sgs) && !sgs.GetProperty("dfcFace").GetBoolean()
+            && faces.EnumerateArray().Any(f => Strings(f, "subtypes", true)?.Any(s => NormSub(s) == Str(sgs, "subtype")) == true
+                || Prop(f, "abilities", out var fa) && fa.ValueKind == JsonValueKind.Array && fa.EnumerateArray().Any(a => Str(a, "kind") == Str(sgs, "kind")))) Bad("Unimplemented"); // D118
         foreach (var face in new[] { front, back }) { using var fd = JsonDocument.Parse(face.ToJsonString()); Card(fd.RootElement.Clone()); }
         return true;
     }
@@ -386,9 +389,39 @@ public sealed class ManifestOracle
         return false;
     }
 
+    /// <summary>Manifest v06.sagas (D118): a Saga is judged as the card in which each chapter is `judgedAs` with its effects, and without the Saga subtype. True: refused here.</summary>
+    private bool SagaCard(ref JsonElement c)
+    {
+        if (!V.TryGetProperty("sagas", out var m) || !InVersion(m) || c.ValueKind != JsonValueKind.Object) return false;
+        bool Chapter(JsonElement a) => Str(a, "kind") == Str(m, "kind");
+        bool IsSaga(JsonElement s) => s.ValueKind == JsonValueKind.String && NormSub(s.GetString()!) == Str(m, "subtype");
+        bool saga = Prop(c, "subtypes", out var st) && st.ValueKind == JsonValueKind.Array && st.EnumerateArray().Any(IsSaga);
+        var abs = Prop(c, "abilities", out var ab) && ab.ValueKind == JsonValueKind.Array ? ab.EnumerateArray().ToList() : new List<JsonElement>();
+        if (!saga && !abs.Any(Chapter)) return false;
+        bool No(string cause) { Bad(cause); return true; }
+        if (!saga) return No("Constraint");
+        if (!abs.Any(Chapter)) return No("Unimplemented");
+        var flat = new System.Text.Json.Nodes.JsonArray(); int next = m.GetProperty("firstChapter").GetInt32();
+        System.Text.Json.Nodes.JsonNode? N(JsonElement e) => System.Text.Json.Nodes.JsonNode.Parse(e.GetRawText());
+        foreach (var a in abs)
+        {
+            if (!Chapter(a)) { flat.Add(N(a)); continue; }
+            if (a.EnumerateObject().Any(f => !Has(m.GetProperty("fields"), f.Name))) return No("Structure");
+            if (!Prop(a, Str(m, "numbers")!, out var ns) || ns.ValueKind != JsonValueKind.Array || ns.GetArrayLength() == 0) return No("Structure");
+            if (!Prop(a, "effects", out var ef) || ef.ValueKind != JsonValueKind.Array) return No("Structure");
+            foreach (var v in ns.EnumerateArray()) if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n) || n != next++) return No("Parameter");
+            var one = N(m.GetProperty("judgedAs"))!; one["effects"] = N(ef); flat.Add(one);
+        }
+        var o = N(c)!.AsObject(); o["abilities"] = flat;
+        o["subtypes"] = new System.Text.Json.Nodes.JsonArray(st.EnumerateArray().Where(s => !IsSaga(s)).Select(N).ToArray());
+        using var d = JsonDocument.Parse(o.ToJsonString()); c = d.RootElement.Clone();
+        return false;
+    }
+
     private void Card(JsonElement c)
     {
         if (ClassCard(ref c)) return; // D109
+        if (SagaCard(ref c)) return; // D118
         if (V.TryGetProperty("cardNeeds", out var cn) && InVersion(cn) && c.ValueKind == JsonValueKind.Object && Prop(c, "abilities", out var cab) && cab.ValueKind == JsonValueKind.Array) // D110: this ability only on a card with that one
         {
             bool Has1(string kind, string name) => cab.EnumerateArray().Any(a => a.ValueKind == JsonValueKind.Object && (kind == "static" ? Str(a, "static") == name

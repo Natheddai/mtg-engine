@@ -218,7 +218,7 @@ public sealed partial class GameEngine
         else if (item.Kind == StackItemKind.Spell) AppendSpellCopy(st.PlayerIndex, item, targets, byMode);
         else // 707.10, 707.10b: the same ability, from the same source, under the copy's controller; never activated or triggered, so nothing makes it "trigger an additional time" (603.2d)
             for (int more = StackCopies.Off(StackCopies.Ablation.CountsAsTrigger) ? EffectHooks.ExtraTriggers(item.SourceObjectId, State, Cards) : 0; more >= 0; more--)
-                Append(new AbilityCopiedEvent(0, WithTargetsOf(item, targets, byMode, seats) with { StackId = State.NextStackId, ControllerIndex = StackCopies.Off(StackCopies.Ablation.KeepsController) ? item.ControllerIndex : st.PlayerIndex }, item.StackId));
+                Append(new AbilityCopiedEvent(0, WithTargetsOf(item, targets, byMode, seats) with { StackId = State.NextStackId, Chapter = 0, ControllerIndex = StackCopies.Off(StackCopies.Ablation.KeepsController) ? item.ControllerIndex : st.PlayerIndex }, item.StackId));
         return RunTail(st.Tail, null);
     }
 

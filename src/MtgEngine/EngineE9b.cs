@@ -105,7 +105,10 @@ public sealed partial class GameEngine
         var more = ids.SelectMany(id => KindsOn(State.Objects[id]).Take((TestE9bAblation & E9bAblation.OneKindOnly) != 0 ? 1 : int.MaxValue)
                 .Select(k => (GameEvent)NamedCounters.Changed(State.Objects[id], k, NamedCounters.CountOf(State.Objects[id], k) + 1)))
             .Concat(who.Select(p => new PlayerCounterChangedEvent(0, p, "poison", State.Players[p].PoisonCounters + 1))).ToList();
-        foreach (var ev in more) Append(ev);
+        var lore = ids.Select(id => (Id: id, Before: LoreOn(id))).ToList(); // D118 (715.2b)
+        int seq = 0;
+        foreach (var ev in more) seq = Append(ev).Seq;
+        foreach (var (id, before) in lore) DetectChapters(id, before, seq);
         RunTail(ec.Next, null);
         if (Pending != null || Paused()) return SubmitResult.Success();
         AutoAdvance();

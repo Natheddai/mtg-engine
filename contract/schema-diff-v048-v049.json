@@ -4,8 +4,17 @@
   "requiredBump": "minor",
   "actualBump": "minor",
   "additions": [
+    "enum #/$defs/amount/oneOf/1/properties/kind/enum: \u002BopponentsWhoControl",
+    "enum #/$defs/effectV06/properties/node/enum: \u002BattackCost",
     "enum #/$defs/effectV06/properties/node/enum: \u002BcantAttack",
-    "enum #/$defs/effectV06/properties/players/enum: \u002BhighestRollingOpponents"
+    "enum #/$defs/effectV06/properties/players/enum: \u002BhighestRollingOpponents",
+    "required(new) #/$defs/abilityV06/oneOf/6: \u002Bchapters",
+    "required(new) #/$defs/abilityV06/oneOf/6: \u002Beffects",
+    "required(new) #/$defs/abilityV06/oneOf/6: \u002Bkind",
+    "property #/$defs/abilityV06/oneOf/6: \u002Bchapters",
+    "property #/$defs/abilityV06/oneOf/6: \u002Beffects",
+    "property #/$defs/abilityV06/oneOf/6: \u002Bkind",
+    "property #/$defs/effectV06: \u002Bcost"
   ],
   "breaking": [],
   "compatible": true,

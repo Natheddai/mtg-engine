@@ -178,6 +178,8 @@ public enum CardEffect
     ChooseNewTargets,
     /// <summary>D117 (706, 508.1c): each player rolls a die of Sides; the source can't attack the opponents with the highest result this combat.</summary>
     RollToBarAttacks,
+    /// <summary>D118 (508.1h): until your next turn, each creature that attacks you costs its controller AttackCost.</summary>
+    TaxAttacks,
 }
 
 public enum TriggerEvent
@@ -203,6 +205,8 @@ public enum TriggerEvent
     BeginningOfCombat, // D104 (507.1): "at the beginning of combat [on your turn]", each combat phase of the turn
     AttacksUnblocked,  // D105 (509.3g): "whenever ~ attacks and isn't blocked", once, as blockers are declared
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
+    /// <summary>D118 (715.2b): lore counters were put on this Saga and it reached this chapter. No card file names it: a chapter is lowered to it.</summary>
+    Chapter,
 }
 
 /// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
@@ -332,6 +336,8 @@ public sealed record AbilityEffect(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OwnersStep { get; init; }
     /// <summary>D116 (706.2): the number added to a roll.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ComputedAmount? RollPlus { get; init; }
+    /// <summary>D118: TaxAttacks: the mana cost of one attacking creature.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AttackCost { get; init; }
 }
 
 /// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed
@@ -485,6 +491,8 @@ public sealed record TriggerDef(
 {
     /// <summary>D109 (717.2): the ability exists from this level of its Class on (0: always; EffectHooks.EffectiveTriggers).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AtLevel { get; init; }
+    /// <summary>D118 (715.2): a Saga's chapter ability: its chapter number (0: any other ability).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Chapter { get; init; }
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
     public bool On(TriggerEvent e) => Event == e || (OrOn != null && !TestOrOnIgnored && OrOn.Contains(e));
     /// <summary>The ability's events, its first event first.</summary>
@@ -823,6 +831,9 @@ public sealed class CardDatabase
     /// <summary>D117: whether any card of the game says "attacks each combat if able" (asked for each creature as attackers are declared).</summary>
     internal bool AnyAttacksIfAble => _anyAttacksIfAble ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == AttackDuties.IfAble) == true);
     private bool? _anyAttacksIfAble;
+    /// <summary>D118: whether any card of the game is a Saga (asked with every check of state-based actions).</summary>
+    internal bool AnySaga => _anySaga ??= _byId.Values.Any(d => d.Triggers?.Any(t => t.Chapter > 0) == true);
+    private bool? _anySaga;
     /// <summary>D110: whether any card of the game lets a player look at the top card of their library, or cast from there (both are asked all the time).</summary>
     internal bool AnySeeTop => _anySeeTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.See) == true);
     private bool? _anySeeTop;
