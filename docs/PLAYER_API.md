@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.35.0)
+# Player surface (`PlayerApi` 1.36.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -687,6 +687,14 @@ No new request.
 - **Lore counters** are in `PermanentView`'s counters under `lore`. Each chapter goes on the stack as an ability named after it ("Summon: Yojimbo chapter II").
 - Chapters that trigger together, also with other triggers of that moment, come as the usual `TriggerOrderRequest`; targets as the usual `AbilityTargetsRequest`.
 - The event `attackTaxed` (public) names the player, the price and whose turn ends it.
+
+## 4ze. Prepared creatures (1.36.0; D119)
+
+No new request.
+- **`PermanentView.Prepared`** (null, and left out of the JSON, while it isn't prepared): the object id of the copy of its prepare spell that waits in exile. That copy is in the exile list as a `CardView` with **`PreparedBy`** (the permanent) and **`PreparedByName`**; it is no card and belongs to nobody's hand.
+- The permanent's controller casts it with the ordinary `CastSpell` of the priority request, by the copy's id, when they could cast a spell of its type and can pay. It is offered to nobody else. The targets come as the usual `TargetSelectionRequest`.
+- **`CardFactsView.PrepareId`** and **`PrepareTargetsRequired`**: the definition of a card's prepare spell and its number of targets.
+- The events `prepared` and `unprepared` are public. When the permanent leaves, the copy is gone in the same event; there is no event of its own.
 
 ## 5. Runner checks without `State`
 ```csharp

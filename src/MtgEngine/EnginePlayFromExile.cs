@@ -61,6 +61,7 @@ public sealed partial class GameEngine
     /// offer, the cast and the land play. An exiled card with `Play` may be played as anything it could be from a hand (701.18b); the older two uses are casts only.</summary>
     private (bool Land, bool Spell, bool Adventure) PlayableOutsideHand(int player, int cardId)
     {
+        if (Cards.AnyPrepare && State.Objects.TryGetValue(cardId, out var waiting) && Prepared.Waits(waiting)) return (false, MayCastPrepared(player, cardId), false); // D119 (723.3b)
         if (Cards.AnyCastFromTop && CastableFromTop(player, cardId) is var top && (top.Spell || top.Adventure)) return (false, top.Spell, top.Adventure); // D110: read afresh each time, nothing is granted
         if (State.PlayPermissions is not { } all || !State.Objects.TryGetValue(cardId, out var o)) return default;
         var p = all.FirstOrDefault(x => x.ObjectId == cardId && x.Player == player && (x.FromGraveyard ? o.Zone == Zone.Graveyard : o.Zone == Zone.Exile && State.Exile.Contains(cardId)));
@@ -82,6 +83,7 @@ public sealed partial class GameEngine
         }
         foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty) if (perm.Player == pi && !perm.FromGraveyard) Offer(perm.ObjectId);
         if (Cards.AnyCastFromTop && TopSeenBy(pi) is int top) Offer(top); // D110 (601.3)
+        if (Cards.AnyPrepare) foreach (int id in State.Exile) if (State.Objects.TryGetValue(id, out var copy) && Prepared.Waits(copy)) Offer(id); // D119 (723.3b)
     }
 
     // ------------------------------------------------------------------ exileTop

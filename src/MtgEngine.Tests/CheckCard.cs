@@ -63,15 +63,16 @@ public static class CheckCard
             var db = new CardDatabase(merged.Values);
             foreach (var def in overlay.All)
             {
-                if (def.AdventureOf != null) continue; // F (716.2c): an Adventure is part of its card, reported with it
+                if (def.AdventureOf != null || def.PrepareOf != null) continue; // D119: a prepare spell likewise; F (716.2c): an Adventure is part of its card, reported with it
                 expects.TryGetValue(def.Id, out var expectRaw);
                 var res = Smoke(db, def, expectRaw);
-                if (res.Outcome == "pass" && def.AdventureId is string aid && db.TryGet(aid, out var adv) && adv != null)
+                foreach (var (half, what) in new[] { (def.AdventureId, "adventure"), (def.PrepareId, "prepare spell") })
+                if (res.Outcome == "pass" && half is string aid && db.TryGet(aid, out var adv) && adv != null)
                 {
                     // F: the Adventure's spell gets its own smoke run (as a spell), and the card passes only if both do.
                     var ar = Smoke(db, adv, null);
-                    res = ar.Outcome == "pass" ? res with { Reason = res.Reason + "; adventure: " + ar.Reason }
-                        : new CheckResult(def.Id, ar.Outcome, "adventure: " + ar.Reason, ar.Cause);
+                    res = ar.Outcome == "pass" ? res with { Reason = res.Reason + "; " + what + ": " + ar.Reason }
+                        : new CheckResult(def.Id, ar.Outcome, what + ": " + ar.Reason, ar.Cause);
                 }
                 results.Add(res);
             }
@@ -2380,6 +2381,22 @@ public static class CheckCard
             if (eng.State.Battlefield.Contains(victim)) throw new Exception("victim survived destroy spell");
             if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == (def.SpellEffects != null ? SpellOutcome.AbilityEffects : SpellOutcome.Destroy))) // 0.3.48: a list resolves through the runner
                 throw new Exception("no Destroy resolution in log");
+        }
+        else if (def.TargetType == "card" && def.SpellEffects is { Length: 2 } two && two[1].Effect == CardEffect.CopyPermanent)
+        {
+            // D119 (115.1): "exile target card from a graveyard. Create a token that's a copy of it": a creature card waits in each graveyard.
+            eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 3006, CommandersFor(def), OppDeck);
+            TestHelpers.KeepAllMulligans(eng);
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            foreach (int p in new[] { 0, 1 })
+                eng.TestMoveObject(eng.State.Objects.Values.Where(o => o.OwnerIndex == p && o.DefinitionId == (p == 0 ? EquipHelper : "grizzly") && o.Zone is Zone.Hand or Zone.Library).Min(o => o.Id), Zone.Graveyard);
+            EnsureMana(eng, 0, Total(eng, 0, def));
+            TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, def.Id));
+            int seq1 = eng.Log.Count;
+            TestHelpers.ResolveAll(eng);
+            var after = eng.Log.Skip(seq1).ToList();
+            var gone = after.OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.FromZone == Zone.Graveyard && m.NewObject.Zone == Zone.Exile) ?? throw new Exception("the target card was not exiled");
+            if (!eng.State.Battlefield.Any(x => eng.State.Objects[x] is { IsToken: true, ControllerIndex: 0 } t && t.DefinitionId == gone.NewObject.DefinitionId)) throw new Exception("no token copy of the exiled card");
         }
         else if (def.Effect == CardEffect.CounterTargetSpell)
         {

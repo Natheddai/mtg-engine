@@ -195,7 +195,7 @@ public static class LayerReadMemoTests
         known.UnionWith(v.Battlefield.Select(x => x.DefinitionId).Concat(v.Stack.Select(i => i.DefinitionId)).Concat(v.Exile.Select(c => c.DefinitionId)));
         if (eng.PendingFor(seat) is { } req) known.UnionWith(eng.RequestDefinitions(req));
         foreach (var id in known.ToList())
-            if (eng.Cards.TryGet(id, out var d) && d != null) { if (d.AdventureId != null) known.Add(d.AdventureId); if (d.AdventureOf != null) known.Add(d.AdventureOf); }
+            if (eng.Cards.TryGet(id, out var d) && d != null) { if (d.AdventureId != null) known.Add(d.AdventureId); if (d.AdventureOf != null) known.Add(d.AdventureOf); if (d.PrepareId != null) known.Add(d.PrepareId); if (d.PrepareOf != null) known.Add(d.PrepareOf); }
         known.Remove(""); return known;
     }
 

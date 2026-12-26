@@ -180,6 +180,8 @@ public enum CardEffect
     RollToBarAttacks,
     /// <summary>D118 (508.1h): until your next turn, each creature that attacks you costs its controller AttackCost.</summary>
     TaxAttacks,
+    /// <summary>D119 (723.3a): the source becomes prepared.</summary>
+    BecomePrepared,
 }
 
 public enum TriggerEvent
@@ -690,6 +692,9 @@ public sealed record CardDefinition(
     /// first effect: the spell's effects run as a list (SpellEffects). Null: the first effect's legacy targeting.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }
 
+    /// <summary>D119 (723.1): the loader-registered definition of this card's prepare spell; and, on that definition, the card it belongs to.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PrepareId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PrepareOf { get; init; }
     /// <summary>D101 (702.96a): the overload cost, and the spell it makes: the same card with "each" for "target", read from the printed effects at load.</summary>
     /// <summary>D114 (702.190a): the mana part of the sneak cost.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ManaCost? SneakCost { get; init; }
@@ -834,6 +839,9 @@ public sealed class CardDatabase
     /// <summary>D118: whether any card of the game is a Saga (asked with every check of state-based actions).</summary>
     internal bool AnySaga => _anySaga ??= _byId.Values.Any(d => d.Triggers?.Any(t => t.Chapter > 0) == true);
     private bool? _anySaga;
+    /// <summary>D119: whether any card of the game has a prepare spell (asked with every offer and every cast).</summary>
+    internal bool AnyPrepare => _anyPrepare ??= _byId.Values.Any(d => d.PrepareId != null);
+    private bool? _anyPrepare;
     /// <summary>D110: whether any card of the game lets a player look at the top card of their library, or cast from there (both are asked all the time).</summary>
     internal bool AnySeeTop => _anySeeTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.See) == true);
     private bool? _anySeeTop;

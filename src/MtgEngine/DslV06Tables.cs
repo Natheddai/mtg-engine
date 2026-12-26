@@ -307,6 +307,7 @@ public sealed record V06Tables(
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
         JoinSince(b3, "conditionObject", "anySubtypes");
+        JoinSince(Prepared.Since, "conditionObject", "anyTypes"); // D119: "artifact and/or creature cards"
         JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
         JoinSince(CastFree.Since, CastFree.Position, "of", "types", "notTypes", "anyTypes", "subtypes", "anySubtypes", "colors"); // D100 (608.2g): the spell as it would be cast
         JoinSince(AuraRules.Since, "effectCount", "anyTypes"); JoinSince(AuraRules.Since, "staticCount", "anyTypes"); // D98: "each artifact and/or enchantment you control"
@@ -470,6 +471,8 @@ public sealed record V06Tables(
             // 0.3.42 (v0.28, §5; 603.4): "if it's the first combat phase of the turn" (Genji Glove).
             ["firstCombatPhase"] = new(new(), new[] { "interveningIf" }, true, Since: DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §7; 602.5, O-33): "Activate only during the end of combat step" (Desert).
+            // D119 (603.4, 723.3a): "if there are N or more [types] cards in your graveyard"; the selector's one form is in the manifest (conditionShapes)
+            [Prepared.Condition] = new(new() { ["selector"] = Sel("conditionObject", true), ["atLeast"] = Int(true, 1) }, new[] { "interveningIf" }, true, Since: Prepared.Since),
             [Monarch.NoMonarch] = new(new(), new[] { "interveningIf" }, true, Since: Monarch.Since), // D112 (603.4, 726.1)
             ["step"] = new(new() { ["step"] = Enum(new[] { "endOfCombat" }, true) }, new[] { "activateIf" }, true, Since: DslVocabulary.Batch4Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
@@ -955,9 +958,9 @@ public sealed record V06Tables(
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
     public static readonly string[] CardFields = { "abilities", "alternativeCost", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
-        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors", EquipmentRules.Field, SneakField.Name };
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors", EquipmentRules.Field, SneakField.Name, Prepared.Layout };
     /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
-    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17", [EquipmentRules.Field] = EquipmentRules.Since, [SneakField.Name] = SneakField.Since }; // 0.3.22: colors = the colour indicator (204)
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17", [EquipmentRules.Field] = EquipmentRules.Since, [SneakField.Name] = SneakField.Since, [Prepared.Layout] = Prepared.Since }; // 0.3.22: colors = the colour indicator (204)
 
     /// <summary>0.3.21 (v0.16): the selector position of a cost modifier's `affected` (walkthrough 2026-11-28 §6 W2).</summary>
     public const string CostAffected = "costAffected";
@@ -1022,6 +1025,20 @@ public sealed record V06Tables(
             ["since"] = "0.13", ["layout"] = DslVocabulary.AdventureLayout, ["fields"] = DslVocabulary.AdventureFields,
             ["required"] = new[] { "manaCost", "name", "spell", "subtypes", "types" },
             ["types"] = new[] { "Instant", "Sorcery" }, ["subtypes"] = new[] { "Adventure" },
+        },
+        // D119 (CR 723): the prepare spell (card field `prepare`, with layout `prepare`): these fields only; types exactly one of `types`; `spell` judged as a card's spell; no {X} in its cost; the card
+        // itself a nonland creature card.
+        [Prepared.Layout] = new Dictionary<string, object>
+        {
+            ["since"] = Prepared.Since, ["layout"] = Prepared.Layout, ["fields"] = Prepared.Fields, ["required"] = new[] { "manaCost", "name", "spell", "types" },
+            ["types"] = new[] { "Instant", "Sorcery" }, ["cardTypes"] = new[] { "Creature" }, ["notCardTypes"] = new[] { "Instant", "Land", "Sorcery" }, ["notCostSymbol"] = "{X}",
+        },
+        // D119: what two conditions' selectors may be beyond the selector tables: graveyardCount counts cards in your graveyard (the listed members exactly, and at most one of oneOf, a non-empty
+        // array of different card types); controls never asks about cards (109.4).
+        ["conditionShapes"] = new Dictionary<string, object>
+        {
+            [Prepared.Condition] = new Dictionary<string, object> { ["selector"] = new Dictionary<string, object> { ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you" }, ["oneOf"] = new[] { "types", "anyTypes" } },
+            ["controls"] = new Dictionary<string, object> { ["notOf"] = new[] { "card" }, ["since"] = "0.6" },
         },
         // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card: only `cardFields` at the top, `faces` two objects
         // [front, back], none holding `faceForbidden`; the back has no manaCost (712.8e). Each face is then judged as a card

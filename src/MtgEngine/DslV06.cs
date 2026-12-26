@@ -167,6 +167,7 @@ public sealed class V06Checker
             // case-insensitive reading.
             var cmp = _strictVocabulary ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
             if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
+            else if (cmp.Equals(lay.GetString(), Prepared.Layout) && _minor < Prepared.Minor) Fail(RejectionCauses.Vocabulary, $"layout '{lay.GetString()}' not implemented"); // D119: unknown to the older schemas
             else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp)
                 || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor) // F: adventure since 0.13
                 || (cmp.Equals(lay.GetString(), DslVocabulary.DfcLayout) && _minor < DslVocabulary.DfcMinor)) // 0.3.38: dfc since 0.27 (split by Check before here)
@@ -223,6 +224,7 @@ public sealed class V06Checker
             else AbilityBody(sp, "spell", sp);
         }
         Adventure(c, typeNames);
+        PrepareSpell(c, typeNames);
         if (InVersion(AuraRules.Since)) foreach (var (cause, why) in AuraRules.Refusals(c)) Fail(cause, why); // D98
         if (F.Count == 0 && E9aLists.NeverChosen(c) is string nc) Fail(RejectionCauses.Constraint, $"a chosen {nc} on a card that never chooses a {nc} (607.2d)"); // E9a (manifest selector.chosen.needsChoice)
     }
@@ -257,6 +259,36 @@ public sealed class V06Checker
         if (sok && !(ast.Count == 1 && ast[0] == "Adventure")) Fail(RejectionCauses.Structure, "adventure: subtypes must be exactly [\"Adventure\"]");
         if (!a.TryGetProperty("spell", out var sp)) Fail(RejectionCauses.Structure, "adventure: missing 'spell'");
         else if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "adventure: spell must be an object");
+        else AbilityBody(sp, "spell", sp);
+    }
+
+    /// <summary>D119 (CR 723.1, 723.2): `prepare` (the prepare spell's characteristics: an Instant or Sorcery with a spell judged as any card's spell) needs layout `prepare` and the reverse; the
+    /// card itself is a creature card and has no other second half.</summary>
+    private void PrepareSpell(JsonElement c, List<string> typeNames)
+    {
+        if (_minor < Prepared.Minor) return; // unknown layout and unknown card field
+        const string f0 = Prepared.Layout;
+        bool layout = Prepared.Has(c);
+        if (!c.TryGetProperty(f0, out var a))
+        {
+            if (layout) Fail(RejectionCauses.Structure, $"layout '{f0}' needs a '{f0}' object");
+            return;
+        }
+        if (!layout) Fail(RejectionCauses.Structure, $"'{f0}' needs layout '{f0}'");
+        if (!typeNames.Contains("Creature") || typeNames.Any(t => t is "Instant" or "Sorcery" or "Land")) Fail(RejectionCauses.Unimplemented, "a prepare spell on a card that isn't a nonland creature card not implemented");
+        if (a.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"{f0} must be an object"); return; }
+        ManaCostSymbols(a, $"{f0}: ");
+        foreach (var p in a.EnumerateObject())
+            if (!Prepared.Fields.Contains(p.Name, StringComparer.Ordinal)) Fail(RejectionCauses.Structure, $"unknown {f0} field '{p.Name}'");
+        foreach (var f in new[] { "name", "manaCost" })
+            if (!a.TryGetProperty(f, out var v)) Fail(RejectionCauses.Structure, $"{f0}: missing '{f}'");
+            else if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"{f0}: '{f}' must be a string");
+        if (a.TryGetProperty("text", out var tx) && tx.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"{f0}: 'text' must be a string");
+        if (a.TryGetProperty("manaCost", out var mc) && mc.ValueKind == JsonValueKind.String && mc.GetString()!.Contains("{X}", StringComparison.Ordinal)) Fail(RejectionCauses.Unimplemented, $"{f0}: a spell with {{X}} in its cost not implemented");
+        var at = StrArray(a, "types", required: true, out bool tok);
+        if (tok && !(at.Count == 1 && at[0] is "Instant" or "Sorcery")) Fail(RejectionCauses.Structure, $"{f0}: types must be exactly [\"Instant\"] or [\"Sorcery\"]");
+        if (!a.TryGetProperty("spell", out var sp)) Fail(RejectionCauses.Structure, $"{f0}: missing 'spell'");
+        else if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, $"{f0}: spell must be an object");
         else AbilityBody(sp, "spell", sp);
     }
 
@@ -1078,6 +1110,8 @@ public sealed class V06Checker
         Fields(v, kind.Params, new Ctx("condition", pos, null), skip: "condition");
         bool supportedHere = kind.Supported || (pos != null && kind.SupportedSince != null && kind.SupportedSince.TryGetValue(pos, out var ss) && InVersion(ss));
         if (!supportedHere) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
+        if (cn == "controls" && F.Count == before && Prepared.OfCards(v)) Fail(RejectionCauses.Unimplemented, Prepared.ControlsCardRefused); // D119 (109.4): it would be asked of no permanent, and threw in play
+        if (cn == Prepared.Condition && F.Count == before && !(v.TryGetProperty("selector", out var gcs) && Prepared.Counts(gcs))) Fail(RejectionCauses.Unimplemented, Prepared.ConditionRefused);
         if (cn == "controls" && F.Count == before)
         {
             bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1)
@@ -1528,7 +1562,7 @@ public sealed class V06Checker
             // 0.3.37 (v0.26, §6): `is`, controls with any selector, and atLeast > 1 ride whole (`interveningIfV06`); the engine reads
             // them when the trigger would be queued, placed and resolved (603.4).
             string? ic = (string?)ii["condition"];
-            bool whole = ic == "is" || ic == "firstCombatPhase" || ic == Monarch.NoMonarch || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
+            bool whole = ic == "is" || ic == "firstCombatPhase" || ic == Monarch.NoMonarch || ic == Prepared.Condition || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
             if (ic == "controls" && !whole && ii["selector"] is JsonNode isel) { using var id = JsonDocument.Parse(isel.ToJsonString()); whole = ControlsDefinition(id.RootElement) == null; }
             if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
             else a["interveningIf"] = ReduceCondition(ii);
@@ -1657,6 +1691,7 @@ public sealed class V06Checker
             }
         if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp, spell: true);
         if (o["adventure"] is JsonObject adv && adv["spell"] is JsonObject asp) chk.ReduceEffects(asp, spell: true); // F
+        if (o[Prepared.Layout] is JsonObject pre && pre["spell"] is JsonObject psp) chk.ReduceEffects(psp, spell: true); // D119
         return o;
     }
 

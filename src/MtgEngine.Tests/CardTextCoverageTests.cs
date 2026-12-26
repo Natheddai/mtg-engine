@@ -71,6 +71,7 @@ public static class CardTextCoverageTests
         string front = c.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
         if (c.TryGetProperty("adventure", out var a) && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("text", out var at) && at.GetString() is { Length: > 0 } adv)
             return front + "\n//\n" + adv;
+        if (c.TryGetProperty("prepare", out var p) && p.ValueKind == JsonValueKind.Object && p.TryGetProperty("text", out var pt)) return front + "\n" + p.GetProperty("name").GetString() + "\n" + pt.GetString(); // D119
         return front;
     }
 

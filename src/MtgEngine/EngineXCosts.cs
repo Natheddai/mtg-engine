@@ -62,7 +62,7 @@ internal static class XAmounts
         if (SymbolElsewhere(card)) return SymbolRefused;
         foreach (var p in card.EnumerateObject())
             if (p.Name == "spell" && CostHasX(card, "manaCost") ? Inner(p.Value) : p.Name == "abilities" && p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Any(InAbility)
-                : p.Name is "adventure" or "faces" or "back" ? Faces(p.Value) : Has(p.Value)) return Refused;
+                : p.Name is "adventure" or "faces" or "back" or Prepared.Layout ? Faces(p.Value) : Has(p.Value)) return Refused;
         return null;
         static bool Faces(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Any(f => Misplaced(f) != null) : Misplaced(v) != null;
         static bool InAbility(JsonElement a) => a.ValueKind == JsonValueKind.Object && (Activated(a) && CostsHaveX(a) || PaysX(a)) ? Inner(a) : Has(a);

@@ -687,10 +687,10 @@ public sealed partial class GameEngine
             DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
             LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
-                WithCastCounter(Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
+                Prepared.AsSpell(WithCastCounter(Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken || old.IsCopy, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
-                    Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), old), // D98: re-read from the stack (I18)
+                    Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), old), old, m.ControllerOverride ?? old.ControllerIndex), // D119; D98: re-read from the stack (I18)
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop) { LibraryBeneath = m.Beneath },
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
@@ -917,6 +917,7 @@ public sealed partial class GameEngine
             case CastTail ct:
                 _paying = false; // 401.5
                 var castEv = Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
+                UnprepareCast(ct.StackObjectId); // D119 (601.2i)
                 QueueSpentRiders(ct, castEv.Seq); // D97 (603.7a)
                 if (ct.Then is { } made && !Cfa(CastFreeAblation.PriorityAfter)) return RunTail(AfterFreeCast(made, true), null); // D100 (608.2g, 117.3c): nobody gets priority here
                 Append(new PriorityResetEvent(0, ct.Controller));
@@ -1863,7 +1864,7 @@ public sealed partial class GameEngine
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken || old.IsCopy, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
-        nobj = WithCastCounter(Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)), old); // D98 (608.3c); D113 (614.12)
+        nobj = Prepared.AsSpell(WithCastCounter(Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)), old), old, controllerOverride ?? old.ControllerIndex); // D98 (608.3c); D113 (614.12)
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop) { LibraryBeneath = beneath }, out bool consumed, tail, copy, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
@@ -2072,6 +2073,7 @@ public sealed partial class GameEngine
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
         if (k == ClassLevels.Condition) return ClassLevels.Holds(r, State.Objects.GetValueOrDefault(sourceId)); // D109 (717.2a)
+        if (k == Prepared.Condition) return GraveyardCountHolds(r, controller); // D119 (603.4)
         if (k == Monarch.NoMonarch) return State.Monarch == null; // D112 (603.4)
         if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
         if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
@@ -2768,7 +2770,7 @@ public sealed partial class GameEngine
         int predictedStackObj = State.NextObjectId;
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(t.HandCardId) != null; // CZ (903.8): counted for the tax
-        _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}", controllerOverride: t.For != null ? t.Player : null, // D110: a card another player owns
+        _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}", controllerOverride: t.For != null || State.Objects[t.HandCardId].IsCopy ? t.Player : null, // D110: a card another player owns; D119: a prepare spell's copy
             tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices, SpentRiders = SpentRidersOf(pool, paid), Then = t.For?.Next });
         return !Paused() && (t.For == null || Pending == null);
     }

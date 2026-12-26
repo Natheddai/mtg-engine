@@ -143,6 +143,8 @@ itself silently.
   zone when it leaves the stack (CR 707.10a) — never routed through an ordinary
   zone-change path. The copy's stack object is flagged `IsCopy`; every off-stack
   path skips the zone move and the pop deletes the still-present object.
+  The copy of a prepare spell (723.3a, D119) is made in exile, not moved there: it
+  lies there exactly while one prepared permanent names it, and `ValidateState` checks both ways.
 
 ### I18 — A paused decision's outcome is computed fresh at resume
 - I18. A paused decision's committed outcome, and every downstream follow-up

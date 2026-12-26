@@ -79,7 +79,7 @@ public static class HardeningTests
         Assert.Equal(string.Join(",", DslVocabulary.Layouts), string.Join(",", listed));
         Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.Layouts.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
             string.Join(",", dni));
-        Assert.Equal("normal,adventure,dfc", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F); 0.3.38: dfc from 0.27 (D73)
+        Assert.Equal("normal,adventure,dfc,prepare", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F); 0.3.38: dfc from 0.27 (D73)
         Assert.Equal("mdfc,split", string.Join(",", dni));
         foreach (var l in DslVocabulary.Layouts)
             Assert.True(DslVocabulary.DefinedLayouts.Contains(l), "implemented layout must be schema-defined: " + l);
@@ -88,7 +88,7 @@ public static class HardeningTests
         // case-insensitively as before), and an absent layout means normal.
         // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection;
         // dfc likewise to 0.27 files with `faces`: B3FacesTests)
-        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout && l != DslVocabulary.DfcLayout).ToArray();
+        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout && l != DslVocabulary.DfcLayout && l != Prepared.Layout).ToArray(); // D119: PreparedTests
         foreach (var l in plain.Concat(plain.Select(x => x.ToUpperInvariant())))
         {
             string id = "lay_ok_" + l;

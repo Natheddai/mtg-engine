@@ -691,6 +691,8 @@ public sealed partial class GameEngine
                 return RunRollToBarAttacks(run, e, next);
             case CardEffect.TaxAttacks: // D118
                 return RunTaxAttacks(run, e, next);
+            case CardEffect.BecomePrepared: // D119 (723.3a)
+                return RunBecomePrepared(run, next);
             case CardEffect.BecomeMonarch: // D112 (726.1)
                 return RunBecomeMonarch(run, e, next);
             case CardEffect.Goad: // D105 (701.15a)
