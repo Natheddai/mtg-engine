@@ -1724,11 +1724,11 @@ public static partial class FuzzTests
         }
         return eng.Log.Count;
     }
-    /// <summary>Chaos Dragon and "attacks each combat if able" (D117): the shape files "attackduty-" are only in these games (seed % 64 == 52, beside the shape groups), 40 life. The first two players begin with both creatures, lands and the
+    /// <summary>Chaos Dragon and "attacks each combat if able" (D117): the shape files "attackduty-" are only in these games (seed % 64 == 38, beside the shape groups), 40 life. The first two players begin with both creatures, lands and the
     /// made-up planeswalker Ro. Draws from no random stream. Returns the log's length.</summary>
     private const string AttackDutyShapes = ShapePrefix + "attackduty-";
     private static readonly string[] AttackDutyDeck = new[] { (AttackDutyShapes + "chaos-dragon", 6), (AttackDutyShapes + "headlong-ogre", 6), (WalkerShapes + "emberwise", 3), ("plateau", 12) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
-    private static bool AttackDutyGame(ulong seed) => seed % 64 == 52 && !TestExcludeShapes;
+    private static bool AttackDutyGame(ulong seed) => seed % 64 == 38 && !TestExcludeShapes;
     private static int SetUpAttackDuty(GameEngine eng)
     {
         TestHelpers.KeepAllMulligans(eng);
