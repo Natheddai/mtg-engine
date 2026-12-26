@@ -2725,7 +2725,7 @@ public static class CheckCard
     {
         var probes = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[{\"id\":\"check_enters\",\"oracleId\":\"check_enters\",\"name\":\"Check Enters\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":3,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]},"
             + "{\"id\":\"check_kill\",\"oracleId\":\"check_kill\",\"name\":\"Check Kill\",\"manaCost\":\"{0}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}},"
-            + "{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.ToList(); // the land BoardOn fills its decks with
+            + "{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}" + "]}").All.ToList(); // the land BoardOn fills its decks with
         var all = new CardDatabase(db.All.Concat(probes.Where(d => !db.TryGet(d.Id, out _))));
         const string enters = "check_enters", kill = "check_kill";
         var eng = WardTests.BoardOn(all, 3116, new[] { 0, 0 }, (ability is int ? new[] { (0, def.Id) } : new[] { (0, enters), (1, enters) }).Concat(LandDeck(ability is int ? null : def.Cost, 8).Select(l => (0, l))).ToArray(), new[] { enters, kill, def.Id });
