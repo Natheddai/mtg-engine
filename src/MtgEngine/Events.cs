@@ -76,6 +76,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
 [JsonDerivedType(typeof(ClassLevelChangedEvent), "classLevelChanged")]
 [JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")]
+[JsonDerivedType(typeof(PreparedEvent), "prepared")]
+[JsonDerivedType(typeof(UnpreparedEvent), "unprepared")]
 [JsonDerivedType(typeof(TransformedEvent), "transformed")] // 0.3.38 (v0.27, §5)
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
@@ -473,6 +475,8 @@ public static class EventApplier
             UntapAllEvent e => ApplyUntapAll(s, e),
             PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
             ClassLevelChangedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { ClassLevel = e.Level }) }, // D109
+            PreparedEvent e => Prepared.Apply(s, e), // D119
+            UnpreparedEvent e => Prepared.Apply(s, e), // D119
             PermanentGoadedEvent e => s.Objects.TryGetValue(e.ObjectId, out var go) ? s with { Objects = s.Objects.SetItem(e.ObjectId, go with { GoadedBy = go.GoadedBy | 1 << e.PlayerIndex }) } : s, // D105
             AttackTaxedEvent e => s with { Players = s.Players.SetItem(e.Player, s.Players[e.Player] with { AttackTaxes = (s.Players[e.Player].AttackTaxes ?? ImmutableList<AttackTax>.Empty).Add(new AttackTax(e.Cost, e.UntilTurnOf)) }) }, // D118
             AttackBarredEvent e => s.Objects.TryGetValue(e.ObjectId, out var ao) ? s with { Objects = s.Objects.SetItem(e.ObjectId, ao with { AttackBar = new AttackBar(e.Players.Aggregate(
@@ -520,7 +524,7 @@ public static class EventApplier
             CoinFlippedEvent e => ApplyCoin(s, e),
             DiceRolledEvent e => s with { Rng = new RngState(e.NewRngS) },
             RandomChosenEvent e => s with { Rng = new RngState(e.NewRngS) },
-            TransformedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { DefinitionId = e.DefinitionId, Transformed = e.Transformed, TransformCount = e.TransformCount }) },
+            TransformedEvent e => ApplyTransformed(s, e),
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
@@ -928,6 +932,7 @@ public static class EventApplier
             case Zone.Command: cmd = cmd.Add(e.NewObject.Id); break;
             case Zone.Stack: break;
         }
+        if (old.Prepared != 0 || Prepared.Waits(old)) Prepared.Moved(old, e.NewObject, ref objs, ref ex, bf); // D119 (723.3c)
         // 0.3.1 (113.7a, 608.2h): an activated ability whose source just moved keeps that source's last-known information.
         var stack = s.Stack;
         if (stack.Any(it => it.Kind == StackItemKind.ActivatedAbility && it.SourceObjectId == e.OldObjectId))
@@ -1222,6 +1227,16 @@ public static class EventApplier
             if (s.CopyEffects[k].Id == effectId) { i = k; break; }
         if (i < 0) throw new InvalidOperationException($"Copy{what}: effect {effectId} missing.");
         return s with { CopyEffects = s.CopyEffects.RemoveAt(i) };
+    }
+
+    /// <summary>701.27a. A token made as a copy of a double-faced card has both its faces (707.8a, D119): what it copies turns over with it. A card that has become a copy of one hasn't (its own card is another).</summary>
+    private static GameState ApplyTransformed(GameState s, TransformedEvent e)
+    {
+        var o = s.Objects[e.ObjectId];
+        if (o.IsToken)
+            for (int i = 0; i < s.CopyEffects.Length; i++)
+                if (s.CopyEffects[i] is var c && c.ObjectId == o.Id && c.CopiedDefId == o.DefinitionId) { s = s with { CopyEffects = s.CopyEffects.SetItem(i, c with { CopiedDefId = e.DefinitionId }) }; break; }
+        return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { DefinitionId = e.DefinitionId, Transformed = e.Transformed, TransformCount = e.TransformCount }) };
     }
 
     private static GameState ApplySpellCopied(GameState s, SpellCopiedEvent e)

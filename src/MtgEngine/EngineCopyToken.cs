@@ -119,6 +119,7 @@ public sealed partial class GameEngine
     /// <summary>What the ability copies, as it resolves: the permanent's copiable values now, or, once it has left, as it last existed on the battlefield (608.2h). Null: nothing to copy (111.12).</summary>
     private CopyIntent? CopiedNow(AbilityRun run, string word)
     {
+        if (word == Prepared.ExiledCard) return run.Target is { } card && LastKnownFromLog(card.Id) is { } printed ? EffectHooks.CopyValues(printed.DefinitionId, null) : null; // D119 (707.2): the card, not what it last was on the battlefield
         int? id = word switch { "self" => run.SourceId, "equippedCreature" => EquippedNowOrLast(run), _ => run.TriggerObject };
         if (id is not int i) return null;
         if (State.Objects.TryGetValue(i, out var o) && o.Zone == Zone.Battlefield) return EffectHooks.CopySnapshot(o, State, null, null);
@@ -136,7 +137,7 @@ public sealed partial class GameEngine
         var how = e.Copy!;
         if (how.NotLegendary && !Cta(CopyTokenAblation.LegendaryKept)) copy = copy with { ExceptSupertypes = (copy.ExceptSupertypes ?? new()).Append(CopyTokens.Legendary).Distinct().ToList() };
         var original = (e.Word == "self" ? run.SourceId : e.Word == "equippedCreature" ? EquippedNowOrLast(run) : run.TriggerObject) is int oid && State.Objects.TryGetValue(oid, out var oo) ? oo : null; // ablations only
-        int id = MakeTokenCopy(copy, run.Controller, def.EntersTapped, $"{Cards.Get(run.DefId).Name} creates a token copy", run.StackId, counters: Cta(CopyTokenAblation.CountersCopied) ? original?.PlusOneCounters ?? 0 : 0);
+        int id = MakeTokenCopy(copy, run.Controller, def.EntersTapped, $"{Cards.Get(run.DefId).Name} creates a token copy", run.StackId, counters: Cta(CopyTokenAblation.CountersCopied) ? original?.PlusOneCounters ?? 0 : e.Word == Prepared.ExiledCard && Prepared.Off(Prepared.Ablation.TokenKeepsCounter) ? CountersOnceOn(run.Target!.Id) : 0);
         var gains = how.Gains ?? ImmutableArray<string>.Empty;
         if (Cta(CopyTokenAblation.HasteCopied) && original != null && HasKeyword(original, Keywords.Haste) && !gains.Contains(Keywords.Haste)) gains = gains.Add(Keywords.Haste);
         if (!gains.IsEmpty) // 611.2a: this token's, for as long as it exists; a copy of it has none (707.2)

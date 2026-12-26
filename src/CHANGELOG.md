@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.81, ruling ENGINE-2026-12-25-classes-dice-sagas (row 4): Sagas, a price on attacking a player until their next turn (schema v0.49, D118)
+## [Unreleased] — 0.3.82, ruling ENGINE-2026-12-26-prepared: creature cards with a prepare spell, "if there are N or more [types] cards in your graveyard", a token copy of a card exiled from a graveyard (schema v0.49, D119)
+- Lorehold Archivist; a token copy of a double-faced card shows its other face: `reports/2026-12-26-SHORT.md`.
+
+## 0.3.81, ruling ENGINE-2026-12-25-classes-dice-sagas (row 4): Sagas, a price on attacking a player until their next turn (schema v0.49, D118)
 - Summon: Yojimbo: `reports/2026-12-26-469f911.md`.
 
 ## 0.3.80, ruling ENGINE-2026-12-26-chaos-dragon-wording: "attacks each combat if able", players a creature can't attack this combat, five kinds of wrong wording (schema v0.49, D117)

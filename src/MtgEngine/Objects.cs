@@ -14,7 +14,7 @@ public enum Zone { Library, Hand, Battlefield, Graveyard, Stack, Exile, Command 
 public enum TargetType { Player, Permanent, StackItem, Card } // 0.3.42 (§6): Card = a card in a graveyard (a triggered ability's chosen target)
 
 /// <summary>An object in a zone. Identity = Id; moving zones creates a NEW GameObject with a new Id.
-/// IsCopy marks a 707.10 spell copy on the stack: when it would leave the
+/// IsCopy marks a 707.10 spell copy on the stack (or, D119, a prepare spell's copy waiting in exile): when it would leave the
 /// stack for any reason it ceases to exist instead of moving to a zone
 /// (never a graveyard object). Clone permanents are real objects and are
 /// NOT flagged — they go to a real graveyard when they die.</summary>
@@ -29,7 +29,7 @@ public sealed record GameObject(
     int PlusOneCounters = 0, // +1/+1 counters (Phase 2, layer 7d)
     int EnteredTurnNumber = 0, // turn this object entered its current zone (summoning-sickness tracking, Phase 2)
     bool DeathtouchDamage = false, // marked by damage from a deathtouch source (704.5h, 702.2b; cleared with damage, O-34)
-    bool IsCopy = false, // 707.10a: spell-copy flag (stack copies only; Clone permanents are real)
+    bool IsCopy = false, // 707.10a: spell-copy flag (a copy on the stack, or D119 a prepare spell's copy waiting in exile; Clone permanents are real)
     // AE (I20): the permanent or player this attachment is attached to (301.5c: one at most). Read only through
     // EffectHooks.HostOf: "attached" means HostOf != null (701.3d: a host that left leaves this stale, no event).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Target? AttachedTo = null,
@@ -79,7 +79,9 @@ public sealed record GameObject(
     // D109 (717.2b): a Class's level, 0 for the first: a designation, not copiable; it stays when the controller changes, and a new object has none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ClassLevel = 0,
     // D117 (508.1c): the players this permanent can't attack in one combat. Not an ability and not a copiable value; a new object has none.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttackBar? AttackBar = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttackBar? AttackBar = null,
+    // D119 (723.3): the id of the waiting copy of its prepare spell while this permanent is prepared, else 0. Not an ability and not a copiable value; a new object has none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Prepared = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

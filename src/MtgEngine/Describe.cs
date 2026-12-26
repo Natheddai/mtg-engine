@@ -43,6 +43,7 @@ public static class Describe
             return string.Join("\n", lines);
         }
         foreach (var p in Parts(def, db)) lines.Add(p.Text);
+        if (def.PrepareId is { } spell && db != null && db.TryGet(spell, out var ps) && ps != null) lines.Add(Card(ps, db)); // D119 (723.1): its prepare spell, below
         return string.Join("\n", lines);
     }
 
@@ -395,7 +396,7 @@ public static class Describe
         if (e.Effect == CardEffect.MoveZoneTo && e.Word == DslVocabulary.TargetCardInGraveyard)
         {
             var g = ParseSelector(e.GroupSelector!);
-            string kind = g.Types.IsDefaultOrEmpty ? "card" : string.Join(" or ", g.Types.Select(t => t.ToLowerInvariant())) + " card";
+            string kind = g.Types.IsDefaultOrEmpty && g.AnyTypes.IsDefaultOrEmpty ? "card" : string.Join(" or ", (g.Types.IsDefaultOrEmpty ? g.AnyTypes : g.Types).Select(t => t.ToLowerInvariant())) + " card";
             return $"exile target {kind} from {(g.Controller == "you" ? "your graveyard" : g.Controller == "opponent" ? "an opponent's graveyard" : "a graveyard")}";
         }
         if (e.Effect == CardEffect.PreventDamageShield && e.Word == GameEngine.PreventChosenColor) return "prevent all damage that sources of the color of your choice would deal this turn"; // D101
@@ -404,7 +405,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e) ?? AttackDuties.Text(e, name) ?? Sagas.Text(e)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e) ?? AttackDuties.Text(e, name) ?? Sagas.Text(e) ?? Prepared.Text(e, name)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -902,6 +903,7 @@ public static class Describe
             "controlsCommander" => "you control your commander",
             "firstCombatPhase" => "it's the first combat phase of the turn", // 0.3.42 (§5)
             Monarch.NoMonarch => "there is no monarch", // D112
+            Prepared.Condition when sel != null => $"there {(atLeast == 1 ? "is a" : "are " + NumberWord(atLeast) + " or more")} {Prepared.Kinds(sel)}card{(atLeast == 1 ? "" : "s")} in your graveyard", // D119
             "step" => "during the end of combat step", // 0.3.42 (§7)
             "is" when sel != null => "it's " + IsPhrase(sel),
             _ => Marker,

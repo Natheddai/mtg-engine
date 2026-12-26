@@ -50,6 +50,7 @@ internal static class AbilityShapes
         ["$mixColors"] = "two to five different colours (W U B R G)",
         ["$mixAmount"] = "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
         ["$spendOnly"] = "{cast: {of: spell}} with, optionally, activate: {of: permanent} beside it; each and any of types, anyTypes, subtypes, anySubtypes (non-empty arrays of words)",
+        ["$permanentCardInGraveyard"] = "{of: card, zone: graveyard, mode: target} with types: one of Artifact and Creature, or anyTypes: both; optionally controller: you or opponent",
         ["$copied"] = "{of: permanent, relation: host} (equipped creature), {of: permanent, ref: triggerObject} (\"it\") or {self: true}: as it is when the ability resolves, or as it last was on the battlefield",
         ["$mana"] = "a mana cost that resolutionPayment.pattern matches",
         ["$keywords"] = "a non-empty array of different $keyword",
@@ -132,7 +133,7 @@ internal static class AbilityShapes
             .AddRange(UpToOne.Shapes()).AddRange(EachPlayerChoice.Shapes()) // D108
             .AddRange(PumpAndKeyword.Shapes()).Add(LibraryDepth.Shape) // D109
             .AddRange(Hideaway.Shapes()).Add(Monarch.Shape) // D110, D112
-            .AddRange(StackCopies.Shapes()).Add(AttackDuties.Shape).AddRange(Sagas.Shapes()); // D116, D117, D118
+            .AddRange(StackCopies.Shapes()).Add(AttackDuties.Shape).AddRange(Sagas.Shapes()).AddRange(Prepared.Shapes()); // D116, D117, D118, D119
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -174,6 +175,7 @@ internal static class AbilityShapes
                 "$graveyardCard" => GraveyardCard(v),
                 "$keyword" => Keyword(v),
                 "$yourPermanents" => YourPermanents(v),
+                "$permanentCardInGraveyard" => Prepared.IsCopiedCard(v),
                 "$copied" => CopyTokens.Word(v) != null,
                 "$mana" => v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, E8bLists.PayPattern),
                 "$keywords" => Words(v, Keyword) && v.EnumerateArray().Select(k => k.GetString()).Distinct().Count() == v.GetArrayLength(),
@@ -264,6 +266,7 @@ internal static class AbilityShapes
         if (StackCopies.Lower(shape.Name, ef) is { } onStack) return onStack; // D116
         if (AttackDuties.Lower(shape.Name, ef) is { } roll) return roll; // D117
         if (Sagas.Lower(shape.Name, ef) is { } chapter) return chapter; // D118
+        if (Prepared.Lower(shape.Name, ef) is { } prepared) return prepared; // D119
         switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); case LastingGrants.ShapeName: return LastingGrants.Lower(ef); } // D105
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)
