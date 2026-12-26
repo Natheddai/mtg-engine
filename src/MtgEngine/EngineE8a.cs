@@ -13,8 +13,8 @@ public sealed partial class GameEngine
 
     /// <summary>TEST-ONLY ablations (E8a row 1): no story is ever given; an open trigger group doesn't delay the check; the check waits
     /// for state-based actions.</summary>
-    internal static bool TestNoStory { get; set; }
-    internal static bool TestStoryLate { get; set; }
+    internal static bool TestNoStory { get; set => field = EffectHooks.AnewAfter(value); }
+    internal static bool TestStoryLate { get; set => field = EffectHooks.AnewAfter(value); }
 
     /// <summary>E8a row 1 (702.195a, c): a player with a storied permanent and three or more permanents that are artifacts, Sagas or
     /// legendary (each counted once) has an enduring story from this moment. Asked after every committed event or simultaneous group,
@@ -27,7 +27,7 @@ public sealed partial class GameEngine
             if (p.IsAlive && !p.HasEnduringStory && StoryHolds(p.Index)) Append(new EnduringStoryEvent(0, p.Index));
     }
     /// <summary>TEST-ONLY: CheckStory works out every permanent's keywords each time, as before the shortcut (the comparison run).</summary>
-    internal static bool TestStoryNoShortcut { get; set; }
+    internal static bool TestStoryNoShortcut { get; set => field = EffectHooks.AnewAfter(value); }
     /// <summary>Whether any permanent could have storied now, without working out layers: its own definition (the copied one for a
     /// copy, 707.2) prints it, or an effect gives it (layer 6). It may say yes when "loses all abilities" or a copy's exception takes the
     /// keyword away; StoryHolds then decides. It never says no when a permanent has it.</summary>

@@ -50,7 +50,7 @@ public static class A2OrderGateTests
             {
                 // Layers 2/4: what the 613.8 pass applied (D1 Part B). Layers 5-7: LayerEntriesFor with the callers' inputs.
                 var l = layer is 2 or 4 ? EffectHooks.AppliedLayerEntries(obj, layer, s, cards).ToList()
-                    : (List<ContinuousEffectEntry>)LayerEntriesFor.Invoke(null, new object[] { obj, layer, ctl, new List<string>(derived), s, cards })!;
+                    : ((IReadOnlyList<ContinuousEffectEntry>)LayerEntriesFor.Invoke(null, new object[] { obj, layer, ctl, new List<string>(derived), s, cards })!).ToList();
                 if (l.Count == 0) continue;
                 t.Lists++;
                 if (l.Count >= 2 && layer is 2 or 4)

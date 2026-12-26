@@ -59,7 +59,7 @@ public static class Amounts
     /// <summary>TEST-ONLY ablations (report per-commit ablation): no 107.1b floor; a gone object reads 0 instead of its last-known
     /// information; the amount re-read for each recipient of a "to each" instruction (608.2h says once).</summary>
     [Flags] internal enum Ablation { None = 0, NoFloor = 1, NoLastKnown = 2, RecountEachRecipient = 4 }
-    internal static Ablation TestAblation { get; set; }
+    internal static Ablation TestAblation { get; set => field = EffectHooks.AnewAfter(value); }
     internal static bool RecountEachRecipient => (TestAblation & Ablation.RecountEachRecipient) != 0;
 
     /// <summary>The amount now (608.2h: once, when the effect is applied). 107.1b: a negative result is 0.</summary>

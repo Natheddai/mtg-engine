@@ -21,6 +21,7 @@ public static class PlayerSurfaceTests
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
     internal static string Canon(PlayerView v) => JsonSerializer.Serialize(v, ViewJson);
+    internal static string CanonPreview(CombatPreview v) => JsonSerializer.Serialize(v, ViewJson);
 
     // ------------------------------------------------------------------ hidden information helpers
     /// <summary>D96 (701.20a): the cards a player is choosing from after revealing them are public until the choice is made: the ones the log says were revealed last.</summary>

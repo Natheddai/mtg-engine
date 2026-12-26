@@ -466,4 +466,34 @@ public static class Batch6a2Tests
         TestHelpers.ResolveAll(eng);
         CostModifierTests.Finish(eng);
     }
+
+    /// <summary>Mask of Memory (O-52): the trigger is the Mask's own, so its controller (603.3a) is asked, draws two and discards one, also when another player
+    /// controls the equipped creature.</summary>
+    [MtgTest]
+    public static void Test_B6a2_MaskOfMemory_ItsControllerDraws_WhoeverControlsTheCreature()
+    {
+        var all = ModesTests.DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson(System.IO.File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/b6a2-mask-of-memory.json"))).All) { Assert.True(d.Supported, d.UnsupportedReason ?? ""); all[d.Id] = d; }
+        foreach (bool stolen in new[] { true, false })
+        {
+            var eng = WardTests.BoardOn(new CardDatabase(all.Values), 48130, new[] { 1, 0, 0 }, new[] { (0, "mask_of_memory"), (0, "m_big") }, Array.Empty<string>());
+            int mask = WardTests.One(eng, "mask_of_memory", 0), big = WardTests.One(eng, "m_big", 0), attacker = stolen ? 1 : 0;
+            WardTests.PassTo(eng, 0); ModesTests.Say(eng, ModesTests.Start(eng, 0, mask, 0), null, null, big); WardTests.Ask(eng);
+            Assert.Equal(big, eng.State.Objects[mask].AttachedTo?.Id ?? -1, "equipped");
+            if (stolen) eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, big, "m_big", "setController", 0, 0, "targetCreature", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(big), ControllerPlayer: 1, CreatedTurn: eng.State.TurnNumber));
+            LeaveForced.Until(eng, e => e.Pending is DeclareAttackersRequest d && d.PlayerIndex == attacker);
+            int[] Hands() => eng.State.Players.Select(p => p.Hand.Length).ToArray(); string Text(int[] h) => string.Join(",", h);
+            Ok(eng.SubmitDecision(new DeclareAttackersResponse(eng.Pending!.RequestId, attacker, ImmutableArray.Create(new AttackAssignment(big, 2)))), "attack");
+            var before = Hands(); var was = TestHelpers.AutoOptionalUse; TestHelpers.AutoOptionalUse = null;
+            try { LeaveForced.Until(eng, e => e.Pending is OptionalEffectRequest); } finally { TestHelpers.AutoOptionalUse = was; }
+            Assert.Equal(0, eng.Pending!.PlayerIndex, "the Mask's controller is asked"); Assert.Equal(Text(before), Text(Hands()), "nothing yet");
+            Ok(eng.SubmitDecision(new OptionalEffectResponse(eng.Pending.RequestId, 0, true)), "yes");
+            var q = eng.Pending as DiscardRequest ?? throw new Exception($"a discard is asked, not {eng.Pending?.GetType().Name}");
+            Assert.True(q.PlayerIndex == 0 && q.CountToDiscard == 1 && eng.State.Players[0].Hand.Length == before[0] + 2, "two cards drawn, then the same player discards one");
+            Ok(eng.SubmitDecision(new DiscardResponse(q.RequestId, 0, ImmutableArray.Create(q.HandCardIds[0]))), "discard");
+            Assert.Equal(Text(before.Select((n, p) => p == 0 ? n + 1 : n).ToArray()), Text(Hands()), "nobody else drew or discarded");
+            TestHelpers.ResolveAll(eng); CostModifierTests.Finish(eng);
+        }
+    }
 }

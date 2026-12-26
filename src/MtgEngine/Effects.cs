@@ -116,7 +116,7 @@ public static partial class EffectHooks
     /// contexts where copies never exist); unknown ids stay unknown.</summary>
     /// <summary>Slice F test-only ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
     [Flags] internal enum FAblation { None = 0, IgnoreAsAdventure = 1, NoAdventureExile = 2, NoPermission = 4 }
-    internal static FAblation TestFAblation { get; set; }
+    internal static FAblation TestFAblation { get; set => field = AnewAfter(value); }
 
     public static bool TryEffectiveDef(GameObject obj, GameState state, CardDatabase cards, out CardDefinition? def)
     {
@@ -193,7 +193,7 @@ public static partial class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (E8a row 3): "enchanted or equipped" sees nothing attached.</summary>
-    internal static bool TestIgnoreAttachedBy;
+    internal static bool TestIgnoreAttachedBy { get; set => field = AnewAfter(value); }
     private static List<CharView> AttachedViews(GameObject host, GameState state, CardDatabase cards)
     {
         if (TestIgnoreAttachedBy) return new();
@@ -216,7 +216,7 @@ public static partial class EffectHooks
     internal static bool InFunctioningZone(ContinuousEffectEntry e, GameObject src)
         => src.Zone == (e.SourceZone == "graveyard" && !TestGraveyardStaticsOff ? Zone.Graveyard : Zone.Battlefield);
     /// <summary>TEST-ONLY ablation (0.3.36 §6): graveyard statics read as battlefield statics (their source "must be on the battlefield").</summary>
-    internal static bool TestGraveyardStaticsOff;
+    internal static bool TestGraveyardStaticsOff { get; set => field = AnewAfter(value); }
 
     /// <summary>AE (I20, 701.3d, v06 §12.10): the permanent this object is attached to, or null. The only reader of
     /// `AttachedTo`: a stale id (host left the battlefield) reads as unattached. Ids and zones only (no Derived*, I21).</summary>
@@ -227,7 +227,7 @@ public static partial class EffectHooks
     /// attachment gets a new one each time it becomes attached (kept when it is unattached). Every site that orders continuous
     /// entries reads this (LayerEntriesFor, EffectiveKeywords, the 613.8 pass); the logged entry keeps its creation timestamp.</summary>
     /// <summary>Test seam (AE ablation E6): when true, entries keep their creation timestamp (613.7e off).</summary>
-    internal static bool TestNoAttachTimestamp;
+    internal static bool TestNoAttachTimestamp { get; set => field = AnewAfter(value); }
 
     internal static int EffectiveTimestamp(ContinuousEffectEntry e, GameState state)
         => !TestNoAttachTimestamp && e.Origin != "resolution" && state.Objects.TryGetValue(e.SourceObjectId, out var src) && src.AttachTimestamp > e.Timestamp
@@ -255,11 +255,11 @@ public static partial class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (0.3.53, F3): a selector-affected static applies to every permanent; the card checker must catch it.</summary>
-    internal static bool TestIgnoreSelectorTeam;
+    internal static bool TestIgnoreSelectorTeam { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (0.3.36 finding): the while clause reads the affected object's controller (the pre-0.3.36 bug).</summary>
-    internal static bool TestWhileReadsAffected;
+    internal static bool TestWhileReadsAffected { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (0.3.36 §5): StaticConditionHolds always answers true (the condition is ignored).</summary>
-    internal static bool TestIgnoreStaticCondition;
+    internal static bool TestIgnoreStaticCondition { get; set => field = AnewAfter(value); }
 
     private sealed record StaticCond(string Kind, Selector? Sel, string? Whose, int AtLeast = 1);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StaticCond> _staticConds = new(StringComparer.Ordinal);
@@ -366,7 +366,8 @@ public static partial class EffectHooks
     }
     /// <summary>TEST-ONLY ablations (0.3.51, Batch6bTests): a resolution group entry applies to every permanent (its set read live, not
     /// locked, 611.2c); layer 5-7 entries in reverse timestamp order (613.7).</summary>
-    internal static bool TestGroupReadLive, TestReverseTimestampOrder;
+    internal static bool TestGroupReadLive { get; set => field = AnewAfter(value); }
+    internal static bool TestReverseTimestampOrder { get; set => field = AnewAfter(value); }
     /// <summary>Test accessor (0.3.51): an object's layer-7 entries (7a-7c) in the order the layer module applies them (613.7).</summary>
     internal static IReadOnlyList<ContinuousEffectEntry> Layer7Order(GameObject obj, GameState state, CardDatabase cards)
         => LayerEntriesFor(obj, 7, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
@@ -609,7 +610,7 @@ public static partial class EffectHooks
     internal static int StoredForAblation(GameObject o) => o.ControllerIndex;
 
     /// <summary>TEST-ONLY: site groups read the stored controller (each I23 ablation). None in production.</summary>
-    internal static StoredCtl TestStoredController;
+    internal static StoredCtl TestStoredController { get; set => field = AnewAfter(value); }
 
     /// <summary>Derived types/subtypes after layer 4 (613.1d), from the same pass.</summary>
     public static (List<string> types, List<string> subtypes) DerivedTypes(GameObject obj, GameState state, CardDatabase cards)
@@ -777,7 +778,7 @@ public static partial class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (PlayFromExileTests): every "• Word —" ability exists, whatever was chosen.</summary>
-    internal static bool TestChosenWordIgnored { get; set; }
+    internal static bool TestChosenWordIgnored { get; set => field = AnewAfter(value); }
 
     /// <summary>Effective trigger list after layer 6: printed triggers unless a
     /// removeAllAbilities applies (no trigger-granting node exists in v0.2).</summary>
@@ -811,7 +812,7 @@ public static partial class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (0.3.36 §8.1): no object has granted abilities.</summary>
-    internal static bool TestNoGrantedAbilities;
+    internal static bool TestNoGrantedAbilities { get; set => field = AnewAfter(value); }
 
     /// <summary>0.3.36 (113.10): the object's activated abilities: printed ones (positions kept; 613.1f removal is checked by the
     /// caller, TryAbility) followed by granted ones, numbered after them and marked with their source (GrantedFrom/GrantedIndex).</summary>
@@ -844,7 +845,7 @@ public static partial class EffectHooks
     /// <summary>TEST-ONLY ablations for slice H (ruling 2b38e8b): `NoFold` makes the loader keep a spelled-out intrinsic ability
     /// as rules text (an engine Plains gets two {W} abilities); `IntrinsicOff` drops the 305.6 derivation (the pre-H bug).</summary>
     [Flags] internal enum HAblation { None = 0, NoFold = 1, IntrinsicOff = 2 }
-    internal static HAblation TestHAblation { get; set; }
+    internal static HAblation TestHAblation { get; set => field = AnewAfter(value); }
 
     /// <summary>One mana ability an object has now (H1): its color, and whether it is a basic land type's intrinsic ability.</summary>
     public sealed record ManaAbility(ManaColor Color, bool Intrinsic);
@@ -993,12 +994,12 @@ public static partial class EffectHooks
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.Json.JsonElement> _staticAmounts = new(StringComparer.Ordinal);
     /// <summary>TEST-ONLY ablation (0.3.45, E5b): a static's computed amount is read once, at the entry's first read, and kept (the bug
     /// 611.3a rules out; Blackblade must see a land played later).</summary>
-    internal static bool TestStaticAmountCached;
+    internal static bool TestStaticAmountCached { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (E10): "as long as you have an enduring story" always holds.</summary>
-    internal static bool TestStoryGateOpen;
-    internal static bool TestKeywordValueFirstOnly; // ablation: only the first bushido instance counts
+    internal static bool TestStoryGateOpen { get; set => field = AnewAfter(value); }
+    internal static bool TestKeywordValueFirstOnly { get; set => field = AnewAfter(value); } // ablation: only the first bushido instance counts
     /// <summary>TEST-ONLY ablation (0.3.46, reviewer test 3 of 13a79f7; I21): a filtered affected reads printed subtypes, not layer 4's.</summary>
-    internal static bool TestAffectedPrintedSubtypes;
+    internal static bool TestAffectedPrintedSubtypes { get; set => field = AnewAfter(value); }
     private static readonly Dictionary<(int, string), int> _staticAmountCache = new();
 
     /// <summary>0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §2): a static modifyPT's amount for one affected object, read in layer 7c.
@@ -1034,7 +1035,7 @@ public static partial class EffectHooks
         => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, ctlOf);
 
     /// <summary>TEST-ONLY ablation (0.3.37, ruling 6233943 change 3): hone counters are not read.</summary>
-    internal static bool TestHoneIgnored;
+    internal static bool TestHoneIgnored { get; set => field = AnewAfter(value); }
 
     /// <summary>Full effective power including continuous effects (engine-side; needs state).</summary>
     public static int FullPower(GameObject obj, GameState state, CardDatabase cards)

@@ -58,6 +58,10 @@ public static partial class EffectHooks
 
     private static readonly ConditionalWeakTable<GameState, ReadMemo> ReadMemos = new();
 
+    /// <summary>TEST-ONLY: a test switch that a layer read depends on is set through this. The switch is not in the state, so what was worked out before it
+    /// changed must not answer after it.</summary>
+    internal static T AnewAfter<T>(T value) { ReadMemos.Clear(); return value; }
+
     /// <summary>TEST-ONLY: every read is worked out anew (LayerReadMemoTests: the same results either way).</summary>
     internal static bool BypassReadMemo;
     /// <summary>TEST-ONLY ablation: the memo of one state goes on answering for the next ones.</summary>

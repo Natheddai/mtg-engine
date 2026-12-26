@@ -18,7 +18,7 @@ internal static class ClassLevels
     private const string BarTemplate = "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"$cost\"}],\"timing\":\"sorcery\",\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}";
 
     /// <summary>TEST-ONLY ablation (ClassLevelTests): the abilities of every level are there from the start.</summary>
-    internal static bool TestAllLevels { get; set; }
+    internal static bool TestAllLevels { get; set => field = EffectHooks.AnewAfter(value); }
 
     /// <summary>Judged: the card as the checker reads it, without its Class subtype. Marked: the card as it is parsed. Or the cause and reason of a refusal.</summary>
     internal sealed record Split(JsonObject? Judged, JsonObject? Marked, string? Cause = null, string? Error = null);

@@ -392,7 +392,7 @@ public sealed partial class GameEngine
 
     /// <summary>The definitions seat <paramref name="seat"/> may know: its own decklist and commanders, everything in its current view,
     /// and everything its pending request names (with each named card's Adventure and an Adventure's card, 716.2c: one card).</summary>
-    private HashSet<string> KnownDefinitions(int seat)
+    internal HashSet<string> KnownDefinitions(int seat)
     {
         // The same while the state, the pending request, the seat and _paying (TopSeenBy) are: a player program asks for card after card of one view.
         if (_known is { } k && k.Seat == seat && ReferenceEquals(k.State, State) && ReferenceEquals(k.Pending, Pending) && k.Paying == _paying && !TestKnownNotKept) return k.Ids;
