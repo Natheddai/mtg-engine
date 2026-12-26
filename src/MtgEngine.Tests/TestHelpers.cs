@@ -233,7 +233,8 @@ public static class TestHelpers
                 var cdef = eng.Cards.Get(ccr.CopiedDefinitionId);
                 var cur = eng.State.Stack.FirstOrDefault(s => s.StackId == ccr.SourceStackId);
                 ImmutableArray<Target> tgts;
-                if (cur != null && cur.Targets.Length == cdef.TargetsRequired
+                if (ccr.Current != null) tgts = rng != null ? LeaveTests.CopyPicks(eng, ccr, rng) : ImmutableArray<Target>.Empty; // 115.7d: empty keeps them
+                else if (cur != null && cur.Targets.Length == cdef.TargetsRequired
                     && cur.Targets.All(t => ccr.Options.Any(o => o.Type == t.Type && o.Id == t.Id)))
                     tgts = cur.Targets;
                 else

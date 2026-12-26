@@ -683,6 +683,10 @@ public sealed partial class GameEngine
                 return RunDestroyGroup(run, e, next);
             case CardEffect.GainLife when e.Amount?.Kind == "destroyedThisWay" && e.Value == 0: // E9b (119.9): no life gained, no event
                 return RunTail(next, null);
+            case CardEffect.CopyOnStack: // D116 (707.10)
+                return RunCopyOnStack(run, next);
+            case CardEffect.ChooseNewTargets: // D116 (115.7d)
+                return RunChooseNewTargets(run, next);
             case CardEffect.BecomeMonarch: // D112 (726.1)
                 return RunBecomeMonarch(run, e, next);
             case CardEffect.Goad: // D105 (701.15a)
@@ -708,7 +712,7 @@ public sealed partial class GameEngine
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority
                 {
-                    int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value);
+                    int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value, AddedToRoll(run, e));
                     return RunTail(AfterRoll(run, e, rseq, next), null); // 0.3.51 (v0.35, D86): "the result" and a results table
                 }
             case CardEffect.UntapGroup: // 0.3.51 (v0.35, E6b): untap each matching permanent (701.26b), battlefield order

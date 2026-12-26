@@ -287,17 +287,21 @@ public static partial class AuraTests
         Assert.Equal((3, 3), PT(eng, bear), "the counter is on the creature");
         Done(eng);
     }
-    /// <summary>608.3f: a copy of an Aura spell would become a token; refused by name.</summary>
+    /// <summary>608.3f (D116; refused by name before 0.3.79): the copy of an Aura spell becomes a token as it resolves, on the same creature here; the card itself is no token.</summary>
     [MtgTest]
-    public static void Test_Aura_CopyingTheSpellIsRefused()
+    public static void Test_Aura_CopyingTheSpell()
     {
         var eng = New(2, "a_bear", hand: "a_plain a_copyspell");
         Cast(eng, "a_plain", On(eng, "a_bear"));
         var pr = (PriorityActionRequest)eng.Pending!;
         int h = TestHelpers.HandCardOf(eng, 0, "a_copyspell");
-        Assert.False(pr.Available.Any(a => a.CardObjectId == h), "not offered with only an Aura spell to copy");
-        Assert.False(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, h)).Ok, "refused");
-        Settle(eng); Done(eng);
+        Assert.True(pr.Available.Any(a => a.CardObjectId == h), "offered with only an Aura spell to copy");
+        TestHelpers.Cast(eng, 0, h, eng.State.Stack[^1].StackId);
+        Settle(eng);
+        var auras = eng.State.Battlefield.Select(x => eng.State.Objects[x]).Where(o => o.DefinitionId == "a_plain").ToList();
+        Assert.Equal((2, 1), (auras.Count, auras.Count(o => o.IsToken)), "the Aura and a token of it");
+        Assert.True(auras.All(o => EffectHooks.HostOf(o, eng.State)?.DefinitionId == "a_bear"), "both on the creature");
+        Done(eng);
     }
     /// <summary>702.21a, 115.1b: an Aura spell targets, so ward triggers; an Aura put there without being cast targets nothing.</summary>
     [MtgTest]

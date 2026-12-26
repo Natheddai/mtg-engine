@@ -172,6 +172,10 @@ public enum CardEffect
     PlayExiled,
     /// <summary>D112 (726.1): a player becomes the monarch: Word "you", or "itsController" (the creature that hit the monarch).</summary>
     BecomeMonarch,
+    /// <summary>D116 (707.10): copy the target spell or ability; its controller may choose new targets for the copy. Word: StackCopies' target words.</summary>
+    CopyOnStack,
+    /// <summary>D116 (115.7d): you may choose new targets for the target spell or ability.</summary>
+    ChooseNewTargets,
 }
 
 public enum TriggerEvent
@@ -324,6 +328,8 @@ public sealed record AbilityEffect(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UpToOne { get; init; }
     /// <summary>D108: with DelayUntil, that step of the turn of the card's owner ("that player's next end step").</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OwnersStep { get; init; }
+    /// <summary>D116 (706.2): the number added to a roll.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ComputedAmount? RollPlus { get; init; }
 }
 
 /// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed

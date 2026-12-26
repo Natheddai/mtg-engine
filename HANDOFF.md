@@ -4,14 +4,14 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.78, `PlayerApi` 1.32.0, .NET 10 (D66). `dist/` at 0.3.78. Last: D115.
-- **DSL:** v0.47, open (since 0.3.77): the next slice adds to it until the compiler takes it. v0.46 is frozen as 0.3.76 shipped it.
+- **Version:** engine 0.3.79, `PlayerApi` 1.33.0, .NET 10 (D66). `dist/` at 0.3.79. Last: D116.
+- **DSL:** v0.48, open (since 0.3.79): the next slice adds to it until the compiler takes it. v0.47 is frozen as 0.3.78 shipped it.
 - **Next:** `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes`; `Test_Fuzz_1000` fails on one never played.
-- **Play:** a re-pin brings `Monarch`, `sneak`, `return` (1.32.0), `LibraryTop`, `FaceDown` (1.31.0), `PermanentView.Level` (1.30.0), `Min` 0 on `AbilityTargetsRequest` and `ChooseObjectsRequest`, `ForPlayer`, `MaxAttackers`, `MustAttackTogether` (1.29.0), `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items`, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), and those of 1.18.0 and before (PLAYER_API.md).
+- **Play:** a re-pin brings `Current`, `Original` on `ChooseCopyTargetsRequest` (1.33.0), `Monarch`, `sneak`, `return` (1.32.0), `LibraryTop`, `FaceDown` (1.31.0), `PermanentView.Level` (1.30.0), `Min` 0 on `AbilityTargetsRequest` and `ChooseObjectsRequest`, `ForPlayer`, `MaxAttackers`, `MustAttackTogether` (1.29.0), `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items`, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), and those of 1.21.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
-- **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
+- **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; Chaos Dragon (row 5 of ruling ENGINE-2026-12-26-stack-copies); O-15;
   PlayerApi minors (`EventsFor`, O-46, JSON `Payable`).
 
 ## Sagas, not started <!-- budget 500 -->
@@ -22,7 +22,9 @@ Sword of the Animist.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
-Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100), O-69 (D115), O-52 (0.3.78).
+Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100), O-69 (D115), O-52 (0.3.78), O-44 (D116).
+- **O-83** "Copy target creature spell".
+- **O-82** "Change the target" (115.7a to c); D116.
 - **O-81** D111 to D114 (their limits).
 - **O-80** D110 (its limits).
 - **O-79** D109.
@@ -54,7 +56,6 @@ Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-
 - **O-47** Entry choices are not asked for tokens (D71).
 - **O-46** Cards revealed as an entry cost or taken by a look (Dáin's Company): logged, not in `PlayerView`.
 - **O-45** Hybrid Phyrexian (`{G/U/P}`) and unknown mana symbols are a named `Unimplemented` (Phyrexian built, D77).
-- **O-44** `becomesTarget` from changed targets: no such effect yet.
 - **O-43** `attachedBy`/host conditions read an attachment's printed types.
 - **O-38** 205.1a set form ("becomes a [type]"), Kindred, multi-type tokens, reconfigure, per-type subtypes.
 - **O-37** Self-entry replacement ids encode a possibly hidden object id (record only).
@@ -72,7 +73,7 @@ Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-
 - **O-22** `PlaceOneTrigger` rechecks an intervening "if" at placement (603.4; record only, repro in archive).
 - **O-20** No card data reaches a land with layer-4 type change or layer-6 lose-all-abilities.
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
-- **O-32** Dice results tables built (D86: spell and triggered, untargeted rows; D93: activated, counters on this only); roll modifiers (706.3) not built.
+- **O-32** Dice results tables built (D86: spell and triggered, untargeted rows; D93: activated, counters on this only); a number added to a roll only as Wyll's Reversal has it (D116).
 - **O-30** Triggered targets: one chosen target built, also in lists; not two, not a listed `destroy`, not living weapon.
 - **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49).
 - **O-28** Not yet: a blocker blocking several attackers, "put into a graveyard from the battlefield",

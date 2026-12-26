@@ -7,7 +7,7 @@ namespace MtgEngine;
 /// <summary>0.3.30 (v0.23, ruling 348cdd9 slice 5; CR 706): rolling dice and "whenever you roll one or more dice".
 /// A roll instruction (706.1: "roll N dS") is ONE event: its dice are drawn from the game's seeded stream and stated in a
 /// DiceRolledEvent together with the stream's new state (I8, like a shuffle result), so replay reads them from the log. The natural
-/// result is the logged value (706.2: no result modifiers yet; results tables, 706.3, are open item O-32). A roll is not a
+/// value is logged, and beside it the number an instruction adds to it (706.2, D116: DiceRolledEvent.Added); the result is both together, looked up in the results table (706.3). A roll is not a
 /// replaceable event here (no replacement can apply to it today), so it is appended directly.</summary>
 public sealed partial class GameEngine
 {
@@ -18,7 +18,7 @@ public sealed partial class GameEngine
 
     /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
     // map: effect rollDice
-    private int? RollDiceNow(int player, int sides, int count)
+    private int? RollDiceNow(int player, int sides, int count, int? added = null)
     {
         if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
         var rng = State.Rng;
@@ -37,7 +37,7 @@ public sealed partial class GameEngine
             foreach (int v in low) results.Remove(v);
             ignored = low;
         }
-        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S) { Ignored = ignored });
+        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S) { Ignored = ignored, Added = added });
         DetectRollTriggers(player, ev.Seq, count);
         return ev.Seq; // 0.3.51 (v0.35, D86): the roll's Seq, so "the result" is read from the log
     }

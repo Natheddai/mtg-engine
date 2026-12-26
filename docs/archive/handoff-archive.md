@@ -304,3 +304,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 - **O-69** Boards of 60+ permanents are slow: own slice (0.3.66 report).
 - **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
+
+**Block 2026-12-26, from b40424f (0.3.78):** closed or changed by 0.3.79 (D116), verbatim.
+
+- **O-44** `becomesTarget` from changed targets: no such effect yet.
+- **O-32** Dice results tables built (D86: spell and triggered, untargeted rows; D93: activated, counters on this only); roll modifiers (706.3) not built.

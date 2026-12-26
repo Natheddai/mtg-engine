@@ -139,6 +139,11 @@ public sealed record ChooseCopyTargetsRequest(int RequestId, int PlayerIndex, in
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Mode { get; init; }
     /// <summary>1.18.0 (D96; 601.2c, 707.10c): how many different targets to name, as many as the copied spell has; absent: the number the card prints (one, for a mode).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Count { get; init; }
+    /// <summary>1.33.0 (D116; 115.7d): the targets these would replace, in order. An answer names as many, place by place: one that is repeated in its place stays, even if illegal; an empty
+    /// answer keeps them all. Absent where a spell copies a spell.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<Target>? Current { get; init; }
+    /// <summary>1.33.0 (D116): true: new targets for the spell or ability itself, not for a copy of it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Original { get; init; }
 }
 
 public sealed record TargetOption(TargetType Type, int Id, string Label, ManaCost? WardCost = null);

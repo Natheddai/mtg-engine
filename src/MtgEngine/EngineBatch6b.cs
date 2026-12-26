@@ -22,7 +22,7 @@ public sealed partial class GameEngine
     {
         for (int k = _log.Count - 1; k >= 0; k--)
             if (_log[k] is DiceRolledEvent d && d.Seq == rollSeq)
-                return d.Results.Sum() + ((TestB6bAblation & B6bAblation.ResultFromNatural) != 0 ? 0 : TestDiceResultModifier);
+                return d.Results.Sum() + (StackCopies.Off(StackCopies.Ablation.NothingAdded) ? 0 : d.Added ?? 0) + ((TestB6bAblation & B6bAblation.ResultFromNatural) != 0 ? 0 : TestDiceResultModifier);
         return 0;
     }
 

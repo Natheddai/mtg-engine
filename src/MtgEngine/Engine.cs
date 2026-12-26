@@ -237,6 +237,9 @@ public sealed partial class GameEngine
         }
         // Its targets, kept or new, become the targets of the copy (D94); outside the switch, whose copy cases are about casting.
         if (e is SpellCopiedEvent ct && (TestWardAblation & WardAblation.CopyTargetsUnseen) == 0) DetectTargetTriggers(ct.Seq, ct.Controller, ct.Targets, ct.CopyStackId, bySpell: true);
+        if (e is AbilityCopiedEvent ac) DetectTargetTriggers(ac.Seq, ac.Item.ControllerIndex, ac.Item.Targets, ac.Item.StackId); // D116
+        if (e is TargetsChangedEvent tc && !StackCopies.Off(StackCopies.Ablation.ChangeUnseen) && before.Stack.FirstOrDefault(i => i.StackId == tc.StackId) is { } was) // 603.2e: what already was a target doesn't become one
+            DetectTargetTriggers(tc.Seq, was.ControllerIndex, StackCopies.Off(StackCopies.Ablation.KeptTriggersAgain) ? tc.Targets : tc.Targets.Where(t => !was.Targets.Contains(t)).ToImmutableArray(), was.StackId, was.Kind == StackItemKind.Spell);
     }
 
     private GameEvent Append(GameEvent ev)
@@ -686,7 +689,7 @@ public sealed partial class GameEngine
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 WithCastCounter(Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
-                    CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
+                    CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken || old.IsCopy, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
                     Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), old), // D98: re-read from the stack (I18)
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop) { LibraryBeneath = m.Beneath },
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
@@ -701,7 +704,7 @@ public sealed partial class GameEngine
         if (ev is CardDrawnEvent cdw && State.CommandZoneMode && State.Objects.TryGetValue(cdw.OldObjectId, out var dold) && dold.CommanderKey != null)
             drawAsMove = new ObjectMovedZoneEvent(0, cdw.OldObjectId,
                 new GameObject(cdw.NewObjectId, FrontFace(dold.DefinitionId), dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
-                    CountersAcrossMove(dold), State.TurnNumber) { IsToken = dold.IsToken, CommanderKey = CarryKey(dold) },
+                    CountersAcrossMove(dold), State.TurnNumber) { IsToken = dold.IsToken || dold.IsCopy, CommanderKey = CarryKey(dold) },
                 Zone.Library, null, "903.9b: a drawn commander to the command zone", LkiOf(dold));
         cz = ev == null ? null : CommanderContextFor(ev, staged.CommanderAnswers, drawAsMove);
         return ev;
@@ -1510,6 +1513,7 @@ public sealed partial class GameEngine
                 // 800.4b: no copy under L. Declared approximation (§B4a CopySpell): no copy of a spell that left with L.
                 _pendingCopyChoice = null; ran = true; RunTail(cc.Tail, null);
             }
+            else if (cc.Kind != StackCopies.Ask.SpellCopies) ran = ReaskNewTargets(cc, State.Stack.First(it => it.StackId == cc.CopiedStackId), asked as ChooseCopyTargetsRequest); // D116
             else if (LiveCopyOptions(asked as ChooseCopyTargetsRequest) < CopyTargetsNeeded(cc)
                      && (TestBAblation & BAblation.CopyChoiceAskShort) == 0
                      && State.Stack.FirstOrDefault(it => it.StackId == cc.CopiedStackId && it.Kind == StackItemKind.Spell) is { } ctst)
@@ -1857,7 +1861,7 @@ public sealed partial class GameEngine
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
-            toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
+            toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken || old.IsCopy, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         nobj = WithCastCounter(Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)), old); // D98 (608.3c); D113 (614.12)
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop) { LibraryBeneath = beneath }, out bool consumed, tail, copy, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
@@ -2596,6 +2600,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Stale copy-target choice {resp.RequestId}; current is {(st == null ? "none" : st.RequestId.ToString())}.");
         if (req.SourceStackId != st.CopiedStackId)
             return SubmitResult.Fail($"Copy-target choice cites spell #{req.SourceStackId}; staged choice is for #{st.CopiedStackId}.");
+        if (st.Kind != StackCopies.Ask.SpellCopies) return SubmitNewTargets(st, resp); // D116
         if (!Cards.TryGet(st.CopiedDefinitionId, out var copiedDef) || copiedDef == null)
             return SubmitResult.Fail($"Unknown copied spell {st.CopiedDefinitionId}.");
         if (req.Mode != null) return State.Stack.FirstOrDefault(i => i.StackId == st.CopiedStackId && i.Kind == StackItemKind.Spell) is { } mst ? SubmitModalCopyTargets(st, resp, mst)
@@ -2632,13 +2637,7 @@ public sealed partial class GameEngine
     private void CommitStagedCopy(PendingCopyChoice st, StackItem tst, ImmutableArray<Target> targets)
     {
         _pendingCopyChoice = null;
-        int nid = State.NextObjectId, sid = State.NextStackId;
-        int owner = st.PlayerIndex; // 707.10: a copy of a spell is owned by the player who put it on the stack (0.3.1 fix)
-        // 707.10a: the copy is flagged so every off-stack path ceases it
-        // instead of moving it to a zone (same flag as same-targets copies).
-        var copyObj = new GameObject(nid, tst.DefinitionId, owner, st.PlayerIndex,
-            Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
-        Append(new SpellCopiedEvent(0, copyObj, sid, st.PlayerIndex, targets, st.CopiedStackId) { Choices = CopiedChoices(tst, st.ByMode) });
+        AppendSpellCopy(st.PlayerIndex, tst, targets, st.ByMode);
         MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
     }
 
@@ -3796,6 +3795,7 @@ public sealed partial class GameEngine
 
     private ImmutableArray<TargetOption> LegalTargetOptions(CardDefinition def, int caster)
     {
+        if (StackCopies.IsWord(def.TargetType)) return StackWordOptions(def.TargetType!, caster); // D116: before the card's own kind (an ability of an Aura)
         if (Auras.IsAura(def)) return AuraTargetOptions(def, caster); // D98 (303.4a)
         if (GraveyardCardTargetOf(def) is Selector gsel) return GraveyardTargetOptions(gsel, caster, -1); // 0.3.49 (v0.33, D84): an activated ability's card in your graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
@@ -3840,7 +3840,7 @@ public sealed partial class GameEngine
         else if (def.Effect is CardEffect.CounterTargetSpell or CardEffect.CopySpell)
         {
             foreach (var st in State.Stack)
-                if (st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster) && !(def.Effect == CardEffect.CopySpell && IsAuraSpell(st)))
+                if (st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster))
                 {
                     string nm;
                     try { nm = Cards.Get(st.DefinitionId).Name; } catch { nm = st.DefinitionId; }
@@ -3857,6 +3857,7 @@ public sealed partial class GameEngine
 
     private string? ValidateTarget(CardDefinition def, Target t, int caster)
     {
+        if (StackCopies.IsWord(def.TargetType)) return WhyNotStackWord(def.TargetType!, t, caster); // D116
         if (Auras.IsAura(def)) return t.Type == TargetType.Permanent ? WhyNotEnchant(def, t.Id, caster) : $"{def.Name} targets permanents (got {t.Type})."; // D98
         if (GraveyardCardTargetOf(def) is Selector gsel) // 0.3.49 (v0.33, D84; 115.1, 400.7): still that card, still in your graveyard
             return t.Type == TargetType.Card && GraveyardTargetLegal(gsel, t.Id, caster) ? null : $"Target {t.Type} {t.Id} is not a legal card in your graveyard.";
@@ -3917,7 +3918,6 @@ public sealed partial class GameEngine
                 return null;
             case CardEffect.CounterTargetSpell:
             case CardEffect.CopySpell:
-                if (def.Effect == CardEffect.CopySpell && State.Stack.Any(st => st.StackId == t.Id && IsAuraSpell(st))) return "copying an Aura spell is not implemented (608.3f)."; // D98
                 if (t.Type != TargetType.StackItem) return $"Counterspells and spell-copies target spells on the stack (got {t.Type}).";
                 if (!State.Stack.Any(st => st.StackId == t.Id && st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster)))
                     return $"Target spell (stack #{t.Id}) is no longer on the stack.";
@@ -4895,10 +4895,13 @@ public sealed partial class GameEngine
                 {
                     if (Auras.IsAura(def) && !top.Targets.Any(t => IsTargetLegal(t, def, top.ControllerIndex))) // 608.3b: an Aura spell with an illegal target
                     { FizzleSpell(top); if (Paused()) return; break; }
+                    bool wasCopy = State.Objects[top.SourceObjectId].IsCopy;
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, top.Choices?.Way == Ways.Sneak, // C1: enters tapped = a self entry; D114 (702.190b): or by sneak
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null) is var done && top.Choices?.Sneak is { } attacks ? new SneakInTail(attacks, top.SourceObjectId, done) : done);
                     if (Paused()) return; // tail ran inside on success (or staged on pause)
+                    if (StackCopies.Off(StackCopies.Ablation.AuraCopyIsCreated) && Auras.IsAura(def) && wasCopy) // TEST-ONLY: also as "create a token"
+                        MakeTokenCopy(EffectHooks.CopyValues(def.Id, null), top.ControllerIndex, false, "test", top.StackId);
                     break;
                 }
             case CardEffect.Search when def.Search != null: // I (701.23): the spell moves to the graveyard after the search's tail
@@ -5255,15 +5258,7 @@ public sealed partial class GameEngine
                             return;
                         }
                     }
-                    int nid = State.NextObjectId, sid = State.NextStackId;
-                    int owner = top.ControllerIndex; // 707.10: owned by the player who put it on the stack (0.3.1 fix)
-                    // 707.10a: the copy is flagged so every off-stack path
-                    // (resolve/fizzle/counter) ceases it instead of moving
-                    // it to a zone. Permanent Clones are unaffected (real
-                    // objects via the CopyEntry path, never flagged).
-                    var copyObj = new GameObject(nid, tst.DefinitionId, owner, top.ControllerIndex,
-                        Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
-                    Append(new SpellCopiedEvent(0, copyObj, sid, top.ControllerIndex, tst.Targets, tst.StackId) { Choices = CopiedChoices(tst, null) });
+                    AppendSpellCopy(top.ControllerIndex, tst, tst.Targets, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", cstail);
                     if (Paused()) return;
                     break;

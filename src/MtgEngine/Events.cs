@@ -52,6 +52,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(CopiedEvent), "copied")]
 [JsonDerivedType(typeof(CopyRetiredEvent), "copyRetired")]
 [JsonDerivedType(typeof(SpellCopiedEvent), "spellCopied")]
+[JsonDerivedType(typeof(AbilityCopiedEvent), "abilityCopied")]
+[JsonDerivedType(typeof(TargetsChangedEvent), "targetsChanged")]
 [JsonDerivedType(typeof(AttackersDeclaredEvent), "attackers")]
 [JsonDerivedType(typeof(BlockersDeclaredEvent), "blockers")]
 [JsonDerivedType(typeof(BlockerOrderEvent), "blockerOrder")]
@@ -288,6 +290,16 @@ public sealed record SpellCopiedEvent(int Seq, GameObject Copy, int CopyStackId,
     /// <summary>707.10: the copied spell's modes and gift, with the copy's own targets for each mode.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CastChoices? Choices { get; init; }
 }
+/// <summary>D116 (707.10): an ability on the stack was copied. The item is stated whole; it was neither activated nor triggered, so nothing counts it as either.</summary>
+public sealed record AbilityCopiedEvent(int Seq, StackItem Item, int SourceStackId) : GameEvent(Seq);
+/// <summary>D116 (115.7d): the targets a spell or ability on the stack has from now on, all of them, in order, as <paramref name="By"/> chose them. Written only if at least one is new.</summary>
+public sealed record TargetsChangedEvent(int Seq, int StackId, int By, ImmutableArray<Target> Targets) : GameEvent(Seq)
+{
+    /// <summary>The same targets for each chosen mode, for a modal spell or ability.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<ImmutableArray<Target>>? ByMode { get; init; }
+    /// <summary>The player each target is for, where the ability chose one for each opponent or for the defending player.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Seats { get; init; }
+}
 
 // --- combat (Phase 2; declarations are first-class log facts for replay) ---
 public sealed record AttackersDeclaredEvent(int Seq, int AttackingPlayer, ImmutableArray<AttackAssignment> Assignments) : GameEvent(Seq);
@@ -349,6 +361,8 @@ public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, Immuta
 {
     /// <summary>D109 (706.6): the rolls that are ignored: for every rule they were never rolled, so Results holds only the kept dice. Stated because the stream moved on for them too.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Ignored { get; init; }
+    /// <summary>D116 (706.2): the number added to what the die shows, negative too: the result is both together. Absent: nothing said to add one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Added { get; init; }
 }
 /// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5): an object chosen at random among the objects a selector matched as the
 /// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the
@@ -474,6 +488,9 @@ public static class EventApplier
             CopiedEvent e => ApplyCopied(s, e),
             CopyRetiredEvent e => ApplyCopyRemoved(s, e.EffectId, "retired"),
             SpellCopiedEvent e => ApplySpellCopied(s, e),
+            AbilityCopiedEvent e => e.Item.StackId != s.NextStackId ? throw new InvalidOperationException($"AbilityCopied: stack id {e.Item.StackId} != NextStackId {s.NextStackId}.")
+                : s with { NextStackId = s.NextStackId + 1, Stack = s.Stack.Add(e.Item) },
+            TargetsChangedEvent e => s with { Stack = s.Stack.Select(i => i.StackId == e.StackId ? GameEngine.WithTargetsOf(i, e.Targets, e.ByMode, e.Seats) : i).ToImmutableArray() },
             AttackersDeclaredEvent e => ApplyAttackers(s, e),
             BlockersDeclaredEvent e => ApplyBlockers(s, e),
             BlockerOrderEvent e => ApplyBlockerOrder(s, e),

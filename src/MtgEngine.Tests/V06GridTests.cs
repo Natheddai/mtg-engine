@@ -401,8 +401,8 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.78", m.GetProperty("engine").GetString());
-        Assert.Equal("0.47", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.79", m.GetProperty("engine").GetString());
+        Assert.Equal("0.48", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");
@@ -477,6 +477,7 @@ public static class V06GridTests
     // ------------------------------------------------------------------ helpers
     public static string RepoFile(string rel)
     {
+        if (TestHelpers.EmbeddedOnly) throw new InvalidOperationException($"check-card reads only its argument (D0), not {rel}"); // so a check run inside the repo fails as the published one would
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, rel))) return Path.Combine(dir.FullName, rel);

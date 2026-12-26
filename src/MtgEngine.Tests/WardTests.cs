@@ -17,7 +17,7 @@ public static class WardTests
         AnyCreature = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", PT22 = ",\"power\":2,\"toughness\":2", V = "0.42";
     private static string Card(string id, string cost, string types, string more, string abilities = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"" + cost + "\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
-    private static string Ward(string mana) => "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + mana + "\"}]}";
+    internal static string Ward(string mana) => "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + mana + "\"}]}";
     private static string Destroy(string target) => "{\"node\":\"destroy\",\"target\":" + target + "}";
     private static string Spell(string targets, string effect) => ",\"spell\":{\"targets\":\"" + targets + "\",\"effects\":[" + effect + "]}";
     internal static string SentinelFile => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/ward-esper-sentinel.json"));
@@ -40,7 +40,7 @@ public static class WardTests
         Card("w_tally", "{0}", "Enchantment", "", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"leavesBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Artifact\"],\"controller\":\"you\"}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":" + You + "}]}"),
     };
     private static CardDatabase? _db;
-    internal static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => TestHelpers.EmbeddedOnly ? throw new InvalidOperationException("check-card reads only its argument (D0): this database reads shape files") : _db ??= Build();
     private static CardDatabase Build()
     {
         var all = BatchE8aTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

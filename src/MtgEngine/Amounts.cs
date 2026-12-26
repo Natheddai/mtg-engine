@@ -64,8 +64,10 @@ public static class Amounts
 
     /// <summary>The amount now (608.2h: once, when the effect is applied). 107.1b: a negative result is 0.</summary>
     public static int Evaluate(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards)
-    {
-        int raw = a.Kind switch
+        => Unfloored(a, c, state, cards) is var raw && (TestAblation & Ablation.NoFloor) != 0 ? raw : Math.Max(0, raw);
+
+    /// <summary>D116: the same before 107.1b: a number that is added to another may be negative.</summary>
+    internal static int Unfloored(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards) => a.Kind switch
         {
             "count" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Count() * a.Times,
             "total" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Sum(o => StatOf(o, a.Stat!, state, cards)),
@@ -73,9 +75,7 @@ public static class Amounts
             "statOf" => Referenced(a, c, state, cards),
             "x" => OfX(a, c.X),
             _ => throw new InvalidOperationException($"computed amount kind '{a.Kind}' has no reader (loader should have rejected it)"),
-        };
-        return (TestAblation & Ablation.NoFloor) != 0 ? raw : Math.Max(0, raw);
-    }
+    };
 
     /// <summary>107.3a (D96): X, "X plus N", "N times X", from the number chosen, never from the card or the mana spent. No number is a loader bug.</summary>
     internal static int OfX(ComputedAmount a, int? x) => (x ?? throw new InvalidOperationException("amount X without a chosen X (the loader refuses it)")) * a.Times + a.Plus;

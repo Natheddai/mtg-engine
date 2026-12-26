@@ -164,7 +164,10 @@ itself silently.
   behaviourally (live draw/damage entries never apply to a token; candidates
   for a token event are empty) and structurally from the engine's IL, because
   with zero candidates `AppendReplaced` commits exactly like `Append`, so a
-  routing change alone is invisible behaviourally. Added 0.2.17.
+  routing change alone is invisible behaviourally. Added 0.2.17. The copy of a
+  permanent spell that becomes a token as it resolves (608.3f, D116) is not a
+  creation: it is the entry of a resolving spell, a zone change like any other,
+  and writes no `TokenCreatedEvent`.
 
 ### I20 — Attachment state has one writer and one reader
 - I20. Attachment state has one writer and one reader. `AttachedEvent` is
