@@ -4,14 +4,14 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.79, `PlayerApi` 1.33.0, .NET 10 (D66). `dist/` at 0.3.79. Last: D116.
-- **DSL:** v0.48, open (since 0.3.79): the next slice adds to it until the compiler takes it. v0.47 is frozen as 0.3.78 shipped it.
+- **Version:** engine 0.3.80, `PlayerApi` 1.34.0, .NET 10 (D66). `dist/` at 0.3.80. Last: D117.
+- **DSL:** v0.49, open (since 0.3.80): the next slice adds to it until the compiler takes it. v0.48 is frozen as 0.3.79 shipped it.
 - **Next:** `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes`; `Test_Fuzz_1000` fails on one never played.
-- **Play:** a re-pin brings `Current`, `Original` on `ChooseCopyTargetsRequest` (1.33.0), `Monarch`, `sneak`, `return` (1.32.0), `LibraryTop`, `FaceDown` (1.31.0), `PermanentView.Level` (1.30.0), `Min` 0 on `AbilityTargetsRequest` and `ChooseObjectsRequest`, `ForPlayer`, `MaxAttackers`, `MustAttackTogether` (1.29.0), `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items`, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), and those of 1.21.0 and before (PLAYER_API.md).
+- **Play:** a re-pin brings no new question (1.34.0: attacks only from the offered places of each creature), `Current`, `Original` on `ChooseCopyTargetsRequest` (1.33.0), `Monarch`, `sneak`, `return` (1.32.0), `LibraryTop`, `FaceDown` (1.31.0), `PermanentView.Level` (1.30.0), `Min` 0 on `AbilityTargetsRequest` and `ChooseObjectsRequest`, `ForPlayer`, `MaxAttackers`, `MustAttackTogether` (1.29.0), `AttackAssignment.PlaneswalkerId` (1.28.0: keep it in a rebuilt attack), `EntryChoiceRequest` kind `riot` (1.27.0), `AttackerOption.MustAttack` and `Suggested` (1.26.0: ignoring both is refused), `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items`, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), and those of 1.21.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
-- **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; Chaos Dragon (row 5 of ruling ENGINE-2026-12-26-stack-copies); O-15;
+- **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-15;
   PlayerApi minors (`EventsFor`, O-46, JSON `Payable`).
 
 ## Sagas, not started <!-- budget 500 -->
@@ -23,6 +23,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100), O-69 (D115), O-52 (0.3.78), O-44 (D116).
+- **O-84** D117 (its limits; the 508.1d count with a tax beside a limited planeswalker).
 - **O-83** "Copy target creature spell".
 - **O-82** "Change the target" (115.7a to c); D116.
 - **O-81** D111 to D114 (their limits).

@@ -31,6 +31,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PermanentExertedEvent), "permanentExerted")]
 [JsonDerivedType(typeof(PermanentGoadedEvent), "permanentGoaded")]
 [JsonDerivedType(typeof(CombatDamageWithheldEvent), "combatDamageWithheld")]
+[JsonDerivedType(typeof(AttackBarredEvent), "attackBarred")]
 [JsonDerivedType(typeof(ObjectMovedZoneEvent), "movedZone")]
 [JsonDerivedType(typeof(CardDrawnEvent), "drawn")]
 [JsonDerivedType(typeof(DrawAttemptedEmptyEvent), "drawEmpty")]
@@ -181,6 +182,8 @@ public sealed record PermanentExertedEvent(int Seq, int ObjectId, int PlayerInde
 public sealed record PermanentGoadedEvent(int Seq, int ObjectId, int PlayerIndex) : GameEvent(Seq);
 /// <summary>D105 (510.1a): a creature assigns no combat damage in the turn with this number.</summary>
 public sealed record CombatDamageWithheldEvent(int Seq, int ObjectId, int TurnNumber) : GameEvent(Seq);
+/// <summary>D117 (508.1c): a creature can't attack these players, or planeswalkers they control, in this combat of the turn (Combat: the turn's combat phases counted from 1).</summary>
+public sealed record AttackBarredEvent(int Seq, int ObjectId, ImmutableArray<int> Players, int TurnNumber, int Combat) : GameEvent(Seq);
 
 // --- zones (v2: first-class facts; IDs stated by engine, never generated here) ---
 /// <summary>
@@ -466,6 +469,8 @@ public static class EventApplier
             PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
             ClassLevelChangedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { ClassLevel = e.Level }) }, // D109
             PermanentGoadedEvent e => s.Objects.TryGetValue(e.ObjectId, out var go) ? s with { Objects = s.Objects.SetItem(e.ObjectId, go with { GoadedBy = go.GoadedBy | 1 << e.PlayerIndex }) } : s, // D105
+            AttackBarredEvent e => s.Objects.TryGetValue(e.ObjectId, out var ao) ? s with { Objects = s.Objects.SetItem(e.ObjectId, ao with { AttackBar = new AttackBar(e.Players.Aggregate(
+                ao.AttackBar is { } had && had.TurnNumber == e.TurnNumber && had.Combat == e.Combat ? had.Players : 0, (bits, p) => bits | 1 << p), e.TurnNumber, e.Combat) }) } : s, // D117
             CombatDamageWithheldEvent e => s.Objects.TryGetValue(e.ObjectId, out var wo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, wo with { NoCombatDamageTurn = e.TurnNumber }) } : s, // D105
             ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
             CardDrawnEvent e => ApplyDraw(s, e),

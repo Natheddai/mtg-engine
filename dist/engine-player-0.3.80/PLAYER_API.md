@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.33.0)
+# Player surface (`PlayerApi` 1.34.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -630,7 +630,7 @@ Every new field is null and left out of the JSON unless one of these cards asks.
 - **`ChooseObjectsRequest.Min` 0** ("each player may choose"): `Chosen` may be empty. Absent: exactly `Count`. **`Earlier`**: what the players before chose; the same may be chosen again.
 - **`ChooseObjectsRequest.ForPlayer`**: whose creatures the options are. The player asked chooses the one that player **keeps**; the others are sacrificed. So choose your best for yourself and the weakest for an opponent.
 - **`AttackablePlaneswalker.MaxAttackers`**: the most creatures that can attack this planeswalker in this combat; more are refused with 508.1c, and the same question stands.
-- **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these goaded creatures must attack; no `AttackerOption.MustAttack` is set then. `Suggested` is one legal declaration.
+- **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these creatures (goaded, or since 1.34.0 with "attacks each combat if able") must attack; these have no `AttackerOption.MustAttack` then; another creature may still have one (1.34.0). `Suggested` is one legal declaration.
 - **Loyalty abilities at instant speed**: The Wandering Emperor offers hers on any player's turn while she entered this turn. A program that looks for loyalty offers only in its own main phase misses them.
 
 ## 4y. Classes, ignored dice, Underdark Rift (1.30.0; D109)
@@ -671,6 +671,14 @@ Every new field is null or false, and left out of the JSON, unless one of these 
 - **Abilities on the stack as targets**: the offers of these cards list `TargetType.StackItem` options for abilities too, with "ability of [card]" in the description.
 - **A roll** may have a number added to it (706.2); the history line and `DiceRolledEvent.Added` give it apart from what the die showed.
 - **A bot** that answers these requests with no targets keeps everything as it was, which is always legal.
+
+## 4zc. Creatures that must attack by themselves, players they can't attack (1.34.0; D117)
+
+No new request and no new field.
+- **`AttackerOption.MustAttack`** is now also set for a creature with "attacks each combat if able", not only for a goaded one. `Suggested` obeys it.
+- **`AttackerOption.CanAttackPlayerIndices` and `Planeswalkers`** leave out the players this creature can't attack in this combat, and the planeswalkers they control. They can differ from one creature to the next. An attack that isn't offered is refused with 508.1c, and the same question stands.
+- **A bot** must take its attacks from the offered places of each creature, not from the list of all opponents.
+- The event `attackBarred` (public) names the creature and the players.
 
 ## 5. Runner checks without `State`
 ```csharp

@@ -14,12 +14,17 @@ internal static class WholeStatics
     private static readonly SortedDictionary<string, JsonElement> Forms = new(StringComparer.Ordinal)
     {
         [AttackLimit] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + AttackLimit + "\",\"affected\":{\"self\":true},\"moreThan\":\"$n\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(),
+        [AttackDuties.IfAble] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + AttackDuties.IfAble + "\",\"affected\":{\"self\":true},\"duration\":\"whileSourceRemains\"}").RootElement.Clone(), // D117 (508.1d)
         [LoyaltyAtInstantSpeed] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + LoyaltyAtInstantSpeed + "\",\"affected\":{\"self\":true},\"duration\":\"asLongAs\",\"while\":{\"condition\":\"" + EnteredThisTurn + "\"}}").RootElement.Clone(),
         [LibraryTop.See] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + LibraryTop.See + "\",\"players\":\"you\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(), // D110 (401.5)
         [ExtraDice] = JsonDocument.Parse("{\"kind\":\"static\",\"static\":\"" + ExtraDice + "\",\"players\":\"you\",\"" + ExtraField + "\":\"$n\",\"duration\":\"whileSourceRemains\"}").RootElement.Clone(), // D109 (706.6)
     };
     internal static IEnumerable<string> Nodes => Forms.Keys;
+    /// <summary>The schema version a form came with, where that is later than the first of them.</summary>
+    private static readonly Dictionary<string, string> LaterSince = new() { [AttackDuties.IfAble] = AttackDuties.Since };
+    internal static string SinceOf(string node) => LaterSince.TryGetValue(node, out var s) ? s : Since;
     internal static string Refused(string node) => node == AttackLimit ? "attackLimit: \"no more than N creatures can attack this\", for as long as its source remains, only"
+        : node == AttackDuties.IfAble ? "attacksIfAble: \"this creature attacks each combat if able\", for as long as its source remains, only"
         : node == LibraryTop.See ? "seeTopCard: \"you may look at the top card of your library any time\", for as long as its source remains, only"
         : node == ExtraDice ? "extraDice: \"if you would roll one or more dice, instead roll that many plus N and ignore the N lowest\", for as long as its source remains, only"
         : "loyaltyAtInstantSpeed: this permanent's loyalty abilities, as long as it entered this turn, only";
@@ -31,12 +36,13 @@ internal static class WholeStatics
         string Str(string f) => a.TryGetProperty(f, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
         if (node == AttackLimit) return Str("target") == "self" && Str("duration") == "whileSourceRemains" && !a.TryGetProperty("while", out _) && !a.TryGetProperty("whileV06", out _) && !a.TryGetProperty("zone", out _)
             && a.TryGetProperty("moreThan", out var m) && m.TryGetInt32(out int n) && n >= 1 ? new RuleStaticDef(node, null, "this", n) : null;
+        if (node == AttackDuties.IfAble) return Str("target") == "self" && Str("duration") == "whileSourceRemains" && !new[] { "while", "whileV06", "zone", "players" }.Any(f => a.TryGetProperty(f, out _)) ? new RuleStaticDef(node, null, "this") : null;
         if (node == LibraryTop.See) return Str("players") == "you" && Str("duration") == "whileSourceRemains" && !new[] { "affected", "target", "while", "whileV06", "zone" }.Any(f => a.TryGetProperty(f, out _)) ? new RuleStaticDef(node, null, "you") : null;
         if (node == ExtraDice) return Str("players") == "you" && Str("duration") == "whileSourceRemains" && !new[] { "affected", "target", "while", "whileV06", "zone" }.Any(f => a.TryGetProperty(f, out _))
             && a.TryGetProperty(ExtraField, out var x) && x.TryGetInt32(out int more) && more >= 1 ? new RuleStaticDef(node, null, "you", more) : null;
         return Str("target") == "self" && Str("duration") == "asLongAs" && Str("whileV06") == "{\"condition\":\"" + EnteredThisTurn + "\"}" && !a.TryGetProperty("zone", out _) ? new RuleStaticDef(node, While: Str("whileV06")) : null;
     }
-    internal static object Manifest => new Dictionary<string, object> { ["since"] = Since, ["forms"] = Forms };
+    internal static object Manifest => new Dictionary<string, object> { ["since"] = Since, ["laterSince"] = LaterSince, ["forms"] = Forms };
 }
 
 public sealed partial class GameEngine
@@ -57,15 +63,6 @@ public sealed partial class GameEngine
             if (g.Count() > 1 && State.Objects.TryGetValue(g.Key, out var o) && AttackLimitOf(o) is int most && g.Count() > most)
                 return $"No more than {most} creature{(most == 1 ? "" : "s")} can attack {BlockLabel(g.Key)} each combat (508.1c).";
         return null;
-    }
-
-    /// <summary>508.1d with 508.1c: when no opponent can be attacked for free and every planeswalker that can has a limit, creatures that must attack share those places. How many places there are, or null:
-    /// the creatures don't limit one another, and each is judged alone.</summary>
-    private static int? SharedPlaces(bool anyPlayerFree, ImmutableArray<AttackablePlaneswalker> walkers)
-    {
-        if (anyPlayerFree) return null;
-        var free = walkers.Where(w => w.Cost == null).ToList();
-        return free.Count == 0 || free.Any(w => w.MaxAttackers == null) ? null : free.Sum(w => w.MaxAttackers!.Value);
     }
 
     /// <summary>606.3 with "as long as this entered this turn, ... any time you could cast an instant": for whoever controls it in that turn; a new object is new (400.7).</summary>

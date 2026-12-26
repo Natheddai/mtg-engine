@@ -461,7 +461,7 @@ public sealed class V06Checker
             string G(string k) => a.TryGetProperty(k, out var gv) ? gv.ValueKind == JsonValueKind.String ? gv.GetString()! : gv.GetRawText() : "";
             if (E9aLists.WhyNotEquipStatic(s.GetString()!, G("players"), G("duration"), G("while"), a.TryGetProperty("zone", out _) || a.TryGetProperty("affected", out _)) is { } eqw) Fail(RejectionCauses.Unimplemented, eqw);
         }
-        if (InVersion(WholeStatics.Since) && WholeStatics.WhyNot(s.GetString()!, a) is { } notWhole) Fail(RejectionCauses.Unimplemented, notWhole); // D108 (manifest wholeStatics)
+        if (InVersion(WholeStatics.SinceOf(s.GetString()!)) && WholeStatics.WhyNot(s.GetString()!, a) is { } notWhole) Fail(RejectionCauses.Unimplemented, notWhole); // D108 (manifest wholeStatics)
         if (s.GetString() == LegendRule.Node && InVersion(LegendRule.Since) && (V06Tables.RuleStaticWithout[LegendRule.Node].Any(f => a.TryGetProperty(f, out _)) // D104
             || a.TryGetProperty("duration", out var ldv) && ldv.ValueKind == JsonValueKind.String && ldv.GetString() != "whileSourceRemains" || !a.TryGetProperty("affected", out var laf) || !LegendRule.IsAffected(laf)))
             Fail(RejectionCauses.Unimplemented, LegendRule.Refused);

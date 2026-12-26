@@ -383,12 +383,13 @@ public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToD
 /// <summary>Declare attackers (508.1). One request to the active player.</summary>
 public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices)
 {
+    // 1.34.0 (D117; 508.1c): CanAttackPlayerIndices and Planeswalkers are this creature's own: a creature that can't attack a player this combat has fewer than another, and isn't offered with none.
     /// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d, 508.1h): what this creature adds to the attack's cost when it attacks each
     /// player, parallel to CanAttackPlayerIndices (a zero cost where that player has no attackCost); null when no player has one.
     /// Never serialized.</summary>
     [JsonIgnore] public ImmutableArray<ManaCost>? AttackCosts { get; init; }
 
-    /// <summary>1.26.0 (D105; 508.1d, 701.15b): the players this creature must be declared as attacking one of, because it is goaded: any of them obeys as many of its requirements as
+    /// <summary>1.26.0 (D105; 508.1d, 701.15b): the players this creature must be declared as attacking one of, because it is goaded or attacks each combat if able (1.34.0, D117): any of them obeys as many of its requirements as
     /// it can. Those it attacks for free come first, and the first always is one. Null: it may stay home. A declaration that leaves it out, or sends it elsewhere, is rejected.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? MustAttack { get; init; }
 
@@ -414,8 +415,8 @@ public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, Imm
 {
     /// <summary>1.26.0 (D105; 508.1d): the fewest attacks that are legal and free when some creature must attack (AttackerOption.MustAttack); null when no creature must.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<AttackAssignment>? Suggested { get; init; }
-    /// <summary>1.29.0 (D108; 508.1c-d): goaded creatures that must share the few attacks that are free (every one at a planeswalker with MaxAttackers): at least this many of them must attack, and no
-    /// AttackerOption.MustAttack is set. Suggested is one legal declaration. Null otherwise.</summary>
+    /// <summary>1.29.0 (D108; 508.1c-d): creatures that must attack and must share the few attacks that are free (every one at a planeswalker with MaxAttackers): at least this many of them must attack, and no
+    /// AttackerOption.MustAttack is set. Suggested is one legal declaration. 1.34.0 (D117): creatures that aren't in it may still have a MustAttack of their own. Null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AttackersNeeded? MustAttackTogether { get; init; }
 }
 /// <summary>1.29.0 (D108): at least <paramref name="Count"/> of <paramref name="Creatures"/> must be declared as attackers.</summary>

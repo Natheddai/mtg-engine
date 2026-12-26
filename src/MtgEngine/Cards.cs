@@ -176,6 +176,8 @@ public enum CardEffect
     CopyOnStack,
     /// <summary>D116 (115.7d): you may choose new targets for the target spell or ability.</summary>
     ChooseNewTargets,
+    /// <summary>D117 (706, 508.1c): each player rolls a die of Sides; the source can't attack the opponents with the highest result this combat.</summary>
+    RollToBarAttacks,
 }
 
 public enum TriggerEvent
@@ -818,6 +820,9 @@ public sealed class CardDatabase
     /// <summary>D109: whether any card of the game says "roll that many dice plus one and ignore the lowest" (RollDiceNow asks this first).</summary>
     internal bool AnyExtraDice => _anyExtraDice ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == WholeStatics.ExtraDice) == true);
     private bool? _anyExtraDice;
+    /// <summary>D117: whether any card of the game says "attacks each combat if able" (asked for each creature as attackers are declared).</summary>
+    internal bool AnyAttacksIfAble => _anyAttacksIfAble ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == AttackDuties.IfAble) == true);
+    private bool? _anyAttacksIfAble;
     /// <summary>D110: whether any card of the game lets a player look at the top card of their library, or cast from there (both are asked all the time).</summary>
     internal bool AnySeeTop => _anySeeTop ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == LibraryTop.See) == true);
     private bool? _anySeeTop;

@@ -191,9 +191,7 @@ public static class Describe
 
     /// <summary>D102: one replacement ability of <paramref name="def"/>; the clause of one effect (null: no template); a colour letter's name.</summary>
     internal static string ReplacementText(CardDefinition def, ReplacementDef r, CardDatabase? db)
-        => r.Scope == "other" && r.InsteadNode is "enterTapped" or "enterUntapped" && r.Affected is { } af
-            ? $"{Cap(Noun(af, true))} enter {(r.InsteadNode == "enterTapped" ? "tapped" : "untapped")}." // 614.1d: not the source itself
-            : r.ChooseKind is { } k ? $"As {def.Name} enters, choose a {(k == "creatureType" ? "creature type" : k)}." // 614.1c
+        => r.ChooseKind is { } k ? $"As {def.Name} enters, choose a {(k == "creatureType" ? "creature type" : k)}." // 614.1c
             : ReplacementSentence(def, r, db);
     internal static string? EffectText(AbilityEffect e, string name, CardDatabase? db, string? targetSpec) => EffectClause(e, name, db, targetSpec, "object");
     internal static string ColorName(string letter) => ColorWord(letter);
@@ -382,6 +380,7 @@ public static class Describe
         // E10: "that many", "the result" (603.2, 706.2)
         if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.CastFree) return CastFreeText(e); // D100: "that damage"
         if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.DrawCards) return "draw that many cards";
+        if (e is { Amount.Kind: "eventAmount", Effect: CardEffect.CreateToken, TokenId: { } many } && e.Word != "targetController") return CreateThatMany(many, e.Tapped, db);
         if (e.Effect == CardEffect.AddCounters && e.Amount?.Kind == "eventAmount") return $"put that many {CounterName(e.CounterKind)} counters on {(e.Word == "self" ? name : "that creature")}";
         if (e.Effect == CardEffect.AddCounters && e.Word == "self" && e.Amount == null && e.CounterKind is not (null or "p1p1"))
             return $"put {(e.Value == 1 ? "a" : NumberWord(e.Value))} {CounterName(e.CounterKind)} counter{(e.Value == 1 ? "" : "s")} on {name}";
@@ -398,7 +397,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e) ?? AttackDuties.Text(e, name)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -695,7 +694,7 @@ public static class Describe
     {
         string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
         string dir = m.Increases ? "more" : "less";
-        string per = m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string per = m.Per != null ? " for each " + CountedNoun(m.Per) : "";
         string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
         string turn = m.Turn switch { "casterTurn" => " during their turn", "notCasterTurn" => " during other players' turns", _ => "" };
         if (m.AppliesTo == "activated")
@@ -737,7 +736,7 @@ public static class Describe
             "attackCost" or "extraTrigger" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
             "attackCost" when rs.Per != null => rs.Cost!.ToString() == "{1}" // E10 (Sphere of Safety)
                 ? $"Creatures can't attack {who} unless their controller pays {{X}} for each of those creatures, where X is the number of {Noun(ParseSelector(rs.Per), true)}."
-                : $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each of those creatures for each {Noun(ParseSelector(rs.Per), false)}.",
+                : $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each of those creatures for each {CountedNoun(ParseSelector(rs.Per))}.",
             "attackCost" => $"Creatures can't attack {who} unless their controller pays {rs.Cost} for each {(walkers ? "of those creatures" : "creature they control that's attacking you")}.",
             "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
             DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
@@ -752,6 +751,7 @@ public static class Describe
             "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
             LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
             WholeStatics.AttackLimit => $"No more than {NumberWord(rs.N)} creature{(rs.N == 1 ? "" : "s")} can attack {name} each combat.", // D108 (508.1c)
+            AttackDuties.IfAble => $"{name} attacks each combat if able.", // D117 (508.1d)
             WholeStatics.LoyaltyAtInstantSpeed => $"As long as {name} entered this turn, you may activate its loyalty abilities any time you could cast an instant.", // D108 (606.3)
             WholeStatics.ExtraDice => rs.N == 1 ? "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll." // D109 (706.6)
                 : $"If you would roll one or more dice, instead roll that many dice plus {NumberWord(rs.N)} and ignore the {NumberWord(rs.N)} lowest rolls.",
@@ -765,7 +765,7 @@ public static class Describe
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
     {
         string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
-        string per = m.Per is { Of: "card" } gy ? " for each " + Noun(gy, false, false) + " in your graveyard" : m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string per = m.Per is { Of: "card" } gy ? " for each " + Noun(gy, false, false) + " in your graveyard" : m.Per != null ? " for each " + CountedNoun(m.Per) : "";
         string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
         string turn = m.Turn switch { "casterTurn" => " during your turn", "notCasterTurn" => " during other players' turns", _ => "" };
         string tg = m.Targets is { } t ? $" if it targets {(t.Self ? name : ANoun(t, false))}" : "";
@@ -971,17 +971,21 @@ public static class Describe
             if (r.ChooseWords is { } words) return $"As {def.Name} enters, choose {ChosenWords.Or(words)}."; // D99 (614.12c)
             if (r.InsteadNode == "choose" && r.ChooseKind is { } ck) return $"As {def.Name} enters, choose a {(ck == "color" ? "color" : "creature type")}."; // D103
             if (r.InsteadNode == Riot.Node) return r.Affected is { } rioters ? $"{Cap(Noun(rioters, true))} have riot. (They enter with your choice of a +1/+1 counter or haste.)" : $"{def.Name} enters with your choice of a +1/+1 counter or haste."; // D106 (702.136a)
+            if (r is { InsteadNode: "enterAsCopy", CopyOf: { } copied, Unless: null }) // D117 (707.5)
+                return $"{(r.CopyOptional ? $"You may have {def.Name} enter" : $"{def.Name} enters")} as a copy of any {CountedNoun(copied)}{(copied.Controller is "you" or "opponent" ? "" : " on the battlefield")}.";
             string? how = r.InsteadNode switch
             {
                 "enterTapped" => "tapped",
                 "enterUntapped" => "untapped",
-                "enterWithCounters" when r.InsteadCount?.Of is { } per => $"with {Article(r.CounterKind ?? "+1/+1")} {r.CounterKind ?? "+1/+1"} counter on it for each {Noun(per, false)}", // D103
+                "enterWithCounters" when r.InsteadCount?.Of is { } per => $"with {Article(r.CounterKind ?? "+1/+1")} {r.CounterKind ?? "+1/+1"} counter on it for each {CountedNoun(per)}", // D103
                 "enterWithCounters" when r.CounterKind is { } nk => $"with {(r.InsteadAmount == 1 ? Article(nk) : NumberWord(r.InsteadAmount))} {nk} counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
                 "enterWithCounters" => $"with {(r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount))} +1/+1 counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
                 _ => null,
             };
             if (how == null) return Marker;
-            return $"{def.Name} enters {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
+            string who = r.Affected is not { } theirs ? def.Name + " enters" // D117: "Creatures your opponents control enter tapped."
+                : r.InsteadNode == "enterWithCounters" ? Cap(EachNoun(theirs)) + " enters" : Cap(Noun(theirs, true)) + " enter";
+            return $"{who} {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
         }
         if (r.ReplacesEvent == "damage" && r.InsteadNode == "addDamage") // 0.3.42 (614.1a, Torbran)
             return $"If {DamageSourcePhrase(r.Source)} would deal damage to {(r.InsteadTarget == "eachOpponent" ? "an opponent or a permanent an opponent controls" : DamageShieldPhrase(def, r))}, it deals that much damage plus {r.InsteadAmount} instead.";
@@ -1219,6 +1223,7 @@ public static class Describe
     {
         string name = def.Name;
         string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
+        if (t is { Effect: CardEffect.CreateToken, TokenId: { } many, Pump.AmountFromEvent: true }) return CreateThatMany(many, false, db);
         if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.AttachManyThenReflexive))
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
@@ -1314,7 +1319,7 @@ public static class Describe
         string? s = def.Effect switch
         {
             CardEffect.DrawCards => def.EffectAmount != null ? "Draw X cards." : def.EffectValue == 1 ? "Draw a card." : $"Draw {v} cards.",
-            CardEffect.DestroyTargetCreature => "Destroy target creature.",
+            CardEffect.DestroyTargetCreature => $"Destroy target {def.TargetType}.", // D117: artifact, enchantment, permanent
             CardEffect.DestroyAll => "Destroy all creatures.",
             CardEffect.CantCast => "Your opponents can't cast spells this turn.", // 0.3.42 (§4)
             CardEffect.CounterTargetSpell => "Counter target spell.",
@@ -1392,6 +1397,9 @@ public static class Describe
     private static string TappedToken(string phrase, bool tapped)
         => !tapped ? phrase : phrase.IndexOf(' ') is int i && i > 0 ? phrase[..i] + " tapped" + phrase[i..] : "tapped " + phrase;
 
+    /// <summary>D117: "create that many Treasure tokens": the number is the event's (603.2).</summary>
+    private static string CreateThatMany(string tokenId, bool tapped, CardDatabase? db) => "create that many" + TappedToken(TokenPhrase(tokenId, int.MinValue, db), tapped)[1..];
+
     private static string TokenPhrase(string? tokenId, int count, CardDatabase? db)
     {
         string n = count == int.MinValue ? "X" : count == 1 ? "a" : NumberWord(count);
@@ -1434,7 +1442,7 @@ public static class Describe
         var a = kind == "count" ? ComputedAmount.FromJson(am) : null;
         string? each = kind switch
         {
-            "count" when a!.Of != null => Noun(a.Of, false),
+            "count" when a!.Of != null => CountedNoun(a.Of),
             "keywordValue" when am.TryGetProperty("keyword", out var k) => $"point of {k.GetString()} it has",
             "countersOn" => $"{(am.GetProperty("counter").GetString() is "p1p1" ? "+1/+1" : am.GetProperty("counter").GetString())} counter on this permanent", // batch 7b
             "attachedTo" => $"{Noun(ParseSelector(am.GetProperty("of").GetRawText()), false)} attached to it",
@@ -1495,10 +1503,12 @@ public static class Describe
             + "then put the rest on the bottom of your library in a random order" // D103
         : $"reveal the top {(e.Amount is { } a ? XPhrase(a) : NumberWord(e.Value))} cards of your library, then choose {string.Join(" and/or ", t.Each.Select(f => Noun(ParseSelector(f), false, false)).Select(n => Article(n) + " " + n))} from among them; "
             + "put those cards into your hand" + (t.OrBattlefield is { } c ? $" (if X is {c.RightN} or more, onto the battlefield or into your hand)" : "") + " and the rest on the bottom of your library in a random order";
+    /// <summary>D117: the noun after "each": "other Human you control".</summary>
+    private static string CountedNoun(Selector s) => (s.Other ? "other " : "") + Noun(s, false);
     internal static string EachNoun(Selector s)
     {
-        if (!s.AnyOf.IsDefaultOrEmpty && s.Types.IsDefaultOrEmpty) return string.Join(" and ", s.AnyOf.Select(m => EachNoun(m with { Of = s.Of }))); // D96: "each creature without flying and each planeswalker"
-        string n = Noun(s, false);
+        if (!s.AnyOf.IsDefaultOrEmpty && s.Types.IsDefaultOrEmpty) return string.Join(" and ", s.AnyOf.Select(m => EachNoun(m with { Of = s.Of, Other = s.Other || m.Other }))); // D96: "each creature without flying and each planeswalker"
+        string n = CountedNoun(s);
         return "each " + (s.Controller == "opponent" && n.EndsWith(" an opponent controls", StringComparison.Ordinal)
             ? n[..^" an opponent controls".Length] + " your opponents control" : n);
     }
