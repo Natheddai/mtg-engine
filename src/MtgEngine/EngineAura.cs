@@ -107,7 +107,6 @@ public sealed partial class GameEngine
         => old.Zone == Zone.Stack && to == Zone.Battlefield && Cards.TryGet(old.DefinitionId, out var d) && Auras.IsAura(d)
             ? State.Stack.FirstOrDefault(s => s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id)?.Targets.FirstOrDefault(t => t.Type == TargetType.Permanent)?.Id : null;
 
-    private bool IsAuraSpell(StackItem st) => st.Kind == StackItemKind.Spell && Cards.TryGet(st.DefinitionId, out var d) && Auras.IsAura(d);
 
     /// <summary>704.5m: every Aura that enchants nothing, or something it can't enchant (303.4c-d), in battlefield order.</summary>
     private IEnumerable<(int Id, string Why)> StrandedAuras(GameState s0)

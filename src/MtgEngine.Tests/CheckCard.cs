@@ -516,6 +516,7 @@ public static class CheckCard
         bool cz = quality && CheckCardHelpers.HostIsCommander(def);
         string? copyHelper = CheckCardHelpers.CopySelector(def) != null ? CheckCardHelpers.CopyId(def) : null; // 0.3.38 (D71)
         // 0.3.42 (§11, Mox Jasper): an activateIf controls gate gets its helper in the deck (a synthesized creature or a basic).
+        if (acts.Any(a => StackCopies.IsWord(a.Primary.TargetType))) return StackSmoke(db, def, acts.First(a => StackCopies.IsWord(a.Primary.TargetType)).Index); // D116
         var gates = acts.Select(a => (a, sel: CheckCardHelpers.ActivateGateSelector(a))).Where(x => x.sel != null && TestActivateGateAblation == false).ToList();
         var gateCards = gates.Select(x => CheckCardHelpers.BasicFor(x.sel!.Value) ?? CheckCardHelpers.ActivateGateId(def, x.a.Index))
             .Where(id => id.StartsWith("smoke_", StringComparison.Ordinal) ? db.TryGet(id, out _) : true).Distinct().ToList();
@@ -2693,6 +2694,7 @@ public static class CheckCard
                     if (p.IsAlive && p.CantCastThisTurn != (p.Index != 0))
                         throw new Exception($"cantCast: seat {p.Index} {(p.CantCastThisTurn ? "can't" : "can")} cast after the spell");
             }
+            else if (def.Effect == CardEffect.EffectList && StackCopies.IsWord(def.TargetType)) return StackSmoke(db, def, null) + EvaluateSpellExpect(eng, def, expectRaw); // D116
             else if (def.Effect == CardEffect.EffectList && def.SpellEffects != null)
             {
                 // 0.3.51 (v0.35, E6b): a list spell targeted by its word (or untargeted, a group): cast on a creature of mine, resolved
@@ -2715,6 +2717,43 @@ public static class CheckCard
         }
         Validate(eng);
         return "smoke scenario completed; state valid" + EvaluateSpellExpect(eng, def, expectRaw);
+    }
+
+    /// <summary>D116: the card's target is on the stack. An ability is activated in response to a trigger of mine (its copy is put on the stack and both resolve); a spell is cast in response to a
+    /// removal spell of mine pointed at one of two creatures (its list resolves, and the state is valid whatever was rolled).</summary>
+    private static string StackSmoke(CardDatabase db, CardDefinition def, int? ability)
+    {
+        var probes = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[{\"id\":\"check_enters\",\"oracleId\":\"check_enters\",\"name\":\"Check Enters\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":3,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]},"
+            + "{\"id\":\"check_kill\",\"oracleId\":\"check_kill\",\"name\":\"Check Kill\",\"manaCost\":\"{0}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}}]}").All.ToList();
+        var all = new CardDatabase(db.All.Concat(probes).Concat(WardTests.Db().All.Where(d => d.Id == "plateau" && !db.TryGet(d.Id, out _))));
+        const string enters = "check_enters", kill = "check_kill";
+        var eng = WardTests.BoardOn(all, 3116, new[] { 0, 0 }, (ability is int ? new[] { (0, def.Id) } : new[] { (0, enters), (1, enters) }).Concat(LandDeck(ability is int ? null : def.Cost, 8).Select(l => (0, l))).ToArray(), new[] { enters, kill, def.Id });
+        TestHelpers.ResolveAll(eng);
+        CombatCards.Rested(eng); // no summoning sickness, untapped
+        int life = eng.State.Players[0].Life, log = eng.Log.Count;
+        TestHelpers.Cast(eng, 0, WardTests.Put(eng, 0, ability is int ? enters : kill, Zone.Hand), ability is int ? null : WardTests.One(eng, enters, 1));
+        if (ability is int idx)
+        {
+            CombatCards.OnStack(eng, enters);
+            TestHelpers.PassUntil(eng, e => e.State.Stack.Any(i => i.Kind == StackItemKind.TriggeredAbility) && e.Pending is PriorityActionRequest { PlayerIndex: 0 });
+            int of = eng.State.Stack[^1].StackId;
+            TestHelpers.TapAllLands(eng, 0);
+            var r = ActivatedAbilityTests.Act(eng, 0, WardTests.One(eng, def.Id, 0), idx, target: of);
+            if (!r.Ok) throw new Exception("activation: " + r.Rejection?.Reason);
+            TestHelpers.ResolveAll(eng);
+            if (eng.Log.Skip(log).OfType<AbilityCopiedEvent>().Count() != 1) throw new Exception("the triggered ability was not copied once");
+            if (eng.State.Players[0].Life != life + 6) throw new Exception($"the ability and its copy gain 3 each: life {life} to {eng.State.Players[0].Life}");
+        }
+        else
+        {
+            int of = eng.State.Stack[^1].StackId, hid = WardTests.Put(eng, 0, def.Id, Zone.Hand);
+            TestHelpers.TapAllLands(eng, 0);
+            TestHelpers.Cast(eng, 0, hid, of);
+            TestHelpers.ResolveAll(eng);
+            if (!eng.Log.Skip(log).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.AbilityEffects)) throw new Exception("the list spell did not resolve through the runner");
+        }
+        Validate(eng);
+        return "smoke scenario completed; state valid";
     }
 
     // --- expect evaluation (semantic assertions on top of the smoke scenario) ---

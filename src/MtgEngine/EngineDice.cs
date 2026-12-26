@@ -18,7 +18,7 @@ public sealed partial class GameEngine
 
     /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
     // map: effect rollDice
-    private int? RollDiceNow(int player, int sides, int count)
+    private int? RollDiceNow(int player, int sides, int count, int? added = null)
     {
         if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
         var rng = State.Rng;
@@ -37,7 +37,7 @@ public sealed partial class GameEngine
             foreach (int v in low) results.Remove(v);
             ignored = low;
         }
-        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S) { Ignored = ignored });
+        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S) { Ignored = ignored, Added = added });
         DetectRollTriggers(player, ev.Seq, count);
         return ev.Seq; // 0.3.51 (v0.35, D86): the roll's Seq, so "the result" is read from the log
     }

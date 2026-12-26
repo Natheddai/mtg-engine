@@ -551,7 +551,7 @@ public sealed partial class GameEngine
 
     /// <summary>becomesTarget (601.2i spells, 602.2b activated, 603.3d triggered; INT-24): once per targeted permanent per spell or
     /// ability (603.2c), if the spell or ability's controller matches `by` (relative to the trigger's controller). The trigger player is
-    /// that controller. A copy's targets become targets too (Dormant Gomazoa, Wizards ruling 2010-06-15; D94); no effect changes a target yet (O-44).
+    /// that controller. A copy's targets become targets too (Dormant Gomazoa, Wizards ruling 2010-06-15; D94), and so do new targets chosen for it, but not those that stay (603.2e; D116).
     /// <paramref name="stackId"/>: the spell or ability, for ward.</summary>
     private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets, int stackId, bool bySpell = false)
     {

@@ -398,7 +398,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e) ?? StackCopies.Text(e)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -495,7 +495,7 @@ public static class Describe
             CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
             CardEffect.RedirectNextDamage => $"the next time a source of your choice would deal damage this turn, that damage is dealt to {name} instead", // 0.3.42 (609.7a)
             CardEffect.RollDice when e.Results is { } rows => RowsText(rows, name, db, targetSpec, eventKind) is { } rt
-                ? $"roll a d{e.Sides}. " + rt : null, // 0.3.51 (v0.35, 706.3a)
+                ? $"{(e.RollPlus != null && rows.Any(r => r.Effects.Any(x => StackCopies.IsWord(x.Word))) ? "choose target spell or ability with one or more targets. Roll" : "roll")} a d{e.Sides}{(e.RollPlus is { } plus ? " and add " + $"the greatest {plus.Stat ?? "power"} among {Noun(plus.Of!, true)}" : "")}. " + rt : null, // 0.3.51 (v0.35, 706.3a)
             CardEffect.RollDice => e.Value == 1 ? $"roll a d{e.Sides}" : $"roll {NumberWord(e.Value)} d{e.Sides}",
             CardEffect.UntapGroup when e.GroupSelector != null => $"untap {EachNoun(ParseSelector(e.GroupSelector))}", // 0.3.51 (v0.35)
             CardEffect.AddCounters => CounterTarget(e, name, targetSpec) is { } ct

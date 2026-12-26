@@ -34,6 +34,7 @@ internal static class AbilityShapes
         [UpToOne.NameToken] = "a non-empty string",
         ["$counter"] = "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         ["$counterRows"] = "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
+        [StackCopies.RowsToken] = "a results table: rows {min, max (the last row may omit it), effects}, in order, without overlap, a row above the die allowed; effects: [chooseNewTargets] or [chooseNewTargets, copySpell with newTargets choose], both on {of: spellOrAbility, mode: target, withTargets: true}",
         ["$die"] = "an integer, 2 or more",
         ["$generic"] = "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         ["$n"] = "an integer, 1 or more",
@@ -130,7 +131,8 @@ internal static class AbilityShapes
             .Add(LastingGrants.Shape) // D106
             .AddRange(UpToOne.Shapes()).AddRange(EachPlayerChoice.Shapes()) // D108
             .AddRange(PumpAndKeyword.Shapes()).Add(LibraryDepth.Shape) // D109
-            .AddRange(Hideaway.Shapes()).Add(Monarch.Shape); // D110, D112
+            .AddRange(Hideaway.Shapes()).Add(Monarch.Shape) // D110, D112
+            .AddRange(StackCopies.Shapes()); // D116
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -176,6 +178,7 @@ internal static class AbilityShapes
                 "$mana" => v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, E8bLists.PayPattern),
                 "$keywords" => Words(v, Keyword) && v.EnumerateArray().Select(k => k.GetString()).Distinct().Count() == v.GetArrayLength(),
                 "$leaves" => v.ValueKind == JsonValueKind.String && v.GetString() is CopyTokens.Sacrifice or CopyTokens.Exile,
+                StackCopies.RowsToken => StackCopies.Rows(v),
                 "$counterRows" => CounterRows(v, effects[0].TryGetProperty("sides", out var sd) && sd.ValueKind == JsonValueKind.Number && sd.TryGetInt32(out int sides) ? sides : 0),
                 _ => throw new InvalidOperationException($"abilityShapes: token '{tok}' has no reader"),
             };
@@ -258,6 +261,7 @@ internal static class AbilityShapes
         if (LibraryDepth.Lower(shape.Name, ef) is { } deep) return deep;
         if (Hideaway.Lower(shape.Name, ef) is { } hidden) return hidden; // D110
         if (Monarch.Lower(shape.Name) is { } crown) return crown; // D112
+        if (StackCopies.Lower(shape.Name, ef) is { } onStack) return onStack; // D116
         switch (shape.Name) { case Unblocked.ShapeName: return Unblocked.Lower(); case Goad.ShapeName: return Goad.Lower(); case AttachCreated.GroupShapeName: return AttachCreated.LowerGroup(e); case LastingGrants.ShapeName: return LastingGrants.Lower(ef); } // D105
         if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)

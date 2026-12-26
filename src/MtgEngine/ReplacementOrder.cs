@@ -199,6 +199,8 @@ internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int Twi
     public int Part { get; init; }
     public ImmutableArray<ImmutableArray<Target>>? ByMode { get; init; }
     public int? Count { get; init; } // D96: how many targets this question wants, when more than one
+    /// <summary>D116: a spell that copies a spell (above), or an effect in a list: a copy of anything on the stack, or new targets for it (EngineStackCopies.cs).</summary>
+    public StackCopies.Ask Kind { get; init; }
 }
 
 internal static class ReplacementOrderSupport

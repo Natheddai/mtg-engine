@@ -134,6 +134,8 @@ public sealed partial class GameEngine
                 SpellCastEvent s => DefName(s.DefinitionId),
                 SpellCopiedEvent s => $"a copy of {DefName(s.Copy.DefinitionId)}",
                 AbilityActivatedEvent a => $"an ability of {DefName(a.Item.DefinitionId)}",
+                AbilityCopiedEvent a => $"a copy of an ability of {DefName(a.Item.DefinitionId)}",
+                TargetsChangedEvent => "a spell or ability given new targets",
                 TriggerPlacedEvent a => $"an ability of {DefName(a.DefinitionId)}",
                 _ => null,
             };
@@ -169,7 +171,7 @@ public sealed partial class GameEngine
             case SpellCastEvent sc: return $"{P(sc.Controller)} cast {DefName(sc.DefinitionId)}";
             case SpellCopiedEvent cp: return $"{P(cp.Controller)} copied {DefName(cp.Copy.DefinitionId)}";
             case ObjectTappedEvent { Tapped: true } tp: return $"{NameFor(seat, tp.ObjectId)} became tapped";
-            case DiceRolledEvent dr: return $"{P(dr.PlayerIndex)} rolled {string.Join(", ", dr.Results)}{(dr.Ignored is { } gone ? $" (ignored: {string.Join(", ", gone)})" : "")}";
+            case DiceRolledEvent dr: return $"{P(dr.PlayerIndex)} rolled {string.Join(", ", dr.Results)}{(dr.Added is int more ? $" {(more < 0 ? "-" : "+")} {Math.Abs((long)more)}" : "")}{(dr.Ignored is { } gone ? $" (ignored: {string.Join(", ", gone)})" : "")}";
             default: return null;
         }
     }
