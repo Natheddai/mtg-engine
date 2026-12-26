@@ -4,7 +4,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.77, `PlayerApi` 1.32.0, .NET 10 (D66). `dist/` at 0.3.77. Last: D114.
+- **Version:** engine 0.3.78, `PlayerApi` 1.32.0, .NET 10 (D66). `dist/` at 0.3.78. Last: D115.
 - **DSL:** v0.47, open (since 0.3.77): the next slice adds to it until the compiler takes it. v0.46 is frozen as 0.3.76 shipped it.
 - **Next:** `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes`; `Test_Fuzz_1000` fails on one never played.
@@ -22,7 +22,7 @@ Sword of the Animist.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
-Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
+Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100), O-69 (D115), O-52 (0.3.78).
 - **O-81** D111 to D114 (their limits).
 - **O-80** D110 (its limits).
 - **O-79** D109.
@@ -35,7 +35,6 @@ Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-
 - **O-72** D103.
 - **O-71** D102.
 - **O-70** D101.
-- **O-69** Boards of 60+ permanents are slow: own slice (0.3.66 report).
 - **O-68** D100.
 - **O-67** Play from exile: D99. A gone source: printed lifelink only.
 - **O-66** Aura limits: D98. Ossification owes a test with a land that stops being yours or basic.
@@ -50,7 +49,6 @@ Full text: archive block. Archived: O-6, O-8, O-23, O-41. Closed: O-26 (D79), O-
 - **O-57** E8a: D89.
 - **O-56** E7b: D88.
 - **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority.
-- **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-49** Thorin's trigger counts damage to a player only (no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).

@@ -299,3 +299,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 - **O-6** Fuzz pool has no skip-dies card (F1 fixed since D34).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
+
+**Block 2026-12-26, from f9898b8 (0.3.77):** closed by 0.3.78 (D115 and the Mask's new form), verbatim.
+
+- **O-69** Boards of 60+ permanents are slow: own slice (0.3.66 report).
+- **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
