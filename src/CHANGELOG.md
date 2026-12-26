@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.82, ruling ENGINE-2026-12-26-prepared: creature cards with a prepare spell, "if there are N or more [types] cards in your graveyard", a token copy of a card exiled from a graveyard (schema v0.49, D119)
+## [Unreleased] — 0.3.83: a board with many mana sources (ten Treasures under Goldspan Dragon) no longer stops the engine; the checker lets a creature that must attack block (no schema change)
+- What a board can pay is worked out source by source; Klauth's Will: `reports/2026-12-26-a66c9f0.md`.
+
+## 0.3.82, ruling ENGINE-2026-12-26-prepared: creature cards with a prepare spell, "if there are N or more [types] cards in your graveyard", a token copy of a card exiled from a graveyard (schema v0.49, D119)
 - Lorehold Archivist; a token copy of a double-faced card shows its other face: `reports/2026-12-26-e210348.md`.
 
 ## 0.3.81, ruling ENGINE-2026-12-25-classes-dice-sagas (row 4): Sagas, a price on attacking a player until their next turn (schema v0.49, D118)

@@ -4,7 +4,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.82, `PlayerApi` 1.36.0, .NET 10 (D66). `dist/` at 0.3.82. Last: D119.
+- **Version:** engine 0.3.83, `PlayerApi` 1.36.0, .NET 10 (D66). `dist/` at 0.3.83. Last: D119.
 - **DSL:** v0.49, open (since 0.3.80): the next slice adds to it until the compiler takes it. v0.48 is frozen as 0.3.79 shipped it.
 - **Next:** `REVIEWER_STATUS.md`.
 - **Random-game pool:** next free seeds: % 64 == 62. A slice adds its files' prefix to `ShapeFilePrefixes`; `Test_Fuzz_1000` fails on one never played.
