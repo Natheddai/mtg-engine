@@ -86,7 +86,10 @@ itself silently.
   `GameObject` stores only identity/location/counters/markers; power/toughness,
   keywords, types, and colors are derived live (`LayeredPT`, layer-6/4/5 views). Since 0.3.4 (D1 Part B) the layer-2/4
   pass is memoised per `GameState` outside objects and state (`EffectHooks.LayerPass`, a `ConditionalWeakTable`); the memo
-  only affects speed (`Test_D1Layer_MemoBypassed_SameResults`).
+  only affects speed (`Test_D1Layer_MemoBypassed_SameResults`). Since 0.3.78 (D115) a second memo beside it, `ReadMemo` (`LayerReadMemo.cs`), keeps what
+  the layer module worked out in one state: an object's layer 5 to 7 entries, keywords and power/toughness, and the answer of a static condition. It serves
+  only the state's own object and is never carried to another state (`LayerReadMemoTests`, with that ablation). A test switch that a layer read depends on
+  is set through `EffectHooks.AnewAfter`, which drops what was kept.
 
 ### I11 — Layer, replacement, and SBA logic each live in one designated module
 - I11. Rule logic for layers, replacement effects, and state-based actions lives
