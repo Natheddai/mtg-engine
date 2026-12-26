@@ -687,6 +687,8 @@ public sealed partial class GameEngine
                 return RunCopyOnStack(run, next);
             case CardEffect.ChooseNewTargets: // D116 (115.7d)
                 return RunChooseNewTargets(run, next);
+            case CardEffect.RollToBarAttacks: // D117
+                return RunRollToBarAttacks(run, e, next);
             case CardEffect.BecomeMonarch: // D112 (726.1)
                 return RunBecomeMonarch(run, e, next);
             case CardEffect.Goad: // D105 (701.15a)

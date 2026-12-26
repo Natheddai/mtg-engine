@@ -3110,8 +3110,16 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(id, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !CanAttackAtAll(o, player)) continue;
             if (!priced) { costs = AttackCostsFor(foes); walkers = AttackablePlaneswalkers(player); priced = true; } // 0.3.42 (D77): the same for every attacker
-            var must = MustAttack(o, foes, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero, walkers); // D105 (508.1d)
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = costs, MustAttack = must?.Players, Planeswalkers = walkers.IsEmpty ? null : walkers,
+            var (may, at, price) = (foes, walkers, costs);
+            if (BarredFrom(o) is int barred && barred != 0) // D117 (508.1c): what this creature may attack
+            {
+                may = foes.Where(p => (barred & 1 << p) == 0).ToImmutableArray();
+                if (may.IsEmpty) continue;
+                if (!AttackDuties.Off(AttackDuties.Ablation.PlaneswalkersIgnored)) at = walkers.Where(w => (barred & 1 << w.Defender) == 0).ToImmutableArray();
+                if (costs is { } all) price = may.Select(p => all[foes.IndexOf(p)]).ToImmutableArray();
+            }
+            var must = MustAttack(o, may, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero, at); // D105 (508.1d)
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", may) { AttackCosts = price, MustAttack = must?.Players, Planeswalkers = at.IsEmpty ? null : at,
                 MustAttackPlaneswalkers = must is { Planeswalkers.IsEmpty: false } mw ? mw.Planeswalkers.Select(w => w.ObjectId).ToImmutableArray() : null });
         }
         return list;
@@ -3286,7 +3294,7 @@ public sealed partial class GameEngine
         foreach (var a in resp.Assignments)
         {
             if (!seen.Add(a.AttackerId)) return SubmitResult.Fail($"Attacker {a.AttackerId} declared twice.");
-            string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex) ?? WhyNotAttackable(a); // D107
+            string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex) ?? WhyNotAttackable(a) ?? WhyBarred(a); // D107, D117
             if (err != null) return SubmitResult.Fail(err);
         }
         if (WhyTooMany(resp.Assignments) is string many) return SubmitResult.Fail(many); // D108 (508.1c)

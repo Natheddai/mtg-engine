@@ -77,7 +77,9 @@ public sealed record GameObject(
     // D105 (510.1a): the turn number in which this permanent assigns no combat damage.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int NoCombatDamageTurn = 0,
     // D109 (717.2b): a Class's level, 0 for the first: a designation, not copiable; it stays when the controller changes, and a new object has none.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ClassLevel = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ClassLevel = 0,
+    // D117 (508.1c): the players this permanent can't attack in one combat. Not an ability and not a copiable value; a new object has none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttackBar? AttackBar = null
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

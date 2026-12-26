@@ -121,6 +121,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D113 | 0.3.77, finality counters, casts from your graveyard by a static | the exile is a replacement made up for the move from the live counter; the permission is asked as the cast begins, and the counter travels with the spell |
 | D115 | 0.3.78, slow big boards | What the layer module works out in one state is kept beside that state, for its own objects only, and never carried to the next one; an effect knows its layer from the moment it is made |
 | D116 | 0.3.79, copies on the stack | A copy of an ability is its own event, not a trigger or an activation; new targets are one event with the whole final set, judged for the controller of what they are for; a copy of an Aura spell becomes a token without being "created" |
+| D117 | 0.3.80, attack duties | An own "attacks each combat if able" is one more requirement beside goad; whom a creature can't attack is one mark on it that names its combat; restrictions are taken out before requirements are counted |
 | D114 | 0.3.77, sneak | a way to pay with its own timing; the returned creature is a cost, and what it attacked is noted before it leaves |
 | D100 | 0.3.66, casting while resolving | A cast made during a resolution carries the staged run: a cancel goes back to its question, and the rest of the list rides the cast's own tails; one helper says what can be cast, for the offer and the answer; a gone source's colours are kept in its last known information; identical hybrid symbols are listed once per count |
 | D99 | 0.3.65, play from exile | One permission store and one helper for the offer, the cast and the land play; when a permission ends is decided at each cleanup or end step, never worked out ahead; "those cards" travel in a link of their own; a chosen word filters which abilities exist |
@@ -1362,3 +1363,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (6) **What is added to a roll** is in `DiceRolledEvent.Added`; the logged die stays what it showed. The lowest die is ignored before the number is added; it is not raised to 0 when negative
   (107.1b). A row of the table may lie above the die.
   Not built: "change the target" (115.7a to 115.7c, O-82), "copy target creature spell" (O-83).
+- 2026-12-26 (0.3.80) — **D117.** *Attacks each combat if able, and whom a creature can't attack (ruling ENGINE-2026-12-26-chaos-dragon-wording).*
+  (1) **"Attacks each combat if able" is a requirement beside goad** (508.1d), counted for each creature from its present abilities: losing them ends it, a copy has it. It is obeyed by any attack; nobody has
+  to pay for one (508.1d), and paying for one creature doesn't let another stay home.
+  (2) **Whom it can't attack is a mark on the creature** (`AttackBar`, set by `AttackBarredEvent`), with the turn and the combat it is about. It is not cleared: in another combat it says nothing. It is on
+  the object, so a Dragon that left and came back has none (400.7).
+  (3) **Restrictions come first** (508.1c): barred players and the planeswalkers they control as attackers are declared are not offered, and the requirements are counted over what is left.
+  (4) **The roll:** every player still in the game, from the active player on (101.4), each roll the roller's own. The highest is taken over all of them; every opponent who has it is barred, also when
+  its controller ties with them.
+  (5) **Places at a planeswalker that only so many can attack** (D108) are now shared among creatures with any requirement, those with the most first; before, only goaded ones were counted.
+  Limits: `attacksIfAble` for the source only and without a condition; no "attacks that player if able" and no "can't attack" outside this shape.

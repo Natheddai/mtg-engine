@@ -1,0 +1,1 @@
+{"schemaVersion":"0.49","cards":[{"id":"headlong_ogre","oracleId":"headlong_ogre","name":"Headlong Ogre","manaCost":"{1}{R}","types":["Creature"],"subtypes":["Ogre"],"power":3,"toughness":3,"abilities":[{"kind":"static","static":"attacksIfAble","affected":{"self":true},"duration":"whileSourceRemains"}],"colorIdentity":["R"],"text":"This creature attacks each combat if able."}]}
