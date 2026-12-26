@@ -153,7 +153,7 @@ public sealed partial class GameEngine
         if (mark == null) return State.TurnMarks == null ? o.EnteredTurnNumber == State.TurnNumber : true;
         if (o.EnteredTurnNumber >= mark.TurnNumber) return true;
         foreach (var e in State.ContinuousEffects)
-            if (EffectHooks.LayerOf(e.Node) == 2 && (e.CreatedTurn is int ct ? ct >= mark.TurnNumber : e.Timestamp > mark.Seq)
+            if (e.Layer == 2 && (e.CreatedTurn is int ct ? ct >= mark.TurnNumber : e.Timestamp > mark.Seq)
                 && EffectHooks.EntryAppliesTo(e, o, State, Cards)) return true;
         return false;
     }

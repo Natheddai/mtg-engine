@@ -392,7 +392,21 @@ public sealed partial class GameEngine
 
     /// <summary>The definitions seat <paramref name="seat"/> may know: its own decklist and commanders, everything in its current view,
     /// and everything its pending request names (with each named card's Adventure and an Adventure's card, 716.2c: one card).</summary>
-    private HashSet<string> KnownDefinitions(int seat)
+    internal HashSet<string> KnownDefinitions(int seat)
+    {
+        // The same while the state, the pending request, the seat and _paying (TopSeenBy) are: a player program asks for card after card of one view.
+        if (_known is { } k && k.Seat == seat && ReferenceEquals(k.State, State) && ReferenceEquals(k.Pending, Pending) && k.Paying == _paying && !TestKnownNotKept) return k.Ids;
+        var ids = KnownDefinitionsNow(seat);
+        _known = new KnownIds(State, Pending, seat, _paying, ids);
+        return ids;
+    }
+    private sealed record KnownIds(GameState State, DecisionRequest? Pending, int Seat, bool Paying, HashSet<string> Ids);
+    private KnownIds? _known;
+    /// <summary>TEST-ONLY: the known definitions are collected on every question.</summary>
+    internal static bool TestKnownNotKept { get; set; }
+
+    /// <summary>Collected from the state, not from a built view (which works out every permanent); LayerReadMemoTests holds it against the view.</summary>
+    internal HashSet<string> KnownDefinitionsNow(int seat)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
         if (_log.Count > 0 && _log[0] is GameCreatedEvent gc)
@@ -402,19 +416,20 @@ public sealed partial class GameEngine
             if (gc.Commanders is { } cm && seat < cm.Count && cm[seat] is string c1) known.Add(c1);
             if (gc.Partners is { } pt && seat < pt.Count && pt[seat] is string p1) known.Add(p1);
         }
-        var v = ViewFor(seat);
-        known.UnionWith(v.Self.Hand.Select(c => c.DefinitionId));
-        if (v.Self.LibraryTop is { } seen) known.Add(seen.DefinitionId); // D110
-        foreach (var sv in v.Seats)
+        var s = State;
+        void Card(int id) { if (s.Objects.TryGetValue(id, out var o)) known.Add(o.DefinitionId); }
+        foreach (int id in s.Players[seat].Hand) Card(id);
+        if (TopSeenBy(seat) is int top) Card(top); // D110
+        foreach (var p in s.Players)
         {
-            known.UnionWith(sv.Graveyard.Select(c => c.DefinitionId));
-            known.UnionWith(sv.CommandZone.Select(c => c.DefinitionId));
-            known.UnionWith(sv.CommanderDamageTaken.Select(c => c.DefinitionId));
-            known.UnionWith(sv.CommanderCasts.Select(c => c.DefinitionId));
+            foreach (int id in p.Graveyard) Card(id);
+            foreach (var d in p.CommanderDamage ?? ImmutableList<CommanderDamageTaken>.Empty) known.Add(CommanderDefId(d.Key));
+            foreach (var c in p.CommanderCasts ?? ImmutableList<CommanderCount>.Empty) known.Add(CommanderDefId(c.Key));
         }
-        known.UnionWith(v.Battlefield.Select(p => p.DefinitionId));
-        known.UnionWith(v.Stack.Select(i => i.DefinitionId));
-        known.UnionWith(v.Exile.Select(c => c.DefinitionId));
+        foreach (int id in s.Command) Card(id);
+        foreach (int id in s.Battlefield) Card(id);
+        foreach (var it in s.Stack) known.Add(it.DefinitionId);
+        foreach (int id in s.Exile) if (HiddenLink(id) is not { } face || MayLook(face, seat)) Card(id); // D110 (406.3)
         if (PendingFor(seat) is { } req) known.UnionWith(RequestDefinitions(req));
         foreach (var id in known.ToList())
             if (Cards.TryGet(id, out var d) && d != null)
@@ -427,7 +442,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Definitions a request shows its seat: the ones it names, and those of the cards it lists by id (own hand, own search).</summary>
-    private IEnumerable<string> RequestDefinitions(DecisionRequest req)
+    internal IEnumerable<string> RequestDefinitions(DecisionRequest req)
     {
         IEnumerable<int> ids = req switch
         {

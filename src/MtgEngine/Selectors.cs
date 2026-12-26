@@ -84,7 +84,7 @@ public sealed record StatTest(string Stat, string Op, int Value);
 public static class Selectors
 {
     /// <summary>TEST-ONLY ablation (0.3.42, §7): the `state` attacking/blocking test is ignored.</summary>
-    internal static bool TestIgnoreCombatState;
+    internal static bool TestIgnoreCombatState { get; set => field = EffectHooks.AnewAfter(value); }
 
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
@@ -99,7 +99,7 @@ public static class Selectors
     /// <summary>0.3.38 (§2.6, I21): replace each chosen placeholder with the source object's stored choice (ChosenType for
     /// creatureType, ChosenColor for color). A source with no choice leaves the placeholder, which matches nothing. The caller
     /// passes the two stored choices, so Selectors never sees a game object.</summary>
-    internal static bool TestChosenIgnored; // TEST-ONLY ablation (0.3.38, rule 5)
+    internal static bool TestChosenIgnored { get; set => field = EffectHooks.AnewAfter(value); } // TEST-ONLY ablation (0.3.38, rule 5)
     public static Selector BindChosen(Selector s, string? chosenType, string? chosenColor)
     {
         static bool Has(ImmutableArray<string> a) => !a.IsDefaultOrEmpty && a.Any(x => x.StartsWith(ChosenPrefix, StringComparison.Ordinal));

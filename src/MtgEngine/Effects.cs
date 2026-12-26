@@ -33,7 +33,7 @@ public interface IReplacementEffect
 /// <summary>I23 site groups (ablation seams).</summary>
 [Flags] internal enum StoredCtl { None = 0, Triggers = 1, Combat = 2, Protection = 4, Actions = 8, Conditions = 16, Replacement = 32, Layers = 64, Lki = 128 }
 
-public static class EffectHooks
+public static partial class EffectHooks
 {
     private static readonly List<IContinuousEffect> _continuous = new();
     private static readonly List<IReplacementEffect> _replacement = new();
@@ -116,7 +116,7 @@ public static class EffectHooks
     /// contexts where copies never exist); unknown ids stay unknown.</summary>
     /// <summary>Slice F test-only ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
     [Flags] internal enum FAblation { None = 0, IgnoreAsAdventure = 1, NoAdventureExile = 2, NoPermission = 4 }
-    internal static FAblation TestFAblation { get; set; }
+    internal static FAblation TestFAblation { get; set => field = AnewAfter(value); }
 
     public static bool TryEffectiveDef(GameObject obj, GameState state, CardDatabase cards, out CardDefinition? def)
     {
@@ -193,7 +193,7 @@ public static class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (E8a row 3): "enchanted or equipped" sees nothing attached.</summary>
-    internal static bool TestIgnoreAttachedBy;
+    internal static bool TestIgnoreAttachedBy { get; set => field = AnewAfter(value); }
     private static List<CharView> AttachedViews(GameObject host, GameState state, CardDatabase cards)
     {
         if (TestIgnoreAttachedBy) return new();
@@ -216,7 +216,7 @@ public static class EffectHooks
     internal static bool InFunctioningZone(ContinuousEffectEntry e, GameObject src)
         => src.Zone == (e.SourceZone == "graveyard" && !TestGraveyardStaticsOff ? Zone.Graveyard : Zone.Battlefield);
     /// <summary>TEST-ONLY ablation (0.3.36 §6): graveyard statics read as battlefield statics (their source "must be on the battlefield").</summary>
-    internal static bool TestGraveyardStaticsOff;
+    internal static bool TestGraveyardStaticsOff { get; set => field = AnewAfter(value); }
 
     /// <summary>AE (I20, 701.3d, v06 §12.10): the permanent this object is attached to, or null. The only reader of
     /// `AttachedTo`: a stale id (host left the battlefield) reads as unattached. Ids and zones only (no Derived*, I21).</summary>
@@ -227,7 +227,7 @@ public static class EffectHooks
     /// attachment gets a new one each time it becomes attached (kept when it is unattached). Every site that orders continuous
     /// entries reads this (LayerEntriesFor, EffectiveKeywords, the 613.8 pass); the logged entry keeps its creation timestamp.</summary>
     /// <summary>Test seam (AE ablation E6): when true, entries keep their creation timestamp (613.7e off).</summary>
-    internal static bool TestNoAttachTimestamp;
+    internal static bool TestNoAttachTimestamp { get; set => field = AnewAfter(value); }
 
     internal static int EffectiveTimestamp(ContinuousEffectEntry e, GameState state)
         => !TestNoAttachTimestamp && e.Origin != "resolution" && state.Objects.TryGetValue(e.SourceObjectId, out var src) && src.AttachTimestamp > e.Timestamp
@@ -255,11 +255,11 @@ public static class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (0.3.53, F3): a selector-affected static applies to every permanent; the card checker must catch it.</summary>
-    internal static bool TestIgnoreSelectorTeam;
+    internal static bool TestIgnoreSelectorTeam { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (0.3.36 finding): the while clause reads the affected object's controller (the pre-0.3.36 bug).</summary>
-    internal static bool TestWhileReadsAffected;
+    internal static bool TestWhileReadsAffected { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (0.3.36 §5): StaticConditionHolds always answers true (the condition is ignored).</summary>
-    internal static bool TestIgnoreStaticCondition;
+    internal static bool TestIgnoreStaticCondition { get; set => field = AnewAfter(value); }
 
     private sealed record StaticCond(string Kind, Selector? Sel, string? Whose, int AtLeast = 1);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StaticCond> _staticConds = new(StringComparer.Ordinal);
@@ -280,6 +280,17 @@ public static class EffectHooks
             return new StaticCond(k, r.TryGetProperty("selector", out var s) ? Selectors.Parse(s) : null,
                 r.TryGetProperty("whose", out var w) ? w.GetString() : null, r.TryGetProperty("atLeast", out var al) ? al.GetInt32() : 1);
         });
+        // Only these two read characteristics (the others are cheaper than a look in the memo); the layer-2/4 pass answers for its own running values.
+        var memo = !inPass && c.Kind is "host" or "controls" ? ReadMemoFor(src, state, cards) : null;
+        if (memo == null) return ConditionHoldsNow(c, src, you, state, cards, inPass);
+        if (memo.Condition(src.Id, you, c) is bool known) return known;
+        bool holds = ConditionHoldsNow(c, src, you, state, cards, inPass);
+        memo.KeepCondition(src.Id, you, c, holds);
+        return holds;
+    }
+
+    private static bool ConditionHoldsNow(StaticCond c, GameObject src, int you, GameState state, CardDatabase cards, bool inPass)
+    {
         var ctx = new SelectorContext(src.Id, you, HostOf(src, state)?.Id);
         switch (c.Kind)
         {
@@ -320,30 +331,43 @@ public static class EffectHooks
     /// agree. L5+ see the fully derived values.</summary>
     public static bool EntryAppliesTo(ContinuousEffectEntry e, GameObject obj, GameState state, CardDatabase cards)
     {
-        int layer = LayerOf(e.Node);
+        int layer = e.Layer;
         if (layer is 2 or 4) return AppliedLayerEntries(obj, layer, state, cards).Any(a => a.Id == e.Id);
         return EntryAppliesTo(e, obj, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
     }
 
     /// <summary>Entries of layer 5, 6 or 7 for one object, in timestamp order (613.7). Layers 2 and 4 are ordered only by
-    /// `LayerPass` (613.8, I11); asking for them here is an engine bug.</summary>
-    private static List<ContinuousEffectEntry> LayerEntriesFor(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
+    /// `LayerPass` (613.8, I11); asking for them here is an engine bug. <paramref name="controller"/> and <paramref name="types"/> are
+    /// the object's derived ones, so the answer is one per (state, object, layer) and the memo may keep it: callers only read it.</summary>
+    private static ContinuousEffectEntry[] LayerEntriesFor(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
     {
         if (layer is 2 or 4) throw new ArgumentException("layers 2 and 4 are ordered by LayerPass only (613.8, I11)", nameof(layer));
-        var ops = new List<ContinuousEffectEntry>();
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).Entries(layer) is { } known) return known;
+        var ops = LayerEntriesNow(obj, layer, controller, types, state, cards);
+        memo?.Of(obj.Id).Keep(layer, ops);
+        return ops;
+    }
+
+    private static ContinuousEffectEntry[] LayerEntriesNow(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
+    {
+        List<ContinuousEffectEntry>? ops = null;
         foreach (var e in state.ContinuousEffects)
         {
             // Layer 7 groups 7a/7b/7c (71/72/73) so define/set/modify order together.
-            if (layer == 7 ? LayerOf(e.Node) is not (71 or 72 or 73) : LayerOf(e.Node) != layer) continue;
+            if (layer == 7 ? e.Layer is not (71 or 72 or 73) : e.Layer != layer) continue;
             if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
-            ops.Add(e);
+            (ops ??= new()).Add(e);
         }
-        return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToList() // TEST-ONLY ablation (Batch6bTests)
-            : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToList();
+        if (ops == null) return Array.Empty<ContinuousEffectEntry>();
+        if (ops.Count == 1) return new[] { ops[0] };
+        return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToArray() // TEST-ONLY ablation (Batch6bTests)
+            : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToArray();
     }
     /// <summary>TEST-ONLY ablations (0.3.51, Batch6bTests): a resolution group entry applies to every permanent (its set read live, not
     /// locked, 611.2c); layer 5-7 entries in reverse timestamp order (613.7).</summary>
-    internal static bool TestGroupReadLive, TestReverseTimestampOrder;
+    internal static bool TestGroupReadLive { get; set => field = AnewAfter(value); }
+    internal static bool TestReverseTimestampOrder { get; set => field = AnewAfter(value); }
     /// <summary>Test accessor (0.3.51): an object's layer-7 entries (7a-7c) in the order the layer module applies them (613.7).</summary>
     internal static IReadOnlyList<ContinuousEffectEntry> Layer7Order(GameObject obj, GameState state, CardDatabase cards)
         => LayerEntriesFor(obj, 7, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
@@ -372,7 +396,7 @@ public static class EffectHooks
 
     private static bool HasLayer24(GameState state)
     {
-        foreach (var e in state.ContinuousEffects) if (LayerOf(e.Node) is 2 or 4) return true;
+        foreach (var e in state.ContinuousEffects) if (e.Layer is 2 or 4) return true;
         return false;
     }
 
@@ -445,7 +469,7 @@ public static class EffectHooks
             }
             return false;
         }
-        var rem2 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 2).ToList();
+        var rem2 = state.ContinuousEffects.Where(e => e.Layer == 2).ToList();
         while (rem2.Count > 0)
         {
             var afters = rem2.ToDictionary(f => f.Id, f => After2(f, R));
@@ -474,7 +498,7 @@ public static class EffectHooks
             foreach (var x in objs) if (A4(f, x, tt)) n[x] = ChangeTypes(tt[x], f.RemoveTypes, f.AddTypes);
             return n;
         }
-        var rem4 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 4).ToList();
+        var rem4 = state.ContinuousEffects.Where(e => e.Layer == 4).ToList();
         while (rem4.Count > 0)
         {
             var afters = rem4.ToDictionary(f => f.Id, f => After4(f, T));
@@ -586,7 +610,7 @@ public static class EffectHooks
     internal static int StoredForAblation(GameObject o) => o.ControllerIndex;
 
     /// <summary>TEST-ONLY: site groups read the stored controller (each I23 ablation). None in production.</summary>
-    internal static StoredCtl TestStoredController;
+    internal static StoredCtl TestStoredController { get; set => field = AnewAfter(value); }
 
     /// <summary>Derived types/subtypes after layer 4 (613.1d), from the same pass.</summary>
     public static (List<string> types, List<string> subtypes) DerivedTypes(GameObject obj, GameState state, CardDatabase cards)
@@ -639,7 +663,14 @@ public static class EffectHooks
     /// Imprisoned / Song intra-application tiebreak, stated globally: no real
     /// card needs grant-then-retract, so no per-effect flag). Later-timestamp
     /// strippers clear earlier grants; later grants re-add after strippers.</summary>
-    public static HashSet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards) => WalkKeywords(obj, state, cards, null);
+    public static IReadOnlySet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).Keywords is { } known) return known; // read-only for every caller: it is the memo's own
+        var now = WalkKeywords(obj, state, cards, null);
+        if (memo != null) memo.Of(obj.Id).Keywords = now;
+        return now;
+    }
 
     /// <summary>The one layer-6 keyword walk. <paramref name="wards"/>, when given, receives each instance of ward ("ward:{cost}") with the
     /// application that granted it: the set returned keeps one of two equal grants.</summary>
@@ -655,8 +686,8 @@ public static class EffectHooks
         if (wards != null && def0?.WardCost is { } printedWard) wards.Add((Keywords.WardPrefix + printedWard, "printed"));
         var ops = LayerEntriesFor(obj, 6, controller, types, state, cards);
         // Same-application ties: grants before that application's own removals.
-        var grantsFirst = ops.OrderBy(e => EffectiveTimestamp(e, state))
-            .ThenBy(e => e.Node is "grantKeyword" ? 0 : 1).ToList();
+        var grantsFirst = ops.Length < 2 ? ops : ops.OrderBy(e => EffectiveTimestamp(e, state))
+            .ThenBy(e => e.Node is "grantKeyword" ? 0 : 1).ToArray();
         foreach (var e in grantsFirst)
         {
             string g = AbilityGroup(e);
@@ -747,7 +778,7 @@ public static class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (PlayFromExileTests): every "• Word —" ability exists, whatever was chosen.</summary>
-    internal static bool TestChosenWordIgnored { get; set; }
+    internal static bool TestChosenWordIgnored { get; set => field = AnewAfter(value); }
 
     /// <summary>Effective trigger list after layer 6: printed triggers unless a
     /// removeAllAbilities applies (no trigger-granting node exists in v0.2).</summary>
@@ -781,7 +812,7 @@ public static class EffectHooks
     }
 
     /// <summary>TEST-ONLY ablation (0.3.36 §8.1): no object has granted abilities.</summary>
-    internal static bool TestNoGrantedAbilities;
+    internal static bool TestNoGrantedAbilities { get; set => field = AnewAfter(value); }
 
     /// <summary>0.3.36 (113.10): the object's activated abilities: printed ones (positions kept; 613.1f removal is checked by the
     /// caller, TryAbility) followed by granted ones, numbered after them and marked with their source (GrantedFrom/GrantedIndex).</summary>
@@ -814,7 +845,7 @@ public static class EffectHooks
     /// <summary>TEST-ONLY ablations for slice H (ruling 2b38e8b): `NoFold` makes the loader keep a spelled-out intrinsic ability
     /// as rules text (an engine Plains gets two {W} abilities); `IntrinsicOff` drops the 305.6 derivation (the pre-H bug).</summary>
     [Flags] internal enum HAblation { None = 0, NoFold = 1, IntrinsicOff = 2 }
-    internal static HAblation TestHAblation { get; set; }
+    internal static HAblation TestHAblation { get; set => field = AnewAfter(value); }
 
     /// <summary>One mana ability an object has now (H1): its color, and whether it is a basic land type's intrinsic ability.</summary>
     public sealed record ManaAbility(ManaColor Color, bool Intrinsic);
@@ -889,9 +920,21 @@ public static class EffectHooks
     /// timestamp. A list, because equal grants are separate abilities (Plate Armor, Wizards ruling 2021-07-23).</summary>
     public static List<ManaCost> WardCosts(GameObject obj, GameState state, CardDatabase cards)
     {
+        if (!AnyWard(obj, state, cards)) return new List<ManaCost>();
         var wards = new List<(string Keyword, string Group)>();
         WalkKeywords(obj, state, cards, wards);
         return wards.Select(w => ManaCost.Parse(w.Keyword.Substring(Keywords.WardPrefix.Length))).ToList();
+    }
+
+    /// <summary>Whether anything gives this permanent ward at all, before removals: its card, or a layer-6 grant. Not read from the keyword set, which
+    /// keeps one of two equal grants, so it can be empty of ward while one is left.</summary>
+    private static bool AnyWard(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (TryEffectiveDef(obj, state, cards, out var def) && def?.WardCost != null) return true;
+        var (types, _) = DerivedTypes(obj, state, cards);
+        foreach (var e in LayerEntriesFor(obj, 6, DerivedController(obj, state, cards), types, state, cards))
+            if (e.Node == "grantKeyword" && e.Keyword?.StartsWith(Keywords.WardPrefix, StringComparison.Ordinal) == true) return true;
+        return false;
     }
 
     /// <summary>Information for a player (TargetOption, PermanentView): what an opponent who targets this permanent will be asked to pay in all,
@@ -912,6 +955,15 @@ public static class EffectHooks
     /// a 7b set, so Humility-then-Rancor and Rancor-then-Humility are both 3/1;
     /// only the layer-6 grant (trample) differs by timestamp.</summary>
     public static (int power, int toughness) LayeredPT(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var memo = ReadMemoFor(obj, state, cards);
+        if (memo?.Of(obj.Id).PT is { } known) return known;
+        var now = LayeredPTNow(obj, state, cards);
+        if (memo != null) memo.Of(obj.Id).PT = now;
+        return now;
+    }
+
+    private static (int power, int toughness) LayeredPTNow(GameObject obj, GameState state, CardDatabase cards)
     {
         int p = 0, t = 0;
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null)
@@ -942,12 +994,12 @@ public static class EffectHooks
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.Json.JsonElement> _staticAmounts = new(StringComparer.Ordinal);
     /// <summary>TEST-ONLY ablation (0.3.45, E5b): a static's computed amount is read once, at the entry's first read, and kept (the bug
     /// 611.3a rules out; Blackblade must see a land played later).</summary>
-    internal static bool TestStaticAmountCached;
+    internal static bool TestStaticAmountCached { get; set => field = AnewAfter(value); }
     /// <summary>TEST-ONLY ablation (E10): "as long as you have an enduring story" always holds.</summary>
-    internal static bool TestStoryGateOpen;
-    internal static bool TestKeywordValueFirstOnly; // ablation: only the first bushido instance counts
+    internal static bool TestStoryGateOpen { get; set => field = AnewAfter(value); }
+    internal static bool TestKeywordValueFirstOnly { get; set => field = AnewAfter(value); } // ablation: only the first bushido instance counts
     /// <summary>TEST-ONLY ablation (0.3.46, reviewer test 3 of 13a79f7; I21): a filtered affected reads printed subtypes, not layer 4's.</summary>
-    internal static bool TestAffectedPrintedSubtypes;
+    internal static bool TestAffectedPrintedSubtypes { get; set => field = AnewAfter(value); }
     private static readonly Dictionary<(int, string), int> _staticAmountCache = new();
 
     /// <summary>0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §2): a static modifyPT's amount for one affected object, read in layer 7c.
@@ -983,7 +1035,7 @@ public static class EffectHooks
         => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, ctlOf);
 
     /// <summary>TEST-ONLY ablation (0.3.37, ruling 6233943 change 3): hone counters are not read.</summary>
-    internal static bool TestHoneIgnored;
+    internal static bool TestHoneIgnored { get; set => field = AnewAfter(value); }
 
     /// <summary>Full effective power including continuous effects (engine-side; needs state).</summary>
     public static int FullPower(GameObject obj, GameState state, CardDatabase cards)

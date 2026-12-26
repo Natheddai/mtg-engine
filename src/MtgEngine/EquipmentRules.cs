@@ -17,7 +17,7 @@ internal static class EquipmentRules
 
     /// <summary>TEST-ONLY ablations: the restriction is not read; a creature that shares nothing counts too.</summary>
     [Flags] internal enum Ablation { None = 0, AnyHost = 1, SharesAlways = 2 }
-    internal static Ablation TestHostAblation { get; set; }
+    internal static Ablation TestHostAblation { get; set => field = EffectHooks.AnewAfter(value); }
 
     /// <summary>Why this card's `attachOnlyTo` is refused, or null (also when it has none).</summary>
     internal static (string Cause, string Why)? Refusal(JsonElement card)
