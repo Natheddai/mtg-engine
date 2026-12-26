@@ -86,7 +86,7 @@ internal static class StackCopies
 
 public sealed partial class GameEngine
 {
-    // map: effect chooseNewTargets
+    // map: effect copySpell
     /// <summary>One word "target" of a spell or ability on the stack: what it has now, what may be chosen for a player, whether one may be chosen (null: yes), the chosen mode it is of,
     /// and what the whole set must also obey.</summary>
     private sealed record StackPart(ImmutableArray<Target> Present, Func<ImmutableArray<TargetOption>> Options, Func<Target, string?> WhyNot, int? Mode = null, Func<ImmutableArray<Target>, string?>? Whole = null);

@@ -4895,11 +4895,12 @@ public sealed partial class GameEngine
                 {
                     if (Auras.IsAura(def) && !top.Targets.Any(t => IsTargetLegal(t, def, top.ControllerIndex))) // 608.3b: an Aura spell with an illegal target
                     { FizzleSpell(top); if (Paused()) return; break; }
+                    bool wasCopy = State.Objects[top.SourceObjectId].IsCopy;
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, top.Choices?.Way == Ways.Sneak, // C1: enters tapped = a self entry; D114 (702.190b): or by sneak
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null) is var done && top.Choices?.Sneak is { } attacks ? new SneakInTail(attacks, top.SourceObjectId, done) : done);
                     if (Paused()) return; // tail ran inside on success (or staged on pause)
-                    if (StackCopies.Off(StackCopies.Ablation.AuraCopyIsCreated) && Auras.IsAura(def) && _log.OfType<SpellCopiedEvent>().Any(c => c.Copy.Id == top.SourceObjectId)) // TEST-ONLY: also as "create a token"
+                    if (StackCopies.Off(StackCopies.Ablation.AuraCopyIsCreated) && Auras.IsAura(def) && wasCopy) // TEST-ONLY: also as "create a token"
                         MakeTokenCopy(EffectHooks.CopyValues(def.Id, null), top.ControllerIndex, false, "test", top.StackId);
                     break;
                 }
