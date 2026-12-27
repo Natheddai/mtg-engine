@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.83: a board with many mana sources (ten Treasures under Goldspan Dragon) no longer stops the engine; the checker lets a creature that must attack block (no schema change)
+## [Unreleased] — 0.3.84: a search with nothing to find still asks its searcher (no schema change)
+- Asked with an empty `Eligible`, so a player program can say the search found nothing: `reports/2026-12-27-ef9d9f0.md`.
+
+## 0.3.83: 0.3.83: a board with many mana sources (ten Treasures under Goldspan Dragon) no longer stops the engine; the checker lets a creature that must attack block (no schema change)
 - CI tests a Release build with debug checks kept on; no engine code change: `reports/2026-12-27-25d3f09.md`.
 - What a board can pay is worked out source by source; Klauth's Will: `reports/2026-12-26-a66c9f0.md`.
 

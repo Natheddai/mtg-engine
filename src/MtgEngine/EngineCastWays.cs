@@ -159,7 +159,6 @@ public sealed partial class GameEngine
             if (!State.Players[player].IsAlive) continue; // 800.4a
             var spec = s.Spec with { Max = many };
             var eligible = SearchEligible(spec, player);
-            if (eligible.IsEmpty) continue; // nothing to find: no choice, but they shuffle
             int rid = NextReq(), cause = s.Run.StackId < 0 ? -1 : s.Run.StackId;
             var (min, max) = SearchBounds(spec, eligible.Length);
             _search = new PendingSearch(rid, player, player, spec, cause, s.Next, ImmutableArray<int>.Empty, "search") { Group = s with { At = i + 1 } };
