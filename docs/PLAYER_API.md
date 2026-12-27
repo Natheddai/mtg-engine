@@ -572,6 +572,8 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - A card with flashback is offered as `CastSpell` from the graveyard. With only one way there is no question.
 - `AbilityCostChoiceRequest` has the `CostKind` `tap`: which permanent to tap for that cost, one per option, asked after the targets. `SpellObjectId` is set. Not asked when only one will do. The chosen permanent can't also make mana for the same spell.
 - `SearchLibraryRequest` may come to each of several players in turn from one spell (Winds of Abandon), one request for each creature that player lost.
+- **0.3.84:** `SearchLibraryRequest` is also asked when nothing matches: `Eligible` is empty, `Min` and `Max` are 0, and the only
+  answer is an empty `Found`. Before, the search finished without a request. No type changed.
 - `ManaSourcesRequest.Suggested` now spends the least life that still pays (before: as much as could stand in for mana).
 
 ## 4s. What an ordering question says, and mana in any combination of colours (1.24.0; D102)

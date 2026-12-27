@@ -97,20 +97,23 @@ public static class SearchNamesTests
         finally { TestHelpers.AutoAnswerSearch = true; }
     }
 
-    /// <summary>Review scenario 3 as the engine runs it: with no Plains left nothing can be found, so no choice is asked (the
-    /// engine's 701.23b rule since 0.3.16, unchanged here: asking would add a logged decision); the library is still shuffled and
-    /// the life gained.</summary>
+    /// <summary>Review scenario 3: with no Plains left the searcher is still asked (701.23a) and can only find nothing; the
+    /// library is shuffled and the life gained.</summary>
     [MtgTest]
-    public static void Test_SN_Sunblade_NoPlainsLeft_NoChoice()
+    public static void Test_SN_Sunblade_NoPlainsLeft_AskedFindsNothing()
     {
         var eng = SunbladeGame(39204, 2, plains: false);
         try
         {
             int life = eng.State.Players[0].Life, mark = eng.Log.Count;
-            Assert.Null(Channel(eng), "nothing can be found: no search request");
+            var q = Channel(eng);
+            Assert.True(q != null, "the search is asked");
+            Assert.Equal((0, 0, 0), (q!.Eligible.Length, q.Min, q.Max), "nothing to find");
+            Assert.True(q.Cards.Length > 0 && !eng.Log.Skip(mark).OfType<LibraryShuffledEvent>().Any(), "the library is shown first, not yet shuffled");
+            ActivatedAbilityTests.Must(eng.SubmitDecision(new SearchLibraryResponse(q.RequestId, q.PlayerIndex, ImmutableArray<int>.Empty)), "find nothing");
+            Finish(eng);
             Assert.True(eng.Log.Skip(mark).OfType<LibraryShuffledEvent>().Any(), "then shuffle");
             Assert.Equal(life + 2, eng.State.Players[0].Life, "You gain two life.");
-            Finish(eng);
         }
         finally { TestHelpers.AutoAnswerSearch = true; }
     }

@@ -64,8 +64,9 @@ public sealed partial class GameEngine
         return (min, max);
     }
 
-    /// <summary>Begins a search. Returns true when it completed without a choice (nothing findable) and its tail ran without
-    /// pausing; false when it asked a question or paused (callers unwind, as for a 616.1 pause).</summary>
+    /// <summary>Begins a search. The searcher is asked even when nothing matches (701.23a: they still look; the answer is empty,
+    /// and a player's program can tell that the search found nothing). Returns true only when the owner has left and the tail ran
+    /// without pausing; false when it asked or paused (callers unwind, as for a 616.1 pause).</summary>
     private bool StartSearch(int searcher, SearchSpec spec, int causeStack, ReplacementTail tail)
     {
         int owner = searcher; // Library "you" (the loader accepts nothing else yet)
@@ -73,7 +74,6 @@ public sealed partial class GameEngine
         var eligible = SearchEligible(spec, owner);
         var (min, max) = SearchBounds(spec, eligible.Length);
         var st = new PendingSearch(0, searcher, owner, spec, causeStack, tail, ImmutableArray<int>.Empty, "search");
-        if (max == 0) return AfterFound(st); // nothing can be found: no choice to make (701.23b), the rest still happens
         int rid = NextReq();
         _search = st with { RequestId = rid };
         Pending = new SearchLibraryRequest(rid, searcher, causeStack, owner, State.Players[owner].Library, eligible, min, max, SearchPurpose(spec))
