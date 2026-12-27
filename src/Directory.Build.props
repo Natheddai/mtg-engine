@@ -1,0 +1,7 @@
+<Project>
+  <!-- CI tests an optimised (Release) build with this set, so `Debug.Assert` and `#if DEBUG` checks still run there.
+       Unset (dist/, tools/dist-check.sh, any local Release build) it changes nothing. -->
+  <PropertyGroup Condition="'$(MtgKeepDebugChecks)' == 'true'">
+    <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
+  </PropertyGroup>
+</Project>
