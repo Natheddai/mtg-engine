@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 # Every `dotnet run` here is Release, the configuration `dist/` ships: the slowest tests run up to 12 times faster than
-# in Debug, and there is no `#if DEBUG`, `Debug.Assert` or overflow setting that a Release run would skip.
+# in Debug. `MtgKeepDebugChecks` (src/Directory.Build.props) keeps `Debug.Assert` and `#if DEBUG` checks running in them.
 # The suite runs in parallel jobs: the 1000 random games (`games`, one per seed range), class PlayerSurfaceTests (`surface`)
 # and everything else (`suite`). `test` waits for all of them, adds up the games jobs' counts, checks the reach floors on the
 # total and checks that every test ran in exactly one job; it is the job to require: it runs even when another job failed or
@@ -20,6 +20,8 @@ jobs:
   suite:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      MtgKeepDebugChecks: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -77,6 +79,8 @@ jobs:
     # Class PlayerSurfaceTests, the slowest of the suite. Its accepted cards get the same schema check as the suite's.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      MtgKeepDebugChecks: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -108,6 +112,8 @@ jobs:
       fail-fast: false
       matrix:
         from: [0, 250, 500, 750]
+    env:
+      MtgKeepDebugChecks: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -131,6 +137,8 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      MtgKeepDebugChecks: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
