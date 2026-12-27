@@ -10,6 +10,8 @@ on:
 # in the comment on 2026-12-26, with no peeled line (a lightweight tag on the commit).
 permissions:
   contents: read
+# Every `dotnet run` here is Release, the configuration `dist/` ships: the slowest tests run up to 12 times faster than
+# in Debug, and there is no `#if DEBUG`, `Debug.Assert` or overflow setting that a Release run would skip.
 # The suite runs in parallel jobs: the 1000 random games (`games`, one per seed range), class PlayerSurfaceTests (`surface`)
 # and everything else (`suite`). `test` waits for all of them, adds up the games jobs' counts, checks the reach floors on the
 # total and checks that every test ran in exactly one job; it is the job to require: it runs even when another job failed or
@@ -26,7 +28,7 @@ jobs:
       - name: Two-project shape (suite; PlayerSurfaceTests and the 1000 games run in their own jobs)
         shell: bash
         run: |
-          MTG_EMIT_ACCEPTED_V06=accepted-v06.jsonl dotnet run --project src/MtgEngine.Tests -- ci-suite | tee two.txt
+          MTG_EMIT_ACCEPTED_V06=accepted-v06.jsonl dotnet run -c Release --project src/MtgEngine.Tests -- ci-suite | tee two.txt
           grep -q "^RESULT: ALL PASS$" two.txt
       - name: Single-assembly shape (build only; gate 2 is not run)
         shell: bash
@@ -43,6 +45,8 @@ jobs:
         shell: bash
         # --no-build: on a cold build `dotnet run` prints compiler warnings to stdout
         # ahead of the output. The first step already built this project.
+        env:
+          ENG: dotnet run -c Release --project src/MtgEngine.Tests --no-build --
         run: tools/check-contract.sh
       - name: Code map freshness (docs/CODE_MAP.md matches the code)
         shell: bash
@@ -81,7 +85,7 @@ jobs:
       - name: PlayerSurfaceTests
         shell: bash
         run: |
-          MTG_EMIT_ACCEPTED_V06=accepted-surface.jsonl dotnet run --project src/MtgEngine.Tests -- ci-surface | tee surface.txt
+          MTG_EMIT_ACCEPTED_V06=accepted-surface.jsonl dotnet run -c Release --project src/MtgEngine.Tests -- ci-surface | tee surface.txt
           grep -q "^RESULT: ALL PASS$" surface.txt
       - name: Schema conformance of the cards these tests accepted
         shell: bash
@@ -113,7 +117,7 @@ jobs:
         shell: bash
         run: |
           from=${{ matrix.from }}
-          dotnet run --project src/MtgEngine.Tests -- fuzz-games "$from" "$((from + 250))" "games-$from.json" | tee games.txt
+          dotnet run -c Release --project src/MtgEngine.Tests -- fuzz-games "$from" "$((from + 250))" "games-$from.json" | tee games.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -139,7 +143,7 @@ jobs:
       - name: Reach floors on the combined totals of the games jobs
         shell: bash
         run: |
-          dotnet run --project src/MtgEngine.Tests -- fuzz-floors games-results | tee floors.txt
+          dotnet run -c Release --project src/MtgEngine.Tests -- fuzz-floors games-results | tee floors.txt
           grep -q "^FUZZ-FLOORS: ALL PASS " floors.txt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: always()
@@ -150,7 +154,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          dotnet run --project src/MtgEngine.Tests --no-build -- list-tests | sort > all.txt
+          dotnet run -c Release --project src/MtgEngine.Tests --no-build -- list-tests | sort > all.txt
           # what the suite and surface jobs ran, plus the one test the games jobs play (checked above by fuzz-floors)
           { sed -nE 's/^  (PASS|SKIP|FAIL) ([A-Za-z0-9_]+\.[A-Za-z0-9_]+).*/\2/p' logs/suite-logs/two.txt logs/surface-logs/surface.txt
             echo FuzzTests.Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState; } | sort > ran.txt
