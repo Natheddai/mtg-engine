@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.85: a spell or ability that only restricted mana can pay for is offered (no schema change)
-- Haven of the Spirit Dragon, Fíli and Kíli: `reports/2026-12-28-REPORT.md`.
+- Haven of the Spirit Dragon, Fíli and Kíli: `reports/2026-12-28-441f2d6.md`.
 
 ## 0.3.84: a search with nothing to find still asks its searcher (no schema change)
 - Asked with an empty `Eligible`, so a player program can say the search found nothing: `reports/2026-12-27-ef9d9f0.md`.
