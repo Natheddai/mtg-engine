@@ -43,15 +43,17 @@ C# / .NET 10 deterministic Magic rules engine; cards are DSL data only. No versi
   instead emissions or decision types, unless the ruling skips it.
 - Magic rules: cite the CR rule; never decide one from memory; uncertain → say so.
 - The ruling names the builder model (Opus only for the walkthrough areas and the DSL schema); say if yours differs.
+- The repo is public: no personal details.
 - Skills: only `superpowers:systematic-debugging` and `superpowers:verification-before-completion`, when they apply.
 
 ## Working
 Setup: `apt-get update -qq && apt-get install -y -qq dotnet-sdk-10.0 >/dev/null`. No NuGet packages (restore
 blocked: `dotnet restore --source <empty dir>`). From the repo root:
 ```bash
-dotnet run --project src/MtgEngine.Tests -- only <Class>.       # tests whose name contains the text
-dotnet run --project src/MtgEngine.Tests -- fuzz-games 0 20 /tmp/games.json
-dotnet run --project src/MtgEngine.Tests -- check-card <file.json>    # 0 pass / 2 unsupported / 1 fail
+# Release with the debug checks kept, as in CI
+dotnet run -c Release -p:MtgKeepDebugChecks=true --project src/MtgEngine.Tests -- only <Class>.    # tests whose name contains the text
+dotnet run -c Release -p:MtgKeepDebugChecks=true --project src/MtgEngine.Tests -- fuzz-games 0 20 /tmp/games.json
+dotnet run -c Release -p:MtgKeepDebugChecks=true --project src/MtgEngine.Tests -- check-card <file.json>   # 0 pass / 2 unsupported / 1 fail
 ```
 - Run what you changed and the short random run; CI is the full gate. Show only failures and result lines.
 - Code: find the mechanic with `grep -A8 '^## effect scry' docs/CODE_MAP.md` and read those ranges; never open

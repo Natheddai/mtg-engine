@@ -2,9 +2,9 @@
 # Contract freshness (0.2.18 audit): every file in contract/ is either byte-checked against its
 # source or on the explicit allowlist. Bytes, not JSON equality; a single trailing newline is the
 # only tolerated difference (the CLI's stdout adds one; the frozen files were written without).
-# Run from the repo root after building src/MtgEngine.Tests. Exit 0 = fresh, 1 = drift.
+# Run from the repo root after building src/MtgEngine.Tests in Release. Exit 0 = fresh, 1 = drift.
 set -u
-ENG=${ENG:-dotnet run --project src/MtgEngine.Tests --no-build --}
+ENG=${ENG:-dotnet run -c Release --project src/MtgEngine.Tests --no-build --}
 tmp=$(mktemp -d); fail=0
 same() { [ "$(cat "$1")" = "$(cat "$2")" ] || { echo "DRIFT: $1 differs from $2"; fail=1; }; }
 for f in contract/*; do
