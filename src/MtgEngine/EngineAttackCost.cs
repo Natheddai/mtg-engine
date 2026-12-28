@@ -61,7 +61,7 @@ public sealed partial class GameEngine
     private List<PlanSource> AttackPaymentSources(int pi, ImmutableArray<AttackAssignment> assignments)
     {
         var tapped = TappedByDeclaration(assignments);
-        return PaymentSources(pi, null).Where(s => !tapped.Contains(s.ObjectId)).ToList();
+        return PaymentSources(pi, null, null, null).Where(s => !tapped.Contains(s.ObjectId)).ToList();
     }
 
     /// <summary>508.1h-i: pose the payment, or refuse the declaration (I15) when nothing the player has can pay it.</summary>

@@ -303,7 +303,7 @@ public sealed partial class GameEngine
     {
         var st = _effectChoice!;
         if (st.Effect.Word == PayX) return AskPayX(st, asked) || Pending == null; // D103: the most that can be paid now
-        bool stale = asked is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(st.Player, null)).SequenceEqual(ms.Options) : !StagedSourcesLive(st.Player, st.Sources, null);
+        bool stale = asked is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(st.Player, null, null, null)).SequenceEqual(ms.Options) : !StagedSourcesLive(st.Player, st.Sources, null, null, null);
         if (!stale) { Pending = asked; return false; }
         if (!AffordableWithSources(st.Player, ManaCost.Parse(st.Effect.Word), null)) { _effectChoice = null; Pending = null; DeclinePayment(st); return true; }
         AskResolutionPay(st with { Sources = null });

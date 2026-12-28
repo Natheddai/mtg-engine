@@ -86,7 +86,7 @@ public sealed partial class GameEngine
                 if (_activation == null) return $"AbilityManaPaymentRequest #{amp.RequestId} with no staged activation";
                 projected = Projected(live, _activation.ManaSources, amp.PlayerIndex);
                 shown = amp.Available;
-                pays = projected.CanPay(amp.Cost);
+                pays = projected.CanPay(amp.Cost, SpendLegal(amp.PlayerIndex, null, _activation.SourceObjectId));
                 break;
             default: return null;
         }
@@ -131,7 +131,7 @@ public sealed partial class GameEngine
     private static int? PaymentExclude(int sourceId, ActivatedDef ab) => ab.Costs.Tap || ab.Costs.Untap || ab.Costs.SacrificeSelf || ab.Costs.ExileSelf ? sourceId : null;
 
     /// <summary>The {T}-only and (0.3.40, D75) sacrifice-self sources (PLAYER_API.md §4's set and order) usable while paying.</summary>
-    private List<PlanSource> PaymentSources(int pi, int? exclude) => PlanSources(pi, ManaSourceOffers(pi), exclude);
+    private List<PlanSource> PaymentSources(int pi, int? exclude, CardDefinition? spell, int? activated) => Usable(PlanSources(pi, ManaSourceOffers(pi), exclude), pi, spell, activated);
 
     /// <summary>Every way of using each source, flattened in source order, then variant order.</summary>
     private static ImmutableArray<ManaSourceOption> SourceOptions(List<PlanSource> sources)
@@ -142,7 +142,7 @@ public sealed partial class GameEngine
     private bool AffordableWithSources(int pi, ManaCost cost, int? exclude)
     {
         var pool = State.Players[pi].Mana;
-        return pool.CanPay(cost) || Feasible(pool, cost, PaymentSources(pi, exclude));
+        return pool.CanPay(cost) || Feasible(pool, cost, PaymentSources(pi, exclude, null, null));
     }
 
     /// <summary>0.3.40 (D75, ruling d4d8d32-treasure-cancel item 5): whether a spell's total is payable by its caster's pool (the
@@ -152,7 +152,7 @@ public sealed partial class GameEngine
     {
         var live = State.Players[pi].Mana;
         pool = live.HasTagged ? live.Flatten(SpendLegal(pi, def)) : live;
-        sources = WithConvoke(pi, def, PaymentSources(pi, exclude ?? TapReserved)); // D97 (702.51a)
+        sources = WithConvoke(pi, def, PaymentSources(pi, exclude ?? TapReserved, def, null)); // D97 (702.51a)
         int life = State.Players[pi].Life; // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
         return live.CanPay(cost, SpendLegal(pi, def), life) || Feasible(pool, cost, sources, life);
     }
@@ -202,7 +202,7 @@ public sealed partial class GameEngine
         var live = State.Players[pi].Mana;
         var legal = PayingPiles(pi, spell, abilityIndex != null ? sourceObjectId : null);
         var pool = live.HasTagged ? live.Flatten(legal) : live; // 106.6: with the restricted mana this spell may use, as CastAffordable counts it
-        var sources = WithConvoke(pi, spell, PaymentSources(pi, exclude));
+        var sources = WithConvoke(pi, spell, PaymentSources(pi, exclude, spell, abilityIndex != null ? sourceObjectId : null));
         var taps = ConvokeOptions(pi, spell, cost);
         int life = handCardId != null ? State.Players[pi].Life : 0; // 0.3.42 (D77): only a spell's Phyrexian symbols take life
         // 702.51a: asked also when the pool pays already (then nothing is suggested), since tapping creatures instead is a real choice
@@ -226,7 +226,7 @@ public sealed partial class GameEngine
     private string? CheckSourcesAnswer(ManaSourcesRequest req, ManaSourcesResponse resp, int? exclude, CardDefinition? spell, out ManaCost left)
     {
         left = req.Cost;
-        var live = SourceOptions(PaymentSources(req.PlayerIndex, exclude));
+        var live = SourceOptions(PaymentSources(req.PlayerIndex, exclude, spell, req is { AbilityIndex: not null, SourceStackId: null } ? req.SourceObjectId : null));
         if (!live.SequenceEqual(req.Options)) return "The mana sources on offer changed; answer the current request.";
         var seen = new HashSet<int>();
         var pool = State.Players[req.PlayerIndex].Mana;
@@ -263,10 +263,10 @@ public sealed partial class GameEngine
     private Func<ManaPile, bool> PayingPiles(int pi, CardDefinition? spell, int? activated = null) => spell == null && activated == null ? p => !p.Restricted : SpendLegal(pi, spell, activated);
 
     /// <summary>Whether every staged source can still be used as staged (a leave can take one away).</summary>
-    private bool StagedSourcesLive(int pi, ImmutableArray<ManaSourceOption>? chosen, int? exclude)
+    private bool StagedSourcesLive(int pi, ImmutableArray<ManaSourceOption>? chosen, int? exclude, CardDefinition? spell, int? activated)
     {
         if (chosen is not { } cs || cs.IsEmpty) return true;
-        var live = SourceOptions(PaymentSources(pi, exclude));
+        var live = SourceOptions(PaymentSources(pi, exclude, spell, activated));
         return cs.All(live.Contains);
     }
 
@@ -354,8 +354,8 @@ public sealed partial class GameEngine
             var def = Cards.Get(c.DefinitionId);
             var cost = c.LockedCost ?? TotalCastCost(def, c.Targets, p, c.HandCardId);
             var taps = ConvokeOptions(p, def, cost);
-            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, TapReserved)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
-                : !StagedSourcesLive(p, c.ManaSources, TapReserved) || !c.Convoke.All(taps.Contains);
+            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, TapReserved, def, null)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
+                : !StagedSourcesLive(p, c.ManaSources, TapReserved, def, null) || !c.Convoke.All(taps.Contains);
             if (c.TapForCost is int tapped && WayPermanents(p, def, c.Alternative)?.Contains(tapped) != true) { _cast = null; Pending = null; return; } // 734.1: the creature to tap left with its owner
             if (!stale) return;
             if (!CastAffordable(p, def, cost, out _, out _)) { _cast = null; Pending = null; return; }
@@ -367,11 +367,11 @@ public sealed partial class GameEngine
         {
             ab = AsChosen(a, ab); // E9a
             var ex = PaymentExclude(a.SourceObjectId, ab);
-            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, ex)).SequenceEqual(ms.Options)
-                : !StagedSourcesLive(p, a.ManaSources, ex);
+            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, ex, null, a.SourceObjectId)).SequenceEqual(ms.Options)
+                : !StagedSourcesLive(p, a.ManaSources, ex, null, a.SourceObjectId);
             if (!stale) return;
             var cost = a.LockedCost ?? TotalAbilityCost(a.SourceObjectId, ab, a.Targets, p, a.X ?? 0);
-            if (!AffordableWithSources(p, cost, ex)) { _activation = null; Pending = null; return; }
+            if (!Feasible(PoolForAbility(p, a.SourceObjectId), cost, PaymentSources(p, ex, null, a.SourceObjectId))) { _activation = null; Pending = null; return; }
             _activation = a with { ManaSources = null, ManaChosen = false, GenericFrom = null };
             ContinueActivationChoices();
         }

@@ -115,7 +115,7 @@ public sealed partial class GameEngine
 
     private ChooseXRequest AbilityXRequest(PendingActivation a, CardDefinition def, ActivatedDef ab)
     {
-        var pool = PoolForAbility(a.Player, a.SourceObjectId); var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, ab));
+        var pool = PoolForAbility(a.Player, a.SourceObjectId); var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, ab), null, a.SourceObjectId);
         int? counters = ab.Costs.RemoveXKind is { } kind ? CountersOn(a.SourceObjectId, kind) : null; // D102 (118.3): no more than are there
         if (ab.Costs.Mana is not { X: > 0 }) return new ChooseXRequest(NextReq(), a.Player, a.SourceObjectId, a.AbilityIndex, 0, counters!.Value, ab.Costs.Mana ?? ManaCost.Zero,
             $"Choose X for {def.Name}: 0 to {counters}, the {(ab.Costs.RemoveXKind == "p1p1" ? "+1/+1" : ab.Costs.RemoveXKind)} counters on it that its cost removes.") { Cancelable = true };
