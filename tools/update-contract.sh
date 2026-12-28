@@ -3,8 +3,9 @@
 # A file is rewritten only when its content differs. Frozen files are never touched.
 set -eu
 cd "$(dirname "$0")/.."
-dotnet build src/MtgEngine.Tests -nologo -v q >/dev/null || { echo "build failed"; exit 1; }
-eng() { dotnet run --project src/MtgEngine.Tests --no-build -- "$@"; }
+export MtgKeepDebugChecks=true   # the same Release build as the test commands in CLAUDE.md
+dotnet build -c Release src/MtgEngine.Tests -nologo -v q >/dev/null || { echo "build failed"; exit 1; }
+eng() { dotnet run -c Release --project src/MtgEngine.Tests --no-build -- "$@"; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 put() { if [ ! -f "$2" ] || [ "$(cat "$1")" != "$(cat "$2")" ]; then cp "$1" "$2"; echo "updated $2"; fi; }
 eng capabilities > "$tmp/capabilities.json"; put "$tmp/capabilities.json" contract/capabilities.json
