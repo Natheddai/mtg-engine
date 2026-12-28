@@ -57,7 +57,7 @@ public static class ConvokeTests
         C("v_every_boss", "Creature", ",\"supertypes\":[\"Legendary\"],\"colorIdentity\":[\"W\"],\"subtypes\":[\"Shapeshifter\"],\"keywords\":[\"changeling\"],\"power\":2,\"toughness\":5", "{W}"),
     };
     private static CardDatabase? _db;
-    private static CardDatabase Db()
+    internal static CardDatabase Db()
     {
         if (_db != null) return _db;
         var all = DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
