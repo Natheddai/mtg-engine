@@ -116,7 +116,7 @@ public static class MonarchTests
     {
         var eng = Game(3, new[] { (0, "z_wall") }); Crowned(eng, 1); int turn = eng.State.TurnNumber; At(eng, TurnStep.End, turn); Assert.Equal(0, Triggers(eng), "not at another's end step");
         LeaveForced.Until(eng, e => e.State.ActivePlayer == 1 && e.State.Step == TurnStep.End && e.Pending is PriorityActionRequest); Assert.True(eng.State.Stack.Length == 1 && eng.State.Stack[0] is { ControllerIndex: 1, DefinitionId: Monarch.DefId }, "on the stack, theirs");
-        var view = eng.ViewFor(0).Stack[0]; Assert.True(view.SourceObjectId == null && view.Description!.Contains("Monarch", StringComparison.Ordinal), "no source: " + view.Description);
+        var view = eng.ViewFor(0).Stack[0]; Assert.True(view.SourceObjectId == null, "no source"); Assert.Equal($"{eng.State.Players[1].Name}'s end step began. At the beginning of the monarch's end step, that player draws a card.", view.Description);
         int h1 = Hand(eng, 1), h2 = Hand(eng, 2); eng.TestFact(new MonarchEvent(0, 2, null, "in response")); LeaveForced.Until(eng, e => e.State.Stack.IsEmpty && e.Pending != null);
         Assert.True(Hand(eng, 1) == h1 + 1 && Hand(eng, 2) == h2, "the first monarch draws"); Finish(eng);
     }

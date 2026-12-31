@@ -23,11 +23,11 @@ public sealed partial class GameEngine
     private string NamedTriggerLine(int seat, QueuedTrigger q) => $"{TriggerItem(seat, q).SourceName}: {TriggerLine(seat, q)}";
 
     /// <summary>The same for a resolving item; its card's name when its trigger isn't in the log.</summary>
-    private string NamedTriggerLine(int seat, StackItem it, CardDefinition def) => TriggersOf(new[] { it }).TryGetValue(it.StackId, out var q) ? NamedTriggerLine(seat, q) : def.Name;
+    private string NamedTriggerLine(int seat, StackItem it, CardDefinition def) => QueuedBehind(new[] { it }).TryGetValue(it.StackId, out var q) ? NamedTriggerLine(seat, q) : def.Name;
 
     /// <summary>The queued trigger behind each triggered ability of <paramref name="items"/>, by stack id: a copy's is the one of the ability it copies (707.10). One pass back through
     /// the log, which ends as soon as every one is found.</summary>
-    private Dictionary<int, QueuedTrigger> TriggersOf(IEnumerable<StackItem> items)
+    private Dictionary<int, QueuedTrigger> QueuedBehind(IEnumerable<StackItem> items)
     {
         var found = new Dictionary<int, QueuedTrigger>();
         var byStack = items.Where(i => i.Kind == StackItemKind.TriggeredAbility).ToDictionary(i => i.StackId, i => new List<int> { i.StackId });
@@ -48,7 +48,7 @@ public sealed partial class GameEngine
     internal Dictionary<int, string?> StackLines(int seat)
     {
         if (State.Stack.IsEmpty) return new Dictionary<int, string?>();
-        var triggers = TestInternalTriggerNames ? new Dictionary<int, QueuedTrigger>() : TriggersOf(State.Stack);
+        var triggers = TestInternalTriggerNames ? new Dictionary<int, QueuedTrigger>() : QueuedBehind(State.Stack);
         return State.Stack.ToDictionary(it => it.StackId, it => triggers.TryGetValue(it.StackId, out var q) ? TriggerLine(seat, q) : StackDescription(it));
     }
 }

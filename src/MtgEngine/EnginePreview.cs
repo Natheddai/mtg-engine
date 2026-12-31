@@ -74,7 +74,7 @@ public sealed partial class GameEngine
     {
         ["<State>k__BackingField"] = "redacted", ["<Pending>k__BackingField"] = "copied", ["<Cards>k__BackingField"] = "sandbox",
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
-        ["_preview"] = "sandbox", ["_known"] = "fresh",
+        ["_preview"] = "sandbox", ["_known"] = "fresh", ["_noTargets"] = "fresh", ["_asIfUnprotected"] = "fresh", // 0.3.87 (D121): what a view kept, and a mark set and cleared in one call
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_paying"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
