@@ -823,7 +823,7 @@ public sealed partial class GameEngine
         else if (em.Kind == "gainLife")
         {
             var p = State.Players[em.PlayerIndex];
-            if (p.IsAlive) GainLifeNPausable(em.PlayerIndex, p.Life + em.Amount, tail, em.ExcludedIds, em.Depth);
+            if (p.IsAlive) GainLifeNPausable(em.PlayerIndex, Numbers.Add(p.Life, em.Amount), tail, em.ExcludedIds, em.Depth);
             else if (!RunTail(tail, null)) return;
         }
         else if (em.Kind == "createToken")
@@ -1277,7 +1277,7 @@ public sealed partial class GameEngine
         if (amount <= 0) return tail == null || RunTail(tail, null); // 0.3.25: a computed 0 loses nothing (as damage above)
         var p = State.Players[playerIndex];
         if (!p.IsAlive) return tail == null || RunTail(tail, null); // §B4a: no life for a player who left; the caller's tail still runs
-        return CommitThenTail(new LifeChangedEvent(0, playerIndex, p.Life - amount), tail);
+        return CommitThenTail(new LifeChangedEvent(0, playerIndex, Numbers.Subtract(p.Life, amount)), tail);
     }
 
     /// <summary>Life gain (pausable). Returns false on pause.</summary>
@@ -2133,7 +2133,7 @@ public sealed partial class GameEngine
                 foreach (var id in ids)
                 {
                     var o = State.Objects[id];
-                    Append(NamedCounters.Changed(o, e.CounterKind ?? "p1p1", NamedCounters.CountOf(o, e.CounterKind ?? "p1p1") + n));
+                    Append(NamedCounters.Changed(o, e.CounterKind ?? "p1p1", Numbers.Add(NamedCounters.CountOf(o, e.CounterKind ?? "p1p1"), n)));
                 }
             return RunTail(tail, null);
         }
@@ -3520,7 +3520,7 @@ public sealed partial class GameEngine
         int tough = Tou(blocker);
         if (deathtouchSource)
             return (blocker.Damage > 0 || blocker.DeathtouchDamage) ? 0 : 1;
-        return Math.Max(tough - blocker.Damage, 0);
+        return Math.Max(Numbers.Subtract(tough, blocker.Damage), 0);
     }
 
     /// <summary>603.2: damage dealt by a source queues its deals-damage triggers (combat or otherwise).</summary>
@@ -4744,7 +4744,7 @@ public sealed partial class GameEngine
             }
             else if (top.Effect == CardEffect.GainLife)
             {
-                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + tv,
+                if (!GainLifeNPausable(top.ControllerIndex, Numbers.Add(State.Players[top.ControllerIndex].Life, tv),
                     new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLife))) return;
             }
             else if (top.Effect == CardEffect.AddMana && top.ManaColor is ManaColor tmc)
@@ -4979,7 +4979,7 @@ public sealed partial class GameEngine
                     break;
                 }
             case CardEffect.GainLife:
-                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + sv,
+                if (!GainLifeNPausable(top.ControllerIndex, Numbers.Add(State.Players[top.ControllerIndex].Life, sv),
                     new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.None, null, null))) return;
                 break;
             case CardEffect.DamageAny:
@@ -5154,7 +5154,7 @@ public sealed partial class GameEngine
                         if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
                     if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
                     if (sv > 0 && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
-                        Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + sv));
+                        Append(new CounterChangedEvent(0, tgt.Id, Numbers.Add(co.PlusOneCounters, sv)));
                     var actail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counters, tgt.Id, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", actail);
                     if (Paused()) return;

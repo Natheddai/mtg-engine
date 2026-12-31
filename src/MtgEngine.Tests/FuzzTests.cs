@@ -151,17 +151,17 @@ public static partial class FuzzTests
             if (!bySeq.TryGetValue(a.TargetEventSeq, out var te) || te is not ObjectMovedZoneEvent { NewObject: { Zone: Zone.Command, CommanderKey: not null } })
                 throw new Exception($"CZ: 903.9b fact at Seq {a.Seq} without a commander move into the command zone.");
         var casts = eng.Log.OfType<SpellCastEvent>().Where(e => e.FromCommandZone).GroupBy(e => e.Controller).ToDictionary(g => g.Key, g => g.Count());
-        var dmg = new Dictionary<int, int>();
+        var dmg = new Dictionary<(int Player, int Key), int>(); // each commander's total is held at the ceiling (D120)
         foreach (var d in eng.Log.OfType<DamageDealtEvent>())
         {
             if (d.CommanderKey == null) continue;
             if (!d.IsCombat) throw new Exception($"CZ: commander key on non-combat damage (Seq {d.Seq}).");
-            if (d.RecipientPlayerIndex is int rp && d.Amount > 0) dmg[rp] = dmg.GetValueOrDefault(rp) + d.Amount;
+            if (d.RecipientPlayerIndex is int rp && d.Amount > 0) dmg[(rp, d.CommanderKey.Value)] = Numbers.Add(dmg.GetValueOrDefault((rp, d.CommanderKey.Value)), d.Amount);
         }
         foreach (var pl in s.Players)
         {
             if ((pl.CommanderCasts?.Sum(c => c.Casts) ?? 0) != casts.GetValueOrDefault(pl.Index)) throw new Exception($"CZ: p{pl.Index} tax counts differ from the logged casts.");
-            if ((pl.CommanderDamage?.Sum(c => c.Amount) ?? 0) != dmg.GetValueOrDefault(pl.Index)) throw new Exception($"CZ: p{pl.Index} commander damage differs from the logged damage.");
+            if ((pl.CommanderDamage?.Sum(c => (long)c.Amount) ?? 0) != dmg.Where(d => d.Key.Player == pl.Index).Sum(d => (long)d.Value)) throw new Exception($"CZ: p{pl.Index} commander damage differs from the logged damage.");
         }
     }
 

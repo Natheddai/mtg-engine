@@ -31,7 +31,7 @@ public sealed partial class GameEngine
         if (e.Value > 0 && id is int oid && State.Objects.TryGetValue(oid, out var o) && o.Zone == Zone.Battlefield)
         {
             string kind = e.CounterKind ?? "p1p1";
-            Append(NamedCounters.Changed(o, kind, NamedCounters.CountOf(o, kind) + e.Value));
+            Append(NamedCounters.Changed(o, kind, Numbers.Add(NamedCounters.CountOf(o, kind), e.Value)));
         }
         return RunTail(next, null);
     }
@@ -41,7 +41,7 @@ public sealed partial class GameEngine
     private bool RunDoubleCounters(AbilityRun run, ReplacementTail next)
     {
         if (run.TriggerObject is int id && State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield && o.PlusOneCounters > 0)
-            Append(new CounterChangedEvent(0, id, o.PlusOneCounters * 2));
+            Append(new CounterChangedEvent(0, id, Numbers.Times(o.PlusOneCounters, 2)));
         return RunTail(next, null);
     }
 

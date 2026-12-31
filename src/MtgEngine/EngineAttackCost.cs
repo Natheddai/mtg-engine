@@ -73,7 +73,7 @@ public sealed partial class GameEngine
         var plan = pool.CanPay(cost, p => !p.Restricted) ? ImmutableArray<ManaStep>.Empty : PlannedPreferringMana(pool, cost, sources, life)?.Mana;
         if (plan == null)
         {
-            int most = pool.Flatten(p => !p.Restricted).Total + sources.Sum(s => s.Variants.Max(v => v.Produced.Total));
+            int most = Numbers.Add(pool.Flatten(p => !p.Restricted).Total, Numbers.Sum(sources, s => s.Variants.Max(v => v.Produced.Total)));
             return SubmitResult.Fail($"Attacking with these creatures costs {cost}; you can pay at most {most} mana{(cost.HasPhyrexian ? $" and {life} life" : "")} (508.1h).");
         }
         var opts = SourceOptions(sources);

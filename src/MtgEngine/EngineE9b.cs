@@ -67,7 +67,7 @@ public sealed partial class GameEngine
     private bool RunCounterOnSource(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         if (e.Value <= 0 || !State.Objects.TryGetValue(run.SourceId, out var o) || o.Zone != Zone.Battlefield) return RunTail(next, null);
-        int seq = Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value)).Seq;
+        int seq = Append(new CounterChangedEvent(0, run.SourceId, Numbers.Add(o.PlusOneCounters, e.Value))).Seq;
         return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = seq } } : next, null);
     }
 
@@ -103,8 +103,8 @@ public sealed partial class GameEngine
         _effectChoice = null;
         Pending = null;
         var more = ids.SelectMany(id => KindsOn(State.Objects[id]).Take((TestE9bAblation & E9bAblation.OneKindOnly) != 0 ? 1 : int.MaxValue)
-                .Select(k => (GameEvent)NamedCounters.Changed(State.Objects[id], k, NamedCounters.CountOf(State.Objects[id], k) + 1)))
-            .Concat(who.Select(p => new PlayerCounterChangedEvent(0, p, "poison", State.Players[p].PoisonCounters + 1))).ToList();
+                .Select(k => (GameEvent)NamedCounters.Changed(State.Objects[id], k, Numbers.Add(NamedCounters.CountOf(State.Objects[id], k), 1))))
+            .Concat(who.Select(p => new PlayerCounterChangedEvent(0, p, "poison", Numbers.Add(State.Players[p].PoisonCounters, 1)))).ToList();
         var lore = ids.Select(id => (Id: id, Before: LoreOn(id))).ToList(); // D118 (715.2b)
         int seq = 0;
         foreach (var ev in more) seq = Append(ev).Seq;

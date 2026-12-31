@@ -967,7 +967,7 @@ public static partial class EffectHooks
     {
         int p = 0, t = 0;
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null)
-        { p = def.Power ?? 0; t = def.Toughness ?? 0; }
+        { p = Numbers.Hold(def.Power ?? 0); t = Numbers.Hold(def.Toughness ?? 0); }
         var (types, _) = DerivedTypes(obj, state, cards);
         int controller = DerivedController(obj, state, cards);
         var ops = LayerEntriesFor(obj, 7, controller, types, state, cards);
@@ -975,19 +975,19 @@ public static partial class EffectHooks
         foreach (var e in ops.Where(e => e.Node == "setPT")) { p = e.Power; t = e.Toughness; }
         foreach (var e in ops.Where(e => e.Node is "pump" or "modifyPT")) // "pump": pre-0.2.9 log compat
         {
-            if (e.Amounts == null) { p += e.Power; t += e.Toughness; continue; }
+            if (e.Amounts == null) { p = Numbers.Add(p, e.Power); t = Numbers.Add(t, e.Toughness); continue; }
             // 0.3.45 (v0.29, §2; 611.3a, 613.4c, I10): a static's computed amount is read now, on every read, never stored.
-            p += StaticAmount(e, "power", e.Power, obj, state, cards);
-            t += StaticAmount(e, "toughness", e.Toughness, obj, state, cards);
+            p = Numbers.Add(p, StaticAmount(e, "power", e.Power, obj, state, cards));
+            t = Numbers.Add(t, StaticAmount(e, "toughness", e.Toughness, obj, state, cards));
         }
-        p += obj.PlusOneCounters; t += obj.PlusOneCounters; // 7d: counters
+        p = Numbers.Add(p, obj.PlusOneCounters); t = Numbers.Add(t, obj.PlusOneCounters); // 7d: counters
         // 0.3.37 (v0.26, 122.1j, 613.4c, INT-25): +1/+0 per hone counter on each Equipment attached to it. Read from the counters, not from
         // an ability (losing all abilities doesn't stop it); derived, never cached (I10): unattach, leaving, removal change it at once.
         if (!TestHoneIgnored)
             foreach (var id in state.Battlefield)
                 if (state.Objects.TryGetValue(id, out var eq) && eq.HoneCounters > 0 && HostOf(eq, state)?.Id == obj.Id
                     && DerivedTypes(eq, state, cards).subtypes.Contains("Equipment"))
-                    p += eq.HoneCounters;
+                    p = Numbers.Add(p, eq.HoneCounters);
         return (p, t);
     }
 
@@ -1016,7 +1016,7 @@ public static partial class EffectHooks
         {
             string kw = a.GetProperty("keyword").GetString()!;
             var inst = EffectiveTriggers(obj, state, cards).Where(tr => tr.KeywordOf == kw && tr.Pump != null).Select(tr => tr.Pump!.Power);
-            v = TestKeywordValueFirstOnly ? inst.FirstOrDefault() : inst.Sum(); // D80: every instance counts (702.45b)
+            v = TestKeywordValueFirstOnly ? inst.FirstOrDefault() : Numbers.Sum(inst); // D80: every instance counts (702.45b)
         }
         else
         {
@@ -1879,7 +1879,7 @@ public static class ReplacementEngine
                             $"{NameOf(ep.Entry.DefinitionId, cards)} enters with your choice of a +1/+1 counter or haste (riot, {Riot.Rule}).");
                         return;
                     }
-                    if (how == Riot.Counter) cur = emv with { NewObject = emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + 1 } };
+                    if (how == Riot.Counter) cur = emv with { NewObject = emv.NewObject with { PlusOneCounters = Numbers.Add(emv.NewObject.PlusOneCounters, 1) } };
                     applied.Add(new ReplacementApplication(e.Id, how == Riot.Counter ? Riot.Node : Riot.HasteKind, null, false, $"replacement #{e.Id} ({e.SourceDefId}) riot: {how}"));
                     break;
                 }
@@ -1891,8 +1891,8 @@ public static class ReplacementEngine
                 else if (e.InsteadNode == "enterWithCounters" && (e.InsteadAmount >= 1 || rd?.InsteadCount != null))
                 {
                     int n = EntryCounters(e, rd, emv, ep?.Entry?.EntersUnder ?? e.ControllerIndex, state, cards);
-                    cur = emv with { NewObject = rd?.CounterKind is { } named ? NamedCounters.Set(emv.NewObject, named, NamedCounters.CountOf(emv.NewObject, named) + n)
-                        : emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + n } };
+                    cur = emv with { NewObject = rd?.CounterKind is { } named ? NamedCounters.Set(emv.NewObject, named, Numbers.Add(NamedCounters.CountOf(emv.NewObject, named), n))
+                        : emv.NewObject with { PlusOneCounters = Numbers.Add(emv.NewObject.PlusOneCounters, n) } };
                     applied.Add(new ReplacementApplication(e.Id, e.InsteadNode, null, false, $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode} {n}"));
                     break;
                 }
@@ -1995,7 +1995,7 @@ public static class ReplacementEngine
                         // prevented event no longer meets it (ruling 2019-10-04); the NoRecheck ablation skips that check.
                         if (dd.Amount <= 0 && (TestDamageAblation & DamageAblation.NoRecheck) == 0) break;
                         if (!SourcePasses(e, dd, controller, state, cards)) break;
-                        int amt = dd.Amount + e.InsteadAmount;
+                        int amt = Numbers.Add(dd.Amount, e.InsteadAmount);
                         cur = dd with { Amount = amt, LifeGained = dd.LifeGained > 0 ? amt : 0 }; // lifelink: damage dealt (702.15b)
                         applied.Add(new ReplacementApplication(e.Id, "addDamage", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) added {e.InsteadAmount} damage ({amt})"));
@@ -2022,12 +2022,12 @@ public static class ReplacementEngine
                     int cap = e.PreventAll ? dd.Amount : counts ? e.ShieldRemaining : e.InsteadAmount;
                     int prevented = Math.Min(dd.Amount, cap);
                     if (prevented <= 0) break; // event already fully prevented: no-op, shield untouched, no application
-                    int left = dd.Amount - prevented;
+                    int left = Numbers.Subtract(dd.Amount, prevented);
                     int gained = dd.LifeGained > 0 ? left : 0; // lifelink tracks damage actually dealt (702.15b)
                     cur = dd with { Amount = left, LifeGained = gained };
                     if (counts)
                     {
-                        int remain = e.ShieldRemaining - prevented;
+                        int remain = Numbers.Subtract(e.ShieldRemaining, prevented);
                         bool exhausted = remain <= 0;
                         applied.Add(new ReplacementApplication(e.Id, "preventDamage", remain, exhausted,
                             $"replacement #{e.Id} ({e.SourceDefId}) prevented {prevented} damage ({remain} shield left)"));
@@ -2055,8 +2055,8 @@ public static class ReplacementEngine
                         // Doubling (0.2.14) substitutes twice the replaced
                         // gain; MatchesLife already pinned a genuine gain, so
                         // the doubled count is >= 2 (never a zero emission).
-                        int gain = lf.NewLife - state.Players[lf.PlayerIndex].Life;
-                        int sub = e.InsteadDoubles ? 2 * gain : e.InsteadAmount;
+                        int gain = Numbers.Subtract(lf.NewLife, state.Players[lf.PlayerIndex].Life);
+                        int sub = e.InsteadDoubles ? Numbers.Times(2, gain) : e.InsteadAmount;
                         applied.Add(new ReplacementApplication(e.Id, "gainLife", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) gained {sub} instead{(e.InsteadDoubles ? " (doubled)" : "")}"));
                         cur = null;
@@ -2306,8 +2306,8 @@ public static class ReplacementEngine
             if (!GateHolds(e, state, cards) || !ControllerOf(e, state, cards, out int controller) || controller != p || !SourcePasses(e, dd, controller, state, cards)) continue;
             int life = state.Players[p].Life, floor = e.InsteadAmount;
             int loss = dd.LifeLoss ?? dd.Amount;
-            if (life - loss >= floor) continue;
-            int newLoss = life >= floor ? life - floor : 0;
+            if (Numbers.Subtract(life, loss) >= floor) continue;
+            int newLoss = life >= floor ? Numbers.Subtract(life, floor) : 0;
             applied.Add(new ReplacementApplication(e.Id, "lifeFloor", null, false,
                 $"replacement #{e.Id} ({e.SourceDefId}) left {floor} life ({dd.Amount} damage dealt, {newLoss} life lost)"));
             if ((TestDamageAblation & DamageAblation.WorshipAsAmount) != 0)

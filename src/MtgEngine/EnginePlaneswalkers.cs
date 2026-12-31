@@ -108,14 +108,14 @@ public sealed partial class GameEngine
         if (!CanPlaySorcerySpeed(player) && !LoyaltyAtInstantSpeed(o)) return $"{name}: a loyalty ability needs your main phase and an empty stack (606.3).";
         if (State.ActivationsThisTurn is { } used && (Planeswalkers.Off(Planeswalkers.Ablation.PerAbility) ? used.Contains(new ActivationUse(o.Id, abilityIndex)) : used.Contains(ActivationUse.OfLoyalty(o.Id))))
             return $"{name}: a loyalty ability of this permanent was already activated this turn (606.3).";
-        if (o.Zone != Zone.Battlefield || Planeswalkers.LoyaltyOf(o) + cost < 0) return $"{name} has fewer than {-cost} loyalty counters (606.6).";
+        if (o.Zone != Zone.Battlefield || Numbers.Add(Planeswalkers.LoyaltyOf(o), cost) < 0) return $"{name} has fewer than {-cost} loyalty counters (606.6).";
         return null;
     }
 
     /// <summary>606.4: the loyalty cost, paid as the ability is activated: one event for + and −, none for 0.</summary>
     private void PayLoyalty(int sourceId, int cost)
     {
-        if (cost != 0) Append(NamedCounters.Changed(State.Objects[sourceId], Planeswalkers.Counter, Planeswalkers.LoyaltyOf(State.Objects[sourceId]) + cost));
+        if (cost != 0) Append(NamedCounters.Changed(State.Objects[sourceId], Planeswalkers.Counter, Numbers.Add(Planeswalkers.LoyaltyOf(State.Objects[sourceId]), cost)));
     }
 
     // ------------------------------------------------------------------ attacking them
@@ -196,7 +196,7 @@ public sealed partial class GameEngine
             if (!at.Objects.TryGetValue(id, out var o)) continue;
             bool here = State.Objects.TryGetValue(id, out var now) && now.Zone == Zone.Battlefield;
             l.Add(new PlaneswalkerOutcome(id, o.DefinitionId, EffectHooks.DerivedController(o, at, Cards), Planeswalkers.LoyaltyOf(o), here ? Planeswalkers.LoyaltyOf(now!) : 0,
-                _log.Skip(from).OfType<DamageDealtEvent>().Where(d => d.RecipientObjectId == id).Sum(d => d.Amount),
+                Numbers.Sum(_log.Skip(from).OfType<DamageDealtEvent>().Where(d => d.RecipientObjectId == id), d => d.Amount),
                 _log.Skip(from).OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == id && m.FromZone == Zone.Battlefield && m.NewObject.Zone == Zone.Graveyard)));
         }
         return l.ToImmutable();

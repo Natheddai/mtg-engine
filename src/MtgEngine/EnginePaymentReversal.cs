@@ -31,7 +31,7 @@ public sealed partial class GameEngine
     private bool MayFallShort(PayTail t) => !TestShortPaymentThrows && (t.MadeLess || State.Players.Count(p => p.HasLeft) > t.Gone);
 
     private static ReplacementTail Noting(ReplacementTail then, ManaSourceOption s, ImmutableArray<(ManaColor Color, int Amount, ManaPile? Tag)> made)
-        => then is PayTail { MadeLess: false } p && Enum.GetValues<ManaColor>().Any(c => made.Where(m => m.Color == c).Sum(m => m.Amount) < s.Produced.ForColor(c)) ? p with { MadeLess = true } : then;
+        => then is PayTail { MadeLess: false } p && Enum.GetValues<ManaColor>().Any(c => Numbers.Sum(made.Where(m => m.Color == c), m => m.Amount) < s.Produced.ForColor(c)) ? p with { MadeLess = true } : then;
 
     /// <summary>Whether the activation can still be paid once its sources are used: its mana, its own permanent and those chosen to be sacrificed.</summary>
     private bool ActivationStillPayable(ActivationPayTail t)

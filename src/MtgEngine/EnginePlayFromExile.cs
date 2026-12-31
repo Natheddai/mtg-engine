@@ -174,7 +174,7 @@ public sealed partial class GameEngine
         if (link == null) { RunTail(tail, null); return; }
         Append(new ExileLinkEndedEvent(0, link.LinkId, "603.7"));
         int cards = Pfe(PlayFromExileAblation.CountByName) ? State.Exile.Length : link.ExiledIds.Count(StillExiledCard);
-        int n = cards * (top.Amount?.Times ?? 1);
+        int n = Numbers.Times(cards, top.Amount?.Times ?? 1);
         if (n <= 0) { RunTail(tail, null); return; }
         bool here = State.Objects.TryGetValue(top.SourceObjectId, out var so) && so.Zone == Zone.Battlefield;
         var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, top.DefinitionId, 0, null,

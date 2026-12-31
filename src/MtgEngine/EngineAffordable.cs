@@ -50,7 +50,7 @@ public sealed partial class GameEngine
     private static int BitCount(int m) { int n = 0; while (m != 0) { n += m & 1; m >>= 1; } return n; }
     /// <summary>`a` with the plain mana of `b` added; a's piles stay (E10: they used to vanish once a source was chosen beside them).</summary>
     private static ManaPool Plus(ManaPool a, ManaPool b)
-        => a with { White = a.White + b.White, Blue = a.Blue + b.Blue, Black = a.Black + b.Black, Red = a.Red + b.Red, Green = a.Green + b.Green, Colorless = a.Colorless + b.Colorless };
+        => a with { White = Numbers.Add(a.White, b.White), Blue = Numbers.Add(a.Blue, b.Blue), Black = Numbers.Add(a.Black, b.Black), Red = Numbers.Add(a.Red, b.Red), Green = Numbers.Add(a.Green, b.Green), Colorless = Numbers.Add(a.Colorless, b.Colorless) };
     private static ManaPool One(ManaColor c, int n) => c switch
     {
         ManaColor.White => new(n, 0, 0, 0, 0, 0), ManaColor.Blue => new(0, n, 0, 0, 0, 0), ManaColor.Black => new(0, 0, n, 0, 0, 0),
@@ -64,7 +64,7 @@ public sealed partial class GameEngine
     {
         if (cost.Hybrid != null) // 0.3.38: either half (107.4e); 0.3.42 (D77): a life half only within the payer's life (119.4)
             return cost.DistinctResolutions().Any(r => ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PaysWithUnits(pool, r.Cost, units));
-        return pool.Total + units.Count >= cost.Total && UnitsCoverColours(pool, cost, units);
+        return pool.ExactTotal + units.Count >= cost.ExactTotal && UnitsCoverColours(pool, cost, units);
     }
 
     /// <summary>The coloured part of <see cref="PaysWithUnits"/>, for a cost with no hybrid symbols: Hall's condition over the 63 colour sets.</summary>
@@ -72,7 +72,7 @@ public sealed partial class GameEngine
     {
         for (int mask = 1; mask < 64; mask++)
         {
-            int need = 0, have = 0;
+            long need = 0, have = 0;
             for (int c = 0; c < 6; c++) if ((mask & (1 << c)) != 0) { need += Demand(cost, c); have += Amount(pool, c); }
             if (need == 0) continue;
             foreach (var u in units) if ((u & mask) != 0) have++;
@@ -103,14 +103,14 @@ public sealed partial class GameEngine
     /// Dragon.</summary>
     private static bool PaysWithComplex(ManaPool pool, ManaCost cost, List<int> units, List<PlanSource> complex)
     {
-        if (pool.Total + units.Count + complex.Sum(s => s.Variants.Max(v => v.Produced.Total)) < cost.Total) return false;
+        if (pool.ExactTotal + units.Count + Numbers.Sum(complex, s => s.Variants.Max(v => v.Produced.Total)) < cost.ExactTotal) return false;
         ManaPool Covered(ManaPool p) => new(Math.Min(p.White, cost.White), Math.Min(p.Blue, cost.Blue), Math.Min(p.Black, cost.Black),
             Math.Min(p.Red, cost.Red), Math.Min(p.Green, cost.Green), Math.Min(p.Colorless, cost.Colorless));
-        var reached = new Dictionary<ManaPool, int> { [Covered(pool)] = pool.Total };
+        var reached = new Dictionary<ManaPool, long> { [Covered(pool)] = pool.ExactTotal };
         foreach (var s in complex)
         {
-            var next = new Dictionary<ManaPool, int>();
-            void Reach(ManaPool made, int total) { var k = Covered(made); if (!next.TryGetValue(k, out int t) || t < total) next[k] = total; }
+            var next = new Dictionary<ManaPool, long>();
+            void Reach(ManaPool made, long total) { var k = Covered(made); if (!next.TryGetValue(k, out long t) || t < total) next[k] = total; }
             foreach (var (made, total) in reached)
             {
                 foreach (var v in s.Variants) Reach(Plus(made, v.Produced), total + v.Produced.Total);
@@ -120,7 +120,7 @@ public sealed partial class GameEngine
             }
             reached = next;
         }
-        return reached.Any(r => r.Value + units.Count >= cost.Total && UnitsCoverColours(r.Key, cost, units));
+        return reached.Any(r => r.Value + units.Count >= cost.ExactTotal && UnitsCoverColours(r.Key, cost, units));
     }
 
     private static bool PaysTryingEveryVariant(ManaPool pool, ManaCost cost, List<int> units, List<PlanSource> complex, int life)

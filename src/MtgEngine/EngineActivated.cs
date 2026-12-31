@@ -504,9 +504,9 @@ public sealed partial class GameEngine
         if (t.Costs.Tap) Append(new ObjectTappedEvent(0, t.SourceId, true));
         if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
         if (t.Costs.Exert) Append(new PermanentExertedEvent(0, t.SourceId, t.Player)); // E10 (701.43a)
-        if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
+        if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, Numbers.Subtract(State.Objects[t.SourceId].PlusOneCounters, t.Costs.RemoveP1P1)));
         if (t.Costs.Loyalty is int loyalty) PayLoyalty(t.SourceId, loyalty); // D107 (606.4)
-        if (t.Costs.RemoveNamed is { Count: > 0 } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
+        if (t.Costs.RemoveNamed is { Count: > 0 } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, Numbers.Subtract(NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name), rnc.Count)));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
         if (t.Costs.PayLife > 0) steps.Add(new PayLifeStep(t.Player, t.Costs.PayLife));
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
@@ -731,11 +731,11 @@ public sealed partial class GameEngine
                 return StartSearch(ctl, e.Search, cause, next);
             case CardEffect.GainLife:
                 if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
-                return GainLifeNPausable(ctl, State.Players[ctl].Life + e.Value, next);
+                return GainLifeNPausable(ctl, Numbers.Add(State.Players[ctl].Life, e.Value), next);
             case CardEffect.AddCounters when e.Word == "group": // 0.3.53 (v0.36, E7a; 608.2f, 122.1): on each permanent matching now
                 if (e.Value > 0)
                     foreach (var gid in GroupNow(run, e.GroupSelector!))
-                        Append(new CounterChangedEvent(0, gid, State.Objects[gid].PlusOneCounters + e.Value));
+                        Append(new CounterChangedEvent(0, gid, Numbers.Add(State.Objects[gid].PlusOneCounters, e.Value)));
                 return RunTail(next, null);
             case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
                 return RunTail(next, null);
@@ -747,7 +747,7 @@ public sealed partial class GameEngine
                 return RunCountersOn(tgt.Id, e, next);
             case CardEffect.AddCounters:
                 if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
-                    Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
+                    Append(new CounterChangedEvent(0, tgt.Id, Numbers.Add(co.PlusOneCounters, e.Value)));
                 return RunTail(next, null);
             case CardEffect.DamageAny when tgt != null:
                 if (tgt.Type == TargetType.Player ? !State.Players[tgt.Id].IsAlive : !State.Objects.ContainsKey(tgt.Id)) return RunTail(next, null); // §B4a: gone

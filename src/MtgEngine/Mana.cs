@@ -20,7 +20,9 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
     public static readonly ManaCost Zero = new(0, 0, 0, 0, 0, 0, 0);
 
     /// <summary>Mana value (202.3), each {X} counted 0 (107.3g; on the stack Costs.ManaValueOnStack adds it): a hybrid symbol counts its largest component (202.3f: {2/W} is 2).</summary>
-    public int Total => White + Blue + Black + Red + Green + Colorless + Generic + HybridSymbols.Sum(h => TestHybridCountsTwo ? 2 : Math.Max(h.First.Total, h.Second.Total));
+    public int Total => Numbers.Hold(ExactTotal);
+    /// <summary>D120: the total not held at the ceiling, for comparing it with what a pool holds.</summary>
+    internal long ExactTotal => Numbers.Exact([White, Blue, Black, Red, Green, Colorless, Generic, Numbers.Sum(HybridSymbols, h => TestHybridCountsTwo ? 2 : Math.Max(h.First.Total, h.Second.Total))]);
     /// <summary>TEST-ONLY ablation (0.3.38, rule 7): every hybrid symbol counts 2 toward mana value (202.3f ignored).</summary>
     internal static bool TestHybridCountsTwo;
 
@@ -49,7 +51,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
 
     /// <summary>0.3.42 (107.4f, 119.4, D77): the life a payment's named halves cost, 2 per Phyrexian symbol paid with life ("P").</summary>
     public static int LifeFor(IReadOnlyList<string>? hybridAs)
-        => hybridAs == null || hybridAs is ImmutableArray<string> { IsDefault: true } ? 0 : 2 * hybridAs.Count(h => string.Equals(h, "P", StringComparison.OrdinalIgnoreCase));
+        => hybridAs == null || hybridAs is ImmutableArray<string> { IsDefault: true } ? 0 : Numbers.Times(2, hybridAs.Count(h => string.Equals(h, "P", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The concrete costs this cost can be paid as (one half per hybrid symbol, 107.4e), in the fixed order: the first
     /// symbol's first half before its second, then the next symbol's. The first payable one is the default payment (D72).</summary>
@@ -112,8 +114,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
         return acc;
     }
 
-    private static ManaCost AddPlain(ManaCost a, ManaCost b) => new(a.White + b.White, a.Blue + b.Blue, a.Black + b.Black,
-        a.Red + b.Red, a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic, a.Hybrid, a.X + b.X);
+    private static ManaCost AddPlain(ManaCost a, ManaCost b) => Costs.Add(a, b) with { Hybrid = a.Hybrid }; // b is one half of a symbol
 
     /// <summary>The colours its symbols name (105.2, 202.2d): coloured symbols and both colours of each hybrid symbol.</summary>
     public IEnumerable<ManaColor> SymbolColors()
@@ -166,7 +167,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
                 int j = s.IndexOf('}', i);
                 if (j < 0) throw new FormatException($"Bad mana cost: {s}");
                 var tok = s.Substring(i + 1, j - i - 1).Trim();
-                if (int.TryParse(tok, out int n)) gen += n;
+                if (int.TryParse(tok, out int n)) gen = Numbers.Add(gen, n);
                 else switch (tok.ToUpperInvariant())
                 {
                     case "W": w++; break;
@@ -186,7 +187,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
             {
                 int j = i;
                 while (j < s.Length && char.IsDigit(s[j])) j++;
-                gen += int.Parse(s.Substring(i, j - i));
+                gen = Numbers.Add(gen, int.Parse(s.Substring(i, j - i)));
                 i = j;
             }
             else if (char.IsWhiteSpace(s[i])) i++;
@@ -237,7 +238,9 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
 {
     public static readonly ManaPool Empty = new(0, 0, 0, 0, 0, 0);
 
-    public int Total => White + Blue + Black + Red + Green + Colorless + (Tagged.IsDefaultOrEmpty ? 0 : Tagged.Sum(p => p.Count));
+    public int Total => Numbers.Hold(ExactTotal);
+    /// <summary>D120: the total not held at the ceiling, for comparing it with a cost.</summary>
+    internal long ExactTotal => Numbers.Exact([White, Blue, Black, Red, Green, Colorless, Tagged.IsDefaultOrEmpty ? 0 : Numbers.Sum(Tagged, p => p.Count)]);
 
     [System.Text.Json.Serialization.JsonIgnore] public bool HasTagged => !Tagged.IsDefaultOrEmpty;
 
@@ -254,12 +257,12 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
 
     public ManaPool Add(ManaColor c, int n = 1) => c switch
     {
-        ManaColor.White => this with { White = White + n },
-        ManaColor.Blue => this with { Blue = Blue + n },
-        ManaColor.Black => this with { Black = Black + n },
-        ManaColor.Red => this with { Red = Red + n },
-        ManaColor.Green => this with { Green = Green + n },
-        ManaColor.Colorless => this with { Colorless = Colorless + n },
+        ManaColor.White => this with { White = Numbers.Add(White, n) },
+        ManaColor.Blue => this with { Blue = Numbers.Add(Blue, n) },
+        ManaColor.Black => this with { Black = Numbers.Add(Black, n) },
+        ManaColor.Red => this with { Red = Numbers.Add(Red, n) },
+        ManaColor.Green => this with { Green = Numbers.Add(Green, n) },
+        ManaColor.Colorless => this with { Colorless = Numbers.Add(Colorless, n) },
         _ => this,
     };
 
@@ -271,7 +274,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         {
             var p = list[i];
             if (p.Color == pile.Color && p.SourceDefinitionId == pile.SourceDefinitionId && p.AbilityIndex == pile.AbilityIndex && p.Restricted == pile.Restricted && p.Kept == pile.Kept && p.SourceId == pile.SourceId && p.Only == pile.Only)
-                return this with { Tagged = list.SetItem(i, p with { Count = p.Count + pile.Count }) };
+                return this with { Tagged = list.SetItem(i, p with { Count = Numbers.Add(p.Count, pile.Count) }) };
         }
         return this with { Tagged = list.Add(pile) };
     }
@@ -316,9 +319,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
     {
         if (White < cost.White || Blue < cost.Blue || Black < cost.Black ||
             Red < cost.Red || Green < cost.Green || Colorless < cost.Colorless) return false;
-        int leftover = (White - cost.White) + (Blue - cost.Blue) + (Black - cost.Black) +
-                       (Red - cost.Red) + (Green - cost.Green) + (Colorless - cost.Colorless);
-        return leftover >= cost.Generic;
+        return Numbers.Exact([White, Blue, Black, Red, Green, Colorless]) >= cost.Concrete.ExactTotal; // each colour covers its own: what is left covers the generic part
     }
 
     /// <summary>Pay with plain mana and unrestricted piles (the engine's default rule; see Pay). Null if unpayable.</summary>
@@ -361,7 +362,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         var left = Tagged.Select(p => p.Count).ToArray();
         var need = new int[6];
         for (int c = 0; c < 6; c++) need[c] = cost.ForColor((ManaColor)c);
-        int generic = cost.Generic;
+        long generic = cost.Generic; // 64 bits: the player names the piles and amounts taken off it
         var spent = new int[left.Length];
         void Use(int i, int n) { left[i] -= n; spent[i] += n; }
         ManaPool Rest(ManaPool p)
@@ -383,7 +384,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
                 Use(u.Pile, u.Count);
             }
             if (generic < 0) return null; // more mana named than the cost takes
-            var restCost = new ManaCost(need[0], need[1], need[2], need[3], need[4], need[5], generic);
+            var restCost = new ManaCost(need[0], need[1], need[2], need[3], need[4], need[5], (int)generic);
             return plain.TryPayPlain(restCost, genericFrom) is ManaPool a2 ? (Rest(a2), Spent()) : null;
         }
         var order = Enumerable.Range(0, left.Length).Where(i => rank(Tagged[i]) >= 0).OrderBy(i => rank(Tagged[i])).ThenBy(i => i).ToList();
@@ -399,7 +400,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         }
         if (genericFrom != null)
         {
-            int sum = 0;
+            long sum = 0;
             foreach (var kv in genericFrom)
             {
                 int c = (int)kv.Key;
@@ -408,15 +409,15 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
             }
             if (sum > generic) return null;
             generic -= sum;
-            foreach (var i in early.Concat(late)) { if (generic == 0) break; int n = Math.Min(left[i], generic); Use(i, n); generic -= n; }
+            foreach (var i in early.Concat(late)) { if (generic == 0) break; int n = (int)Math.Min(left[i], generic); Use(i, n); generic -= n; }
         }
         else
         {
-            foreach (var i in early) { if (generic == 0) break; int n = Math.Min(left[i], generic); Use(i, n); generic -= n; }
+            foreach (var i in early) { if (generic == 0) break; int n = (int)Math.Min(left[i], generic); Use(i, n); generic -= n; }
             var piles = Enumerable.Range(0, 6).Select(c => (c: (ManaColor)c, n: pl[c])).ToArray();
             Array.Sort(piles, (a, b2) => b2.n.CompareTo(a.n) != 0 ? b2.n.CompareTo(a.n) : a.c.CompareTo(b2.c));
-            for (int k = 0; k < piles.Length && generic > 0; k++) { int take = Math.Min(piles[k].n, generic); pl[(int)piles[k].c] -= take; generic -= take; }
-            foreach (var i in late) { if (generic == 0) break; int n = Math.Min(left[i], generic); Use(i, n); generic -= n; }
+            for (int k = 0; k < piles.Length && generic > 0; k++) { int take = (int)Math.Min(piles[k].n, generic); pl[(int)piles[k].c] -= take; generic -= take; }
+            foreach (var i in late) { if (generic == 0) break; int n = (int)Math.Min(left[i], generic); Use(i, n); generic -= n; }
         }
         if (generic != 0) return null;
         return (Rest(new ManaPool(pl[0], pl[1], pl[2], pl[3], pl[4], pl[5])), Spent());
@@ -444,7 +445,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
                 };
                 if (kv.Value < 0 || kv.Value > avail) return null;
             }
-            int sum = 0; foreach (var v in genericFrom.Values) sum += v;
+            long sum = Numbers.Exact(genericFrom.Values.ToArray());
             if (sum != need) return null;
             foreach (var kv in genericFrom)
             {

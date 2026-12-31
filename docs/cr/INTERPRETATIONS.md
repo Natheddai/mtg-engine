@@ -780,3 +780,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-24-play-from-exile, 2026-12-24; coded in 0.3.65.
 - **Level.** 1, supported by 2.
 - **Tests.** `PlayFromExileTests.Test_Dragonhawk_WhichEndStep`.
+
+## INT-67 — Ward when new targets are chosen and one of the old ones stays (Wyll's Reversal)
+- **Question.** New targets are chosen for a spell or ability. Does a creature that was a target and stays one trigger ward again?
+- **Ruling.** No. It doesn't become a target anew; only a newly chosen target does, and its ward triggers.
+- **Sources.** Level 1: CR 603.2e, 702.21a, 115.7d. No official ruling on this card settles it. Confirmed by the user, 2026-12-31.
+- **Date.** Ruling ENGINE-2026-12-26-stack-copies, 2026-12-26; coded in 0.3.79 (D116 (4)).
+- **Level.** 1, agreed reading.
+- **Tests.** `StackCopyTests.Test_NewTargets_Ward`.
+
+## INT-68 — An opponent who ties with you for the highest roll (Chaos Dragon)
+- **Question.** You and an opponent both roll the highest result. Can the Dragon attack that opponent?
+- **Ruling.** No. That opponent had the highest result too, so the Dragon can't attack them or planeswalkers they control this combat.
+- **Sources.** Level 1: CR 508.1c and the card's own words. No official ruling on this card settles it. Confirmed by the user, 2026-12-31.
+- **Date.** Ruling ENGINE-2026-12-26-chaos-dragon-wording, 2026-12-26; coded in 0.3.80 (D117 (4)).
+- **Level.** 1, agreed reading.
+- **Tests.** `AttackDutyTests.Test_Roll_EveryTie`.
