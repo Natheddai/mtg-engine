@@ -153,8 +153,8 @@ public static class Amounts
         if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
         var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
         var c = state.Combat;
-        bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && c.InCombat(a));
-        bool blocking = c != null && c.Blockers.Any(b => b.BlockerId == o.Id) && !c.RemovedFromCombat.Contains(o.Id); // 0.3.42 (§7; 509.1)
+        bool attacking = c != null && TokenGroups.AttackerIn(c, o.Id) is { } atk && c.InCombat(atk);
+        bool blocking = c != null && TokenGroups.IsBlocker(c, o.Id) && !c.RemovedFromCombat.Contains(o.Id); // 0.3.42 (§7; 509.1)
         return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
             subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: colors ? EffectHooks.EffectiveColors(o, state, cards) : null, IsAttacking: attacking,
             IsCommander: EffectHooks.IsCommander(o), IsBlocking: blocking, Tapped: o.Tapped));
@@ -168,7 +168,7 @@ public static class Amounts
         var c = PermanentCandidate(o, state, cards);
         bool creature = c.View.Types.Contains("Creature");
         var att = new List<CharView>();
-        foreach (var id in state.Battlefield)
+        foreach (var id in TokenGroups.MayBeOn(o.Id, state))
             if (id != o.Id && state.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, state)?.Id == o.Id)
             {
                 var (at, asubs) = EffectHooks.DerivedTypes(a, state, cards);

@@ -263,7 +263,20 @@ public sealed partial class GameEngine
     private IEnumerable<(AvailableAction Action, bool NeedsMana)> AvailableAbilities(int pi)
     {
         var pl = State.Players[pi];
-        foreach (var id in State.Battlefield.Concat(pl.Hand).Concat(pl.Graveyard)) // 0.3.49 (D84): and graveyard abilities
+        if (TokenGroups.Of(State) == null) return AbilitiesOffered(pi, State.Battlefield.Concat(pl.Hand).Concat(pl.Graveyard)); // 0.3.49 (D84): and graveyard abilities
+        // D122: the tokens of a group can start the same abilities. In battlefield order, an object's abilities in theirs.
+        var res = new List<(AvailableAction Action, bool NeedsMana)>();
+        foreach (var g in TokenGroups.Each(State))
+        {
+            int from = res.Count; res.AddRange(AbilitiesOffered(pi, new[] { g.Rep.Id })); int to = res.Count;
+            if (to > from && g.Count > 1)
+                foreach (int id in g) if (id != g.Rep.Id) for (int i = from; i < to; i++) res.Add((res[i].Action with { CardObjectId = id }, res[i].NeedsMana));
+        }
+        return res.OrderBy(a => a.Action.CardObjectId).Concat(AbilitiesOffered(pi, pl.Hand.Concat(pl.Graveyard))); // OrderBy keeps the order of equals
+    }
+    private IEnumerable<(AvailableAction Action, bool NeedsMana)> AbilitiesOffered(int pi, IEnumerable<int> ids)
+    {
+        foreach (var id in ids)
         {
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             if (o.Zone == Zone.Graveyard && !def.Activated.Any(x => x.Zone == "graveyard")) continue;

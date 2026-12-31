@@ -352,7 +352,7 @@ public sealed partial class GameEngine
 
     private void DetectLifeGain(int player, int seq)
     {
-        foreach (var id in State.Battlefield.ToArray())
+        foreach (var id in TokenGroups.MayWatch(State, Cards, TriggerEvent.GainsLife))
         {
             if (!State.Objects.TryGetValue(id, out var o) || !Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             int ctl = Ctl(o, StoredCtl.Triggers); // I23

@@ -138,7 +138,7 @@ public sealed partial class GameEngine
         var cards = left.Where(m => view.Objects.TryGetValue(m.OldObjectId, out var o) && !o.IsToken)
             .Select(m => (m.Seq, Id: m.OldObjectId, View: GraveyardCardView(view.Objects[m.OldObjectId]))).ToList();
         if (cards.Count == 0) return;
-        foreach (var wid in view.Battlefield)
+        foreach (var wid in TokenGroups.MayWatch(view, Cards, TriggerEvent.LeavesGraveyard))
         {
             if (!view.Objects.TryGetValue(wid, out var w) || !EffectHooks.TryEffectiveDef(w, view, Cards, out var wdef) || wdef == null) continue;
             int wctl = EffectHooks.DerivedController(w, view, Cards);
@@ -154,7 +154,7 @@ public sealed partial class GameEngine
     /// <summary>A permanent <paramref name="player"/> controls with this rule static (its `while` holding), or null.</summary>
     private int? RuleStaticSource(int player, string node)
     {
-        foreach (var id in State.Battlefield)
+        foreach (var id in TokenGroups.MayHave(State, Cards, static d => d.RuleStatics != null))
             if (State.Objects.TryGetValue(id, out var o) && Ctl(o, StoredCtl.Conditions) == player
                 && EffectHooks.EffectiveRuleStatics(o, State, Cards).Any(rs => rs.Node == node)) return id;
         return null;

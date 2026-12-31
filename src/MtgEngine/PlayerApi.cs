@@ -280,7 +280,7 @@ public sealed partial class GameEngine
             if (opp != null) seats = seats.SetItem(opp.Index, seats[opp.Index] with { Name = seats[opp.Index].Name + "|" + s.Objects[opp.Hand[0]].DefinitionId });
         }
 
-        var bf = s.Battlefield.Where(id => s.Objects.ContainsKey(id)).Select(id => PermanentViewOf(s.Objects[id])).ToImmutableArray();
+        var bf = BattlefieldView(s);
         var lines = StackLines(seat);
         var stack = s.Stack.Select(it => new StackItemView(it.StackId, it.Kind, it.DefinitionId, it.ControllerIndex,
             IsPublicObject(it.SourceObjectId) ? it.SourceObjectId : null, it.Targets,
@@ -365,6 +365,16 @@ public sealed partial class GameEngine
         return $"Choose the target for {name}.";
     }
 
+    /// <summary>Every permanent, in battlefield order. D122: the tokens of a group are the same but for their ids, so one view is made for all of them.</summary>
+    private ImmutableArray<PermanentView> BattlefieldView(GameState s)
+    {
+        if (TokenGroups.Of(s) == null) return s.Battlefield.Where(id => s.Objects.ContainsKey(id)).Select(id => PermanentViewOf(s.Objects[id])).ToImmutableArray();
+        var all = ImmutableArray.CreateBuilder<PermanentView>(s.Battlefield.Length);
+        foreach (var g in TokenGroups.Each(s)) { var v = PermanentViewOf(g.Rep); foreach (int id in g) all.Add(id == v.ObjectId ? v : v with { ObjectId = id }); }
+        all.Sort(static (a, b) => a.ObjectId.CompareTo(b.ObjectId)); // a grouped board is in id order
+        return all.ToImmutable();
+    }
+
     private PermanentView PermanentViewOf(GameObject o)
     {
         var s = State;
@@ -374,14 +384,14 @@ public sealed partial class GameEngine
         if (creature) { var pt = EffectHooks.LayeredPT(o, s, Cards); p = pt.power; t = pt.toughness; }
         var host = EffectHooks.HostOf(o, s);
         int? hostPlayer = null; // the engine attaches only to permanents (AttachObject); I20: AttachedTo is read only by HostOf
-        var here = s.Battlefield.Where(id => id != o.Id && s.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, s)?.Id == o.Id).ToImmutableArray();
+        var here = TokenGroups.MayBeOn(o.Id, s).Where(id => id != o.Id && s.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, s)?.Id == o.Id).ToImmutableArray();
         int? attacking = null, attackedWalker = null;
         var blocking = ImmutableArray<int>.Empty;
         if (s.Combat is { } c && !c.RemovedFromCombat.Contains(o.Id))
         {
-            var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == o.Id && !a.RemovedFromCombat);
+            var atk = TokenGroups.AttackerIn(c, o.Id) is { RemovedFromCombat: false } declared ? declared : null;
             if (atk != null) (attacking, attackedWalker) = (atk.DefenderPlayerIndex, atk.PlaneswalkerId != null ? AttackedNow(atk).Planeswalker : null);
-            blocking = c.Blockers.Where(b => b.BlockerId == o.Id).Select(b => b.AttackerId).ToImmutableArray();
+            blocking = TokenGroups.BlockedBy(c, o.Id).ToImmutableArray();
         }
         bool sick = creature && IsSummoningSick(o);
         return new PermanentView(o.Id, o.DefinitionId, o.OwnerIndex, EffectHooks.DerivedController(o, s, Cards), o.Tapped, sick,

@@ -34,9 +34,10 @@ public sealed partial class GameEngine
     private bool MayBeStoried()
     {
         if (TestStoryNoShortcut) return true;
-        foreach (var e in State.ContinuousEffects) if (string.Equals(e.Keyword, Keywords.Storied, StringComparison.OrdinalIgnoreCase)) return true;
+        if (EffectFacts.ForMany(State) is { } many) { if (many.Storied) return true; }
+        else foreach (var e in State.ContinuousEffects) if (string.Equals(e.Keyword, Keywords.Storied, StringComparison.OrdinalIgnoreCase)) return true;
         if (!Cards.AnyStoried) return false;
-        foreach (var id in State.Battlefield) if (State.Objects.TryGetValue(id, out var o) && PrintsStoried(o)) return true;
+        foreach (var g in TokenGroups.Each(State)) if (PrintsStoried(g.Rep)) return true;
         return false;
     }
     private bool PrintsStoried(GameObject o)
@@ -45,14 +46,17 @@ public sealed partial class GameEngine
     internal void TestGiveStory(int player) => Append(new EnduringStoryEvent(0, player));
     private bool StoryHolds(int player)
     {
-        if (State.Battlefield.Length < 3 || !State.Battlefield.Any(id => State.Objects.TryGetValue(id, out var o)
-                && HasKeyword(o, Keywords.Storied) && Ctl(o) == player)) return false;
+        if (State.Battlefield.Length < 3) return false;
+        bool storied = false;
+        foreach (var g in TokenGroups.Each(State)) if (HasKeyword(g.Rep, Keywords.Storied) && Ctl(g.Rep) == player) { storied = true; break; }
+        if (!storied) return false;
         int n = 0;
-        foreach (var id in State.Battlefield)
+        foreach (var g in TokenGroups.Each(State))
         {
-            if (!State.Objects.TryGetValue(id, out var o) || Ctl(o) != player) continue;
+            var o = g.Rep;
+            if (Ctl(o) != player) continue;
             var v = Amounts.PermanentCandidate(o, State, Cards, colors: false).View;
-            if (v.Types.Contains("Artifact") || v.Subtypes!.Contains("Saga") || v.Supertypes!.Contains("Legendary")) n++;
+            if (v.Types.Contains("Artifact") || v.Subtypes!.Contains("Saga") || v.Supertypes!.Contains("Legendary")) n += g.Count; // a count of permanents on the battlefield
         }
         return n >= 3;
     }

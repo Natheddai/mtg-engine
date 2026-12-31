@@ -34,6 +34,7 @@ C# / .NET 10 deterministic Magic rules engine; cards are DSL data only. No versi
 - I22 — Watcher triggers fire once per trigger group
 - I23 — Who controls a permanent is its derived controller
 - I24 — A preview never changes the game
+- I25 — Groups of identical tokens change speed only
 
 ## Hard limits
 - One slice per change set, then stop for external review: branch from `origin/main`, pull request against `main`.

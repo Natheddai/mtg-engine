@@ -43,6 +43,8 @@ public sealed partial class GameEngine
 {
     internal const string HiddenDefinitionId = "__hidden";
     internal const int PreviewMaxDecisions = 2000, PreviewMaxEvents = 20000;
+    /// <summary>D122: a combat of many attackers logs an event or more for each, so the events a preview may log grow with the board; it must end, not limit the tokens.</summary>
+    private static int PreviewEventsFor(GameState start) => PreviewMaxEvents + 4 * start.Battlefield.Length;
 
     /// <summary>The run in progress when this engine is a sandbox; null on every real engine.</summary>
     private PreviewRun? _preview;
@@ -295,13 +297,13 @@ public sealed partial class GameEngine
             attacked = true; attackTurn = State.TurnNumber; res.AttackIndex = _log.Count; res.AtAttack = State;
         }
 
-        int decisions = 0;
+        int decisions = 0, maxEvents = PreviewEventsFor(State);
         while (true)
         {
             if (State.IsGameOver) break;
             if (attacked && (State.TurnNumber != attackTurn || !CombatStep(State.Step) || State.Combat == null)) break;
             if (blocksOnly && attacked && State.Step != TurnStep.DeclareAttackers && Pending is PriorityActionRequest) break;
-            if (decisions >= PreviewMaxDecisions || _log.Count - run.Prefix >= PreviewMaxEvents)
+            if (decisions >= PreviewMaxDecisions || _log.Count - run.Prefix >= maxEvents)
             { run.Flag("Budget", $"stopped after {decisions} decisions and {_log.Count - run.Prefix} events"); res.Complete = false; break; }
             if (!attacked && State.TurnNumber - startTurn > State.Players.Length)
             { run.Flag("Budget", $"seat {p.AttackingSeat} did not reach a declare attackers step within {State.Players.Length} turns"); res.Complete = false; break; }

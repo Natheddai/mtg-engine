@@ -116,7 +116,7 @@ public sealed partial class GameEngine
     private void DetectLeaveWatchers(List<ObjectMovedZoneEvent> left, GameState view)
     {
         {
-            foreach (var wid in view.Battlefield)
+            foreach (var wid in TokenGroups.MayWatch(view, Cards, TriggerEvent.Dies, TriggerEvent.LeavesBattlefield))
             {
                 if (!view.Objects.TryGetValue(wid, out var w)) continue;
                 if (!EffectHooks.TryEffectiveDef(w, view, Cards, out var wdef) || wdef == null) continue;
@@ -161,7 +161,7 @@ public sealed partial class GameEngine
     private void DetectEnterWatchers(List<(int Id, int Seq)> entered)
     {
         var views = new Dictionary<int, Candidate>();
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.EntersBattlefield))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if ((TestWatcherAblation & WatcherAblation.NoNewcomerWatchers) != 0 && entered.Any(e => e.Id == wid)) continue;
@@ -289,7 +289,7 @@ public sealed partial class GameEngine
             }
         }
         // ---- watchers (combat damage only, damageWatcherNeedsCombat)
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.DealsDamage))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -363,7 +363,7 @@ public sealed partial class GameEngine
             }
         }
         // ---- watchers: one trigger per matching recipient (a selector over permanents)
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.IsDealtDamage))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -427,7 +427,7 @@ public sealed partial class GameEngine
                 }
             }
         // ---- watchers
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.AttacksUnblocked))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -458,7 +458,7 @@ public sealed partial class GameEngine
     private void DetectAttackWatchers(IReadOnlyList<int> attackers, int declSeq)
     {
         if (attackers.Count == 0) return;
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.Attacks))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -511,7 +511,7 @@ public sealed partial class GameEngine
     /// trigger player is the caster. A copy is not cast (707.10): SpellCopiedEvent never reaches here (ablation CopyIsCast).</summary>
     private void DetectCastTriggers(int seq, int caster, Candidate spell, bool copied = false)
     {
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.CastSpell))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -537,7 +537,7 @@ public sealed partial class GameEngine
                 if (tr.Source == null && tr.On(TriggerEvent.BecomesTapped))
                     QueueOne(tr, def, objectId, Ctl(o, StoredCtl.Triggers), seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes tapped", objectId, null);
         var cand = Amounts.FullCandidate(o, State, Cards);
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.BecomesTapped))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
@@ -569,7 +569,7 @@ public sealed partial class GameEngine
                 QueueWards(o, def, byPlayer, seq, stackId);
             }
         }
-        foreach (var wid in State.Battlefield.ToArray())
+        foreach (var wid in TokenGroups.MayWatch(State, Cards, TriggerEvent.BecomesTarget))
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;

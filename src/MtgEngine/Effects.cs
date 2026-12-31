@@ -105,10 +105,13 @@ public static partial class EffectHooks
     /// <summary>Copy entry for this object, if it entered as a copy (707).</summary>
     public static CopyEntry? CopyEntryFor(GameObject obj, GameState state)
     {
+        if (state.CopyEffects.Length > 16 && !TokenGroups.TestAsBefore) return CopiesById.GetValue(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(state.CopyEffects)!,
+            static all => { var d = new Dictionary<int, CopyEntry>(all.Length); foreach (var e in all) d.TryAdd(e.ObjectId, e); return d; }).GetValueOrDefault(obj.Id); // D122
         foreach (var e in state.CopyEffects)
             if (e.ObjectId == obj.Id) return e;
         return null;
     }
+    private static readonly ConditionalWeakTable<CopyEntry[], Dictionary<int, CopyEntry>> CopiesById = new();
 
     /// <summary>Effective printed definition: the copied definition minus
     /// 707.2 exceptions when the object entered as a copy, else the object's
@@ -198,7 +201,7 @@ public static partial class EffectHooks
     {
         if (TestIgnoreAttachedBy) return new();
         var r = new List<CharView>();
-        foreach (var id in state.Battlefield)
+        foreach (var id in TokenGroups.MayBeOn(host.Id, state))
             if (id != host.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == host.Id)
             {
                 var (t, s) = DerivedTypes(a, state, cards);
@@ -343,27 +346,33 @@ public static partial class EffectHooks
     {
         if (layer is 2 or 4) throw new ArgumentException("layers 2 and 4 are ordered by LayerPass only (613.8, I11)", nameof(layer));
         var memo = ReadMemoFor(obj, state, cards);
-        if (memo?.Of(obj.Id).Entries(layer) is { } known) return known;
+        var kept = memo?.Of(obj, TokenGroups.Of(state));
+        if (kept?.Entries(layer) is { } known) return known;
         var ops = LayerEntriesNow(obj, layer, controller, types, state, cards);
-        memo?.Of(obj.Id).Keep(layer, ops);
+        kept?.Keep(layer, ops);
         return ops;
     }
 
+    /// <summary>Layer 7 groups 7a/7b/7c (71/72/73) so define/set/modify order together.</summary>
+    private static bool InLayer(ContinuousEffectEntry e, int layer) => layer == 7 ? e.Layer is 71 or 72 or 73 : e.Layer == layer;
     private static ContinuousEffectEntry[] LayerEntriesNow(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
     {
         List<ContinuousEffectEntry>? ops = null;
-        foreach (var e in state.ContinuousEffects)
+        if (EffectFacts.ForMany(state) is { } many) // D122: another permanent's effect on itself is never this one's
         {
-            // Layer 7 groups 7a/7b/7c (71/72/73) so define/set/modify order together.
-            if (layer == 7 ? e.Layer is not (71 or 72 or 73) : e.Layer != layer) continue;
-            if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
-            (ops ??= new()).Add(e);
+            foreach (var e in many.Reaching(obj.Id)) if (InLayer(e, layer) && EntryAppliesTo(e, obj, controller, types, state, cards)) (ops ??= new()).Add(e);
         }
+        else foreach (var e in state.ContinuousEffects) if (InLayer(e, layer) && EntryAppliesTo(e, obj, controller, types, state, cards)) (ops ??= new()).Add(e);
         if (ops == null) return Array.Empty<ContinuousEffectEntry>();
         if (ops.Count == 1) return new[] { ops[0] };
         return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToArray() // TEST-ONLY ablation (Batch6bTests)
             : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToArray();
     }
+    /// <summary>Whether a static's target is its own source and nothing else ("this creature gets ..."), D122.</summary>
+    internal static bool TargetIsSelf(string target) => SelfTargets.GetOrAdd(target, static t => t.StartsWith("{", StringComparison.Ordinal)
+        ? _teamSels.GetOrAdd(t, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return Selectors.Parse(d.RootElement); }) is { Self: true }
+        : Selectors.Shorthand("staticAffected", t) is { Self: true });
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> SelfTargets = new(StringComparer.Ordinal);
     /// <summary>TEST-ONLY ablations (0.3.51, Batch6bTests): a resolution group entry applies to every permanent (its set read live, not
     /// locked, 611.2c); layer 5-7 entries in reverse timestamp order (613.7).</summary>
     internal static bool TestGroupReadLive { get; set => field = AnewAfter(value); }
@@ -396,6 +405,7 @@ public static partial class EffectHooks
 
     private static bool HasLayer24(GameState state)
     {
+        if (EffectFacts.ForMany(state) is { } many) return many.Layer24;
         foreach (var e in state.ContinuousEffects) if (e.Layer is 2 or 4) return true;
         return false;
     }
@@ -666,9 +676,10 @@ public static partial class EffectHooks
     public static IReadOnlySet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards)
     {
         var memo = ReadMemoFor(obj, state, cards);
-        if (memo?.Of(obj.Id).Keywords is { } known) return known; // read-only for every caller: it is the memo's own
+        var kept = memo?.Of(obj, TokenGroups.Of(state));
+        if (kept?.Keywords is { } known) return known; // read-only for every caller: it is the memo's own
         var now = WalkKeywords(obj, state, cards, null);
-        if (memo != null) memo.Of(obj.Id).Keywords = now;
+        if (kept != null) kept.Keywords = now;
         return now;
     }
 
@@ -799,7 +810,7 @@ public static partial class EffectHooks
     public static List<(GrantedAbility Ability, string SourceDefId, int Index)> GrantedAbilitiesOf(GameObject obj, GameState state, CardDatabase cards)
     {
         var res = new List<(GrantedAbility, string, int)>();
-        if (TestNoGrantedAbilities || obj.Zone != Zone.Battlefield || !state.ContinuousEffects.Any(e => e.Node == "grantAbility")) return res;
+        if (TestNoGrantedAbilities || obj.Zone != Zone.Battlefield || !AnyGrant(state)) return res;
         var (types, _) = DerivedTypes(obj, state, cards);
         int controller = DerivedController(obj, state, cards);
         foreach (var e in LayerEntriesFor(obj, 6, controller, types, state, cards))
@@ -811,6 +822,12 @@ public static partial class EffectHooks
         return res;
     }
 
+    private static bool AnyGrant(GameState state)
+    {
+        if (EffectFacts.ForMany(state) is { } many) return many.Grants;
+        foreach (var e in state.ContinuousEffects) if (e.Node == "grantAbility") return true;
+        return false;
+    }
     /// <summary>TEST-ONLY ablation (0.3.36 §8.1): no object has granted abilities.</summary>
     internal static bool TestNoGrantedAbilities { get; set => field = AnewAfter(value); }
 
@@ -908,7 +925,7 @@ public static partial class EffectHooks
         if (!cards.AnyExtraTrigger || TestNoExtraTrigger) return 0;
         if (!view.Objects.TryGetValue(sourceId, out var src) || src.Zone != Zone.Battlefield) return 0;
         int n = 0; Candidate? cand = null;
-        foreach (var id in view.Battlefield)
+        foreach (var id in TokenGroups.MayHave(view, cards, static d => d.RuleStatics != null))
             if (view.Objects.TryGetValue(id, out var o))
                 foreach (var rs in EffectiveRuleStatics(o, view, cards))
                     if (rs.Node == "extraTrigger" && Selectors.Matches(ParseSelectorCached(rs.Affected!), cand ??= Amounts.FullCandidate(src, view, cards),
@@ -957,12 +974,15 @@ public static partial class EffectHooks
     public static (int power, int toughness) LayeredPT(GameObject obj, GameState state, CardDatabase cards)
     {
         var memo = ReadMemoFor(obj, state, cards);
-        if (memo?.Of(obj.Id).PT is { } known) return known;
-        var now = LayeredPTNow(obj, state, cards);
-        if (memo != null) memo.Of(obj.Id).PT = now;
+        var kept = memo?.Of(obj, TokenGroups.Of(state));
+        if (kept?.PT is { } known) return known;
+        var now = LayeredPTNow(obj, state, cards); TestLayerAnswers++;
+        if (kept != null) kept.PT = now;
         return now;
     }
 
+    /// <summary>TEST-ONLY: how many times a power and toughness was worked out (TokenGroupTests: as often for 3,000 tokens as for 1,000).</summary>
+    internal static long TestLayerAnswers;
     private static (int power, int toughness) LayeredPTNow(GameObject obj, GameState state, CardDatabase cards)
     {
         int p = 0, t = 0;
@@ -984,7 +1004,7 @@ public static partial class EffectHooks
         // 0.3.37 (v0.26, 122.1j, 613.4c, INT-25): +1/+0 per hone counter on each Equipment attached to it. Read from the counters, not from
         // an ability (losing all abilities doesn't stop it); derived, never cached (I10): unattach, leaving, removal change it at once.
         if (!TestHoneIgnored)
-            foreach (var id in state.Battlefield)
+            foreach (var id in TokenGroups.MayBeHoned(state))
                 if (state.Objects.TryGetValue(id, out var eq) && eq.HoneCounters > 0 && HostOf(eq, state)?.Id == obj.Id
                     && DerivedTypes(eq, state, cards).subtypes.Contains("Equipment"))
                     p = Numbers.Add(p, eq.HoneCounters);
@@ -1054,7 +1074,7 @@ public static partial class EffectHooks
         ImmutableArray<AttachmentInfo>? att = null;
         if (obj.Zone == Zone.Battlefield)
         {
-            var list = state.Battlefield.Where(id => id != obj.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == obj.Id)
+            var list = TokenGroups.MayBeOn(obj.Id, state).Where(id => id != obj.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == obj.Id)
                 .Select(id => new AttachmentInfo(id, state.Objects[id].DefinitionId)).ToImmutableArray();
             if (!list.IsEmpty) att = list;
         }

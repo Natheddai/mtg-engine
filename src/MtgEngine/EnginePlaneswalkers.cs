@@ -174,7 +174,7 @@ public sealed partial class GameEngine
             if (a.PlaneswalkerId is int w) Look(w, a.DefenderPlayerIndex, true);
         }
         foreach (var b in c.Blockers)
-            if (c.Attackers.FirstOrDefault(a => a.AttackerId == b.AttackerId) is { } atk) Look(b.BlockerId, atk.DefenderPlayerIndex, false);
+            if (TokenGroups.AttackerIn(c, b.AttackerId) is { } atk) Look(b.BlockerId, atk.DefenderPlayerIndex, false);
         if (gone != null) foreach (var (id, why) in gone) Append(new RemovedFromCombatEvent(0, id, why));
     }
 

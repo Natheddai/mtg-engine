@@ -117,13 +117,19 @@ public sealed partial class GameEngine
     /// <summary>508.1d at the declaration: null when every creature obeys as many of its requirements as it could, else why not (I15).</summary>
     private string? CheckAttackRequirements(int player, ImmutableArray<AttackAssignment> declared)
     {
-        if (!Cards.AnyAttacksIfAble && !State.Battlefield.Any(id => State.Objects.TryGetValue(id, out var x) && x.GoadedBy != 0)) return null;
+        if (!Cards.AnyAttacksIfAble)
+        {
+            bool goaded = false;
+            foreach (var g in TokenGroups.Each(State)) if (g.Rep.GoadedBy != 0) { goaded = true; break; }
+            if (!goaded) return null;
+        }
         var sharing = new List<AttackerOption>();
+        var attacks = declared.ToDictionary(x => x.AttackerId); // each attacker is declared once (checked before this)
         foreach (var opt in LegalAttackers(player))
         {
             if (opt.MustAttack is not { } must) continue;
             if (SharesPlaces(opt)) { sharing.Add(opt); continue; } // D108 (508.1d): together, below
-            var a = declared.FirstOrDefault(x => x.AttackerId == opt.CreatureId);
+            var a = attacks.GetValueOrDefault(opt.CreatureId);
             var walkers = opt.MustAttackPlaneswalkers ?? ImmutableArray<int>.Empty;
             if (a != null && (a.PlaneswalkerId is int w ? walkers.Contains(w) : must.Contains(a.DefenderPlayerIndex))) continue;
             var o = State.Objects[opt.CreatureId];

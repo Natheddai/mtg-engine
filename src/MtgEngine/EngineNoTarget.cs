@@ -36,8 +36,28 @@ public sealed partial class GameEngine
             Spell(id, def);
             if (o.Zone == Zone.Hand && def.AdventureId is { } aid && Cards.TryGet(aid, out var adv) && adv != null) Spell(id, adv);
         }
-        foreach (int id in State.Battlefield.Concat(State.Players[seat].Hand))
+        if (TokenGroups.Of(State) == null) Abilities(State.Battlefield.Concat(State.Players[seat].Hand));
+        else
         {
+            // D122: the tokens of a group lack the same targets, and nothing here says which token.
+            int start = res.Count;
+            foreach (var g in TokenGroups.Each(State))
+            {
+                int from = res.Count; Abilities(new[] { g.Rep.Id }); int to = res.Count;
+                if (to > from && g.Count > 1) foreach (int id in g) if (id != g.Rep.Id) for (int i = from; i < to; i++) res.Add(res[i] with { ObjectId = id });
+            }
+            var inOrder = res.Skip(start).OrderBy(v => v.ObjectId).ToList();
+            res.Count = start; res.AddRange(inOrder);
+            Abilities(State.Players[seat].Hand);
+        }
+        ImmutableArray<NoTargetView>? list = res.Count == 0 ? null : res.ToImmutable();
+        _noTargets = new NoTargetsKept(State, req, list);
+        return list;
+
+        void Abilities(IEnumerable<int> ids)
+        {
+          foreach (int id in ids)
+          {
             if (!State.Objects.TryGetValue(id, out var o) || o.Zone == Zone.Battlefield && Ctl(o, StoredCtl.Actions) != seat) continue;
             if (!AbilityDefOf(o, out var def) || !def.Supported || def.Activated == null) continue;
             foreach (var ab in def.Activated)
@@ -47,10 +67,8 @@ public sealed partial class GameEngine
                     bool none = ab.Modal != null ? !HasLegalMode(def, ab, id, seat) : LegalTargetOptions(views[0], seat).IsEmpty;
                     if (none) res.Add(new NoTargetView(id, def.Id, ab.Index, WhyNoTarget(views, seat), Describe.ActivatedSentence(def, ab, Cards)));
                 }
+          }
         }
-        ImmutableArray<NoTargetView>? list = res.Count == 0 ? null : res.ToImmutable();
-        _noTargets = new NoTargetsKept(State, req, list);
-        return list;
 
         void Spell(int id, CardDefinition def)
         {

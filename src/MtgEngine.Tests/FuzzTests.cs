@@ -841,6 +841,21 @@ public static partial class FuzzTests
         public override string ToString() => $"CZ-REACH games={Games} cmdCast={Cast} cmdTax={Tax} ret704_6d={Ret704_6d} ret903_9b={Ret903_9b} cmdDeclined={Declined} cmdDamage21={Damage21}";
     }
 
+    /// <summary>D122: in each random game one player gets this many copies of one token early (0: none, as in the suite's games).</summary>
+    internal static int TestTokens;
+    /// <summary>At the first empty stack of turn 3 or later: tokens that a card of the pool makes in the even games, copies of a creature of the pool, whatever it does, in
+    /// the others (a fifth as many: they answer each other).</summary>
+    private static bool MakeCrowd(GameEngine eng, ulong seed, int count)
+    {
+        if (eng.State.TurnNumber < 3 || !eng.State.Stack.IsEmpty || eng.Pending is not PriorityActionRequest q) return false;
+        var made = eng.Cards.All.Select(d => d.TokenId).Where(t => t != null).Distinct().OrderBy(t => t, StringComparer.Ordinal).ToList();
+        var creatures = eng.Cards.All.Where(d => d.Supported && d.Types?.Contains("Creature") == true && !d.IsLegendary).Select(d => d.Id).OrderBy(t => t, StringComparer.Ordinal).ToList();
+        string tok = seed % 2 == 0 && made.Count > 0 ? made[(int)(seed / 2 % (ulong)made.Count)]! : creatures[(int)(seed * 7 % (ulong)creatures.Count)];
+        typeof(GameEngine).GetMethod("CreateTokens", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(eng, new object?[] { tok, q.PlayerIndex, seed % 2 == 0 ? count : count / 5, null, "a crowd", false });
+        eng.TestSetLife(q.PlayerIndex, eng.State.Players[q.PlayerIndex].Life); // the game goes on from here
+        return true;
+    }
+
     public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null, CzReach? cz = null, int? players = null)
     {
             var pool = ExamplePool();
@@ -982,6 +997,7 @@ public static partial class FuzzTests
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40, CommandZone = decks.Select(_ => new List<string> { ConvokeShapes + "the-wandering-rescuer" }).ToList() });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : BannerGame(seed) ? SetUpBanner(eng) : CopyTokenGame(seed) ? SetUpCopyToken(eng) : CombatGame(seed) ? SetUpCombat(eng) : ClassGame(seed) ? SetUpClass(eng) : HiddenGame(seed) ? SetUpHidden(eng) : MonarchGame(seed) ? SetUpMonarch(eng) : TypesGame(seed) ? SetUpTypes(eng) : WalkerGame(seed) ? SetUpWalkers(eng, seed % 64 == 44) : StackCopyGame(seed) ? SetUpStackCopy(eng) : AttackDutyGame(seed) ? SetUpAttackDuty(eng) : SagaGame(seed) ? SetUpSaga(eng) : PrepareGame(seed) ? SetUpPrepare(eng) : 0; // the log index where the random play starts
+            bool crowded = false;
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
             while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
@@ -991,6 +1007,7 @@ public static partial class FuzzTests
                 if (!sawStolen && eng.State.ContinuousEffects.Any(c => c.Node == "setController"))
                     sawStolen = eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var so)
                         && EffectHooks.DerivedController(so, eng.State, eng.Cards) != so.ControllerIndex);
+                if (TestTokens > 0 && !crowded) crowded = MakeCrowd(eng, seed, TestTokens);
                 var pend = eng.Pending;
                 if (pend == null) break;
                 OnStep?.Invoke(seed, eng); // 0.3.32: PlayerSurfaceTests' checks, before the decision (null in the suite's fuzz)
@@ -2081,7 +2098,7 @@ public static partial class FuzzTests
         finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; TestExcludeBatch4 = false; TestExcludeShapes = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
-        Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");
+        Console.WriteLine($"allocated={GC.GetTotalAllocatedBytes(true) >> 10} KB events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");
         return 0;
     }
 

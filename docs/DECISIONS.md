@@ -1415,3 +1415,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   can still be cancelled (I15).
   (5) **Found on the way:** the ordering question's text for a "when you do" trigger whose target is "power less than [the source]'s" (Auron) threw; it now reads the bound spec, as targeting does.
   Limits: an effect remembers a colour or a creature type, not a die result or X (its size shows them); a colour of mana picked inside a payment isn't told; a trigger dropped for want of a target says why in the log only.
+- 2026-12-31 (0.3.88) — **D122.** *Identical tokens as one group (ruling ENGINE-2026-12-31-identical-tokens, walkthrough `docs/walkthroughs/2026-12-31-identical-tokens.md`).*
+  (1) **Beside the state, not in it.** One object with a count was rejected: it would change the state, the events and the log, and every place that targets or chooses one token. Each token stays an object; `TokenGroups` keeps, for a
+  state with at least 24 tokens (or 200 permanents), which of them are the same, and the engine works an answer out once per group (I25).
+  (2) **What makes two tokens the same** is the whole record but its id, what it copies, its place in combat, the resolved effects that hold it, and its own constant effects on itself with their place among the timestamps. Anything
+  that names a permanent makes it alone.
+  (3) **Carried by event.** The index of the next state is made from the last one for the events that touch one or two permanents; every other event leaves none, and it is built anew when asked for. This is not what D115 ruled out: D115 is
+  about answers, and the index holds none.
+  (4) **Rare things have lists:** attachments by host, hone counters, what changes costs, what watches for an event, attackers and blockers by id. The walk over the whole board for each answer was most of the time.
+  (5) **A preview may log 20,000 events plus 4 for each permanent,** so that 10,000 attackers don't run into it. Its limit of 2,000 decisions stays.
+  Limits: tokens that each pump the others are each alone, and so are creatures that block or are blocked; a stack of 1,000 triggers is still told line by line in every view.
