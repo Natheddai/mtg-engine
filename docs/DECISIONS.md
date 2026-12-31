@@ -1428,3 +1428,12 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 - 2026-12-31 (0.3.88) — **D123.** *Paying to attack with one creature doesn't let another stay home (508.1d; R-13, decided by the user on 2026-12-31).* Two creatures must attack, every player costs mana to attack, and only a planeswalker that one
   creature may attack is free. A creature declared at a place it pays for takes none of the free places, so the others are judged on those alone: the second must attack the planeswalker. If the first attacks the planeswalker, the second may stay
   home, because it would have to pay. The rules don't settle it; the Wizards ruling on Summon: Yojimbo (2025-06-06) points this way. Closes the open part of O-84.
+- 2026-12-31 (0.3.89) — **D124.** *What the screen can tell about mana and about spells that hit everything (ruling ENGINE-2026-12-31-screen-facts).* `PlayerApi` 1.38.0, `PLAYER_API.md` §4zg.
+  (1) **Public facts only.** The numbers come from the board, life totals and the number of cards in a hand, never from what the cards are, so that a number can't give a hand away. All seats share one answer for a state.
+  (2) **The most a player could still make, and never too much.** The total is made of steps that can really be taken, one after the other: sources that cost no mana, then those that pay mana and give back more. Where a better order, a
+  choice, a die or an endless ability might give more, the number is marked "at least". Tests play out every order on small boards and compare.
+  (3) **Each colour by itself.** A dual land counts under both of its colours. Splitting it would need the player's choice.
+  (4) **The last life isn't spent.** An ability that would leave the player at 0 is not usable and not counted: they lose before they can use the mana (704.5a). Mana with a limit on its use does count.
+  (5) **"Hits all" is read from the card's effects as chosen,** for creatures and for permanents apart. All nonland permanents counts as all creatures; a group that leaves some creatures out by a quality isn't all; a table
+  result counts before the roll. It doesn't look at indestructible or toughness.
+  Limits: a triggered mana ability (605.1b) isn't counted; the engine has no card with one yet. A choice of what to sacrifice for mana only marks the number "at least".

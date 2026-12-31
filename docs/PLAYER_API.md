@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.37.0)
+# Player surface (`PlayerApi` 1.38.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -177,7 +177,8 @@ public sealed record SeatView(
     ImmutableArray<CardView> CommandZone,         // objects in the command zone this seat owns
     ImmutableArray<CommanderDamageView> CommanderDamageTaken,   // 903.10a: combat damage dealt to this seat by each commander
     ImmutableArray<CommanderCastView> CommanderCasts,           // 903.8: casts from the command zone (the tax is 2 per cast)
-    bool HasEnduringStory = false);                             // 1.11.0: 702.195b
+    bool HasEnduringStory = false)                              // 1.11.0: 702.195b
+{ ManaPool? ManaPool; MoreManaView? MoreMana; }                 // 1.38.0, §4zg
 
 public sealed record CardView(int ObjectId, string DefinitionId);
 public sealed record CommanderDamageView(int CommanderKey, string DefinitionId, int Amount);
@@ -200,14 +201,15 @@ public sealed record PermanentView(
     int? AttackingPlayer,                // the player it is attacking (508.1); null if it is not attacking
     ImmutableArray<int> BlockingAttackers, // the attackers it blocks (509.1); empty if it is not blocking
     string? Chosen = null,               // 1.2.0: the creature type or color chosen as it entered (614.12a); null = none
-    bool Transformed = false);           // 1.2.0: its back face is up (712.8); public
+    bool Transformed = false)            // 1.2.0: its back face is up (712.8); public
+{ PermanentManaView? Mana; }             // 1.38.0, §4zg
 
 public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
     int? SourceObjectId,                 // the source if it is still a public object; null if it left to a hidden zone
     ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
     string? Description)                 // the ability's sentence, a triggered one's with what set it off (§4zf); null for a spell without modes, X or a gift
-{ int? X; int? ManaValue; }              // 1.18.0, §4m
+{ int? X; int? ManaValue; }              // 1.18.0, §4m; 1.38.0, §4zg: HitsAllCreaturesOf, HitsAllPermanentsOf
 ```
 
 Field notes, in Magic terms:
@@ -743,6 +745,29 @@ Strands with `Affected` empty (it is about damage). It leaves the view when the 
 What a permanent chose as it entered stays in `PermanentView.Chosen`. A bonus counted from a die or from X shows in `Power` and `Toughness`.
 
 New record fields: `ChooseWordRequest.DefinitionId`, the card that asks. `NoTargets` and `ChosenEffects` are left out of the JSON when null.
+
+## 4zg. Mana on the board, and spells that hit everything (1.38.0; D124)
+Engine 0.3.89, ruling ENGINE-2026-12-31-screen-facts. No new request and no answer changes; every member is left out of the JSON when null. Every number is
+read from public things alone (the board, life totals, how many cards are in a hand), so all seats see the same.
+
+**`PermanentView.Mana`** (`PermanentManaView`: `Colors`, `Usable`): what the permanent's mana abilities make (605.1a); null without one. `Colors` in the order
+W U B R G C, whether it is tapped or not; empty while the board gives it none (a land that copies what opponents' lands could make, against none). `Usable`: one
+of them could be used now and would make mana: untapped, not summoning sick (302.6), its condition met, its other costs payable, the mana in its cost there from the pool or other
+permanents. An ability that would cost the player their last life isn't usable (704.5a).
+
+**`SeatView.ManaPool`**: each player's floating mana (106.4), null when empty. Mana with a limit on what it pays for is in its own pile with `Restricted` set.
+
+**`SeatView.MoreMana`** (`MoreManaView`): the most mana the player's permanents could still make, on top of the pool; null when none.
+- `Total`: mana paid to make mana is taken off, so a Signet beside a land adds one. Mana with a limit on its use counts.
+- `White` to `Colorless`: each colour by itself. A land that makes white or blue counts under both, so the colours add up to more than `Total`.
+- `AtLeast` (`Total`) and `ColorsAtLeast` (the colours): the number is certain, and more may be possible: a die is rolled for it, something is given up for it, life runs short, or an ability
+  can be used again and again. Show such a number as "at least".
+- Not counted: cards in hand (nobody else knows them), spells, and an ability that isn't a mana ability. The number says nothing about what a card in hand could be cast with.
+
+**`StackItemView.HitsAllCreaturesOf`, `HitsAllPermanentsOf`**: the seats whose creatures, or whose permanents, the spell or ability on the stack hits all of as it is written: it destroys, exiles, or returns
+all of them, takes control of them, deals damage to each, gives each −N/−N, or has them all sacrificed. Null: nobody's. The modes chosen count, the others don't; so does overload.
+"Each creature you don't control" names the opponents. A group that leaves some out by what they are ("without flying", "with power 4 or greater", "artifacts") isn't all. "All nonland permanents" counts as all creatures
+and not as all permanents. It says what the card reads, not what will happen: a creature may be indestructible or tougher than the damage, and a table result counts before the roll.
 
 ## 5. Runner checks without `State`
 ```csharp
