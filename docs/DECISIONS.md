@@ -1425,3 +1425,6 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (4) **Rare things have lists:** attachments by host, hone counters, what changes costs, what watches for an event, attackers and blockers by id. The walk over the whole board for each answer was most of the time.
   (5) **A preview may log 20,000 events plus 4 for each permanent,** so that 10,000 attackers don't run into it. Its limit of 2,000 decisions stays.
   Limits: tokens that each pump the others are each alone, and so are creatures that block or are blocked; a stack of 1,000 triggers is still told line by line in every view.
+- 2026-12-31 (0.3.88) — **D123.** *Paying to attack with one creature doesn't let another stay home (508.1d; R-13, decided by the user on 2026-12-31).* Two creatures must attack, every player costs mana to attack, and only a planeswalker that one
+  creature may attack is free. A creature declared at a place it pays for takes none of the free places, so the others are judged on those alone: the second must attack the planeswalker. If the first attacks the planeswalker, the second may stay
+  home, because it would have to pay. The rules don't settle it; the Wizards ruling on Summon: Yojimbo (2025-06-06) points this way. Closes the open part of O-84.

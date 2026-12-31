@@ -182,7 +182,7 @@ public static class AttackDutyTests
     {
         (int, string)[] shut = { (1, Prison), (2, Prison), (1, Wanderer) };
         var eng = Table(3, 0, shut.Append((0, Ogre)).Append((0, Ogre)).ToArray()); Asks(eng); var two = All(eng, Ogre, 0).ToArray(); var q = (DeclareAttackersRequest)eng.Pending!;
-        Assert.Equal((1, 2, true), (q.MustAttackTogether!.Count, q.MustAttackTogether.Creatures.Length, q.LegalAttackers.All(a => a.MustAttack == null)), "one of the two"); string legal = Legal(eng, two); Assert.Equal("-+1 -+2 -+w1 1+- 1+1 1+2 1+w1 2+- 2+1 2+2 2+w1 w1+- w1+1 w1+2", legal, "one of them, anywhere"); No(Tries(eng), "508.1d", "none"); AfterCombat(eng); Done(eng);
+        Assert.Equal((1, 2, true), (q.MustAttackTogether!.Count, q.MustAttackTogether.Creatures.Length, q.LegalAttackers.All(a => a.MustAttack == null)), "one of the two"); string legal = Legal(eng, two); Assert.Equal("-+w1 1+1 1+2 1+w1 2+1 2+2 2+w1 w1+- w1+1 w1+2", legal, "one of them, anywhere"); No(Tries(eng), "508.1d", "none"); AfterCombat(eng); Done(eng);
         eng = Table(3, 0, shut.Append((0, Ogre)).Append((0, Ogre)).ToArray()); two = All(eng, Ogre, 0).ToArray(); Goaded(eng, two[1], 2); Asks(eng); q = (DeclareAttackersRequest)eng.Pending!; Assert.Equal((true, $"{two[1]}"), (q.MustAttackTogether == null, string.Join(",", q.LegalAttackers.Where(a => a.MustAttack != null).Select(a => a.CreatureId))), "the goaded one obeys more");
         Assert.True(!Legal(eng, two).Split(' ').Any(w => w.EndsWith("+-", StringComparison.Ordinal)), "so it must"); AfterCombat(eng); Done(eng);
         eng = Rolled(Table(3, 1, shut.Append((0, Ogre)).ToArray()), 1, 20, 3); q = (DeclareAttackersRequest)eng.Pending!; int ogre = One(eng, Ogre, 0), dragon = One(eng, Dragon, 0);
