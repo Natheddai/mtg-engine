@@ -98,7 +98,7 @@ public sealed partial class GameEngine
         foreach (var w in WaysToCast(player, a.CardObjectId, def))
         {
             if (WhyNotWay(player, a.CardObjectId, def, w, priced: false) != null) continue;
-            var total = WayTotal(player, a.CardObjectId, def, w.Kind); var src = WithConvoke(player, def, sources); int life = State.Players[player].Life;
+            var total = WayTotal(player, a.CardObjectId, def, w.Kind); var src = WithConvoke(player, def, Usable(sources, player, AsCast(def, w.Kind), null)); int life = State.Players[player].Life;
             var one = w.Kind != Ways.Sneak && WayPermanents(player, def, w.Kind) != null
                 ? TapCostOptions(player, def).Select(t => Priced(a, total, pool, src.Where(s => s.ObjectId != t).ToList(), life)).OrderByDescending(x => x.Payable).ThenByDescending(x => x.Affordable).First() : Priced(a, total, pool, src, life);
             if (AsCast(def, w.Kind).TargetsRequired != a.TargetsRequired) one = one with { TargetsRequired = AsCast(def, w.Kind).TargetsRequired };

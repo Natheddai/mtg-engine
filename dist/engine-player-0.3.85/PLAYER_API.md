@@ -294,7 +294,8 @@ sources:
   choice. So Mossfire Valley ({1}, {T}) is never in a plan, and a source with no commander identity makes nothing. A
   source that makes two mana counts as two. Each object is used at most once (one {T}), with any one of its abilities
   and any colour choice it allows.
-- **The plan rule:** sources that don't sacrifice come before those that do (1.4.0), then within each: sources are ordered single-colour sources first (every way of using it makes the same one colour),
+- **Restricted sources** (0.3.85; 106.6, 601.2g): a source whose mana has a spending restriction is in the plan and in `ManaSourcesRequest.Options` only for a spell or ability its mana may pay for, and never for a cost paid as something resolves or to attack. Still not planned: a source that makes a fixed list or a free mix of mana (Crucible of the Spirit Dragon's storage counters), one whose ability has a mana or other cost, and one whose mana effects have different restrictions.
+- **The plan rule:** sources that don't sacrifice come before those that do (1.4.0), then those with restricted mana first (0.3.85, so a source that pays for anything is left over), then within each: sources are ordered single-colour sources first (every way of using it makes the same one colour),
   then the rest, ascending object id within each. Start from every source; going from the last source back to the first,
   leave a source out when the rest still pays. Then, in that order, give each kept source its first usable way (ability
   index order, then colours in the order the ability lists them; WUBRG for an identity) that still lets the rest pay.
@@ -585,7 +586,7 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
   once, together exactly `Amount`. Not `Cancelable`: the ability has been paid for or is resolving. Not asked for 0 mana.
 - **`ChooseXRequest` for "remove X counters"** (Crucible): `AbilityIndex` names the ability; `Most` is the number of those counters on the permanent. No counters: it is still asked, with `Most` 0.
 - **Mana for some spells or abilities only** (106.6): a `ManaPile` with `Restricted` true; `Only` is set when a triggered ability made it (Klauth: spells only). Offers, `Affordable` and the payment options count such mana only where it may pay: for a Dragon spell, or for an
-  ability of a Dragon on the battlefield. The engine never plans a source that makes such mana (`ManaSourcesRequest`, `ManaPlan`): use it first, then cast. Kept mana (`Kept`) can now also be restricted.
+  ability of a Dragon on the battlefield. Since 0.3.85 a source that makes such mana is planned too (`ManaSourcesRequest`, `ManaPlan`, `Affordable`), only for what the restriction allows (§4). Kept mana (`Kept`) can now also be restricted.
 
 ## 4t. "You may pay {X}" as an ability resolves (1.25.0; D103)
 

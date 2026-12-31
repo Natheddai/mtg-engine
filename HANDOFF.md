@@ -4,12 +4,13 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.84, `PlayerApi` 1.36.0, `dist/` at 0.3.84. Last decision: D119.
+- Engine 0.3.85, `PlayerApi` 1.36.0, `dist/` at 0.3.85. Last decision: D119.
 - DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
 - Random-game pool: next free seeds % 64 == 62; a slice adds its files' prefix to `ShapeFilePrefixes`.
 - 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.
+- 0.3.85 plans restricted mana sources (Haven, Fíli and Kíli); Crucible's storage mana still isn't counted.
 - Play's next re-pin needs no new answer (every request and view field: `docs/PLAYER_API.md`).
 - Finding: 128 previews per bot decision miss the 1 s p95 target.
 

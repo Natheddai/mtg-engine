@@ -24,7 +24,11 @@ public sealed partial class GameEngine
 
     /// <summary>One way a mana source can be used: the offered action that names it, the mana it makes, and the colour to answer
     /// its ManaChoiceRequest with (null when it asks none).</summary>
-    private sealed record PlanVariant(PriorityActionType Type, int AbilityIndex, ManaPool Produced, ManaColor? Choice, bool Sacrifices = false);
+    private sealed record PlanVariant(PriorityActionType Type, int AbilityIndex, ManaPool Produced, ManaColor? Choice, bool Sacrifices = false)
+    {
+        /// <summary>0.3.85 (106.6): set = its mana has a spending restriction, read as the pile it would make (<see cref="Usable"/>).</summary>
+        public ManaPile? Only { get; init; }
+    }
 
     /// <summary>One source: an object whose offered mana abilities cost only {T} and/or sacrificing it (so it is used at most once).
     /// Simple when every variant makes one mana: then it is one unit of mana of any of its variants' colours.</summary>
@@ -166,9 +170,17 @@ public sealed partial class GameEngine
             if (!(k.Tap || sac) || k.Untap || k.Exert || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null || k.RemoveXKind != null || k.Loyalty != null) continue;
             if (ab.Costs.Mana is { X: > 0 } || !TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue; // D96: an {X} ability is never a free source
             if (ab.Effects.Any(e => !(e.Effect == CardEffect.AddMana || e.Effect == CardEffect.RollDice && e.Results == null) || e.Optional || e.IfYouDid)) continue;
-            // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
-            // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.
-            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.SpendOnlyActivate != null || e.Combinations != null || e.Mix != null)) continue;
+            // 0.3.38 (D72): lists of mana aren't planned (the player makes it first). Rider mana is planned as plain mana of its
+            // colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it. 0.3.85 (106.6,
+            // 601.2g): restricted mana is planned for what its restriction allows (Usable), when every mana effect has the same one.
+            if (ab.Effects.Any(e => e.Combinations != null || e.Mix != null)) continue;
+            ManaPile? only = null;
+            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.SpendOnlyActivate != null))
+            {
+                var made = ab.Effects.Where(e => e.Effect == CardEffect.AddMana).ToList();
+                if (made.Count == 0 || made.Any(e => e.SpendOnlyCast != made[0].SpendOnlyCast || e.SpendOnlyActivate != made[0].SpendOnlyActivate)) continue;
+                only = PileFor(made[0], o.DefinitionId, ab.Index, o.Id);
+            }
             var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
             (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
             bool usable = true;
@@ -190,14 +202,35 @@ public sealed partial class GameEngine
             }
             if (!usable || choice == null && fixedPart.Total == 0) continue; // E10: a count of nothing makes nothing
             if (choice is { } cc)
-                foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col, sac));
-            else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null, sac));
+                foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col, sac) { Only = only });
+            else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null, sac) { Only = only });
         }
         // The documented order (PLAYER_API.md §4): 0.3.40 (D75) sources that don't sacrifice before those that do, so the
         // leave-out pass drops a Treasure first; then single-colour sources first, then the rest; ascending object id within each.
+        return InPlanOrder(byObj.Select(kv => new PlanSource(kv.Key, kv.Value.ToImmutableArray())));
+    }
+
+    /// <summary>The documented order of <see cref="PlanSources"/>; 0.3.85: among sources that sacrifice alike, those with restricted
+    /// mana first, so the leave-out pass keeps them and leaves a source that could pay for anything.</summary>
+    private static List<PlanSource> InPlanOrder(IEnumerable<PlanSource> sources)
+    {
         bool sacLast = (TestTreasureAblation & TreasureAblation.SacrificeOrderIgnored) == 0;
-        return byObj.Select(kv => new PlanSource(kv.Key, kv.Value.ToImmutableArray()))
-            .OrderBy(s => sacLast && s.Sacrifices ? 1 : 0).ThenBy(s => s.SingleColour ? 0 : 1).ThenBy(s => s.ObjectId).ToList();
+        return sources.OrderBy(s => sacLast && s.Sacrifices ? 1 : 0).ThenBy(s => s.Variants.Any(v => v.Only != null) ? 0 : 1)
+            .ThenBy(s => s.SingleColour ? 0 : 1).ThenBy(s => s.ObjectId).ToList();
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.85): restricted mana is planned for anything.</summary>
+    internal static bool TestPlanIgnoresRestriction { get; set; }
+
+    /// <summary>0.3.85 (106.6, 601.2g): the sources as they can pay for <paramref name="spell"/>, or for an ability of the object
+    /// <paramref name="activated"/> (neither: a payment no restricted mana pays): the restriction is asked the same way as when the
+    /// mana is spent (<see cref="SpendLegal"/>). A source with no way left is dropped.</summary>
+    private List<PlanSource> Usable(List<PlanSource> sources, int pi, CardDefinition? spell, int? activated)
+    {
+        if (TestPlanIgnoresRestriction || !sources.Any(s => s.Variants.Any(v => v.Only != null))) return sources;
+        var legal = PayingPiles(pi, spell, activated);
+        return InPlanOrder(sources.Select(s => s with { Variants = s.Variants.Where(v => v.Only == null || legal(v.Only with { Count = 1 })).ToImmutableArray() })
+            .Where(s => !s.Variants.IsEmpty));
     }
 
     /// <summary>The plan for <paramref name="cost"/> (null when not affordable). Rule: start from every source; going from the last
@@ -279,7 +312,7 @@ public sealed partial class GameEngine
                     break;
                 case PriorityActionType.CastAdventure:
                     res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty),
-                        pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, WithConvoke(pi, Cards.Get(a.DefinitionId), all), State.Players[pi].Life));
+                        pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, WithConvoke(pi, Cards.Get(a.DefinitionId), Usable(all, pi, Cards.Get(a.DefinitionId), null)), State.Players[pi].Life));
                     break;
                 case PriorityActionType.ActivateAbility:
                     {
@@ -297,7 +330,7 @@ public sealed partial class GameEngine
                         }
                         // Needs mana first: the plan may not tap or sacrifice the ability's own source.
                         var k = ab.Costs;
-                        var src = k.Tap || k.Untap || k.SacrificeSelf || k.ExileSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
+                        var src = Usable(k.Tap || k.Untap || k.SacrificeSelf || k.ExileSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all, pi, null, a.CardObjectId);
                         ImmutableArray<ManaStep>? plan = null;
                         if (!ab.NeedsTarget) plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
                         else

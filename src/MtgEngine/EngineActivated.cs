@@ -213,9 +213,9 @@ public sealed partial class GameEngine
         // keeps the pool-only check (its NeedsMana pricing adds the plan).
         if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !PoolForAbility(player, objId).CanPay(m)
             && !(withSources && !ab.IsManaAbility && (TestMpAblation & MpAblation.PoolOnlyUntargeted) == 0
-                 && Feasible(PoolForAbility(player, objId), m, PaymentSources(player, PaymentExclude(objId, ab)))))
+                 && Feasible(PoolForAbility(player, objId), m, PaymentSources(player, PaymentExclude(objId, ab), null, objId))))
             return withSources && !ab.IsManaAbility // 0.3.40 (D75): the one refusal message at the start (item 5)
-                ? CantPayMessage($"activate {name}", m, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)))
+                ? CantPayMessage($"activate {name}", m, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab), null, objId))
                 : $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -241,7 +241,7 @@ public sealed partial class GameEngine
     {
         if ((TestMpAblation & MpAblation.PoolOnlyTargets) != 0) return PoolPayableTargetOptions(sourceId, def, ab, player);
         var pool = PoolForAbility(player, sourceId);
-        var src = PaymentSources(player, PaymentExclude(sourceId, ab));
+        var src = PaymentSources(player, PaymentExclude(sourceId, ab), null, sourceId);
         return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => Feasible(pool, TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player), src))
             .ToImmutableArray();
@@ -295,7 +295,7 @@ public sealed partial class GameEngine
         if (legal.IsEmpty) return $"{def.Name}: no legal target; cannot activate (602.2, 601.2c).";
         var cheapest = legal.Select(t => TotalAbilityCost(objId, ab, ImmutableArray.Create(new Target(t.Type, t.Id)), player))
             .OrderBy(c => c.Total).First();
-        return CantPayMessage($"activate {def.Name}", cheapest, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)));
+        return CantPayMessage($"activate {def.Name}", cheapest, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab), null, objId));
     }
 
     private SubmitResult BeginActivation(PriorityActionRequest req, int objId, int idx)
@@ -425,7 +425,7 @@ public sealed partial class GameEngine
         {
             tab = AsChosen(a, tab); // E9a
             var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player, a.X ?? 0);
-            var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab));
+            var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab), null, a.SourceObjectId);
             if (!Feasible(PoolForAbility(a.Player, a.SourceObjectId), cost, src))
                 return SubmitResult.Fail(CantPayMessage($"activate {tdef.Name} with that target", cost, State.Players[a.Player].Mana, src));
         }
