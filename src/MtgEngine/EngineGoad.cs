@@ -117,13 +117,19 @@ public sealed partial class GameEngine
     /// <summary>508.1d at the declaration: null when every creature obeys as many of its requirements as it could, else why not (I15).</summary>
     private string? CheckAttackRequirements(int player, ImmutableArray<AttackAssignment> declared)
     {
-        if (!Cards.AnyAttacksIfAble && !State.Battlefield.Any(id => State.Objects.TryGetValue(id, out var x) && x.GoadedBy != 0)) return null;
+        if (!Cards.AnyAttacksIfAble)
+        {
+            bool goaded = false;
+            foreach (var g in TokenGroups.Each(State)) if (g.Rep.GoadedBy != 0) { goaded = true; break; }
+            if (!goaded) return null;
+        }
         var sharing = new List<AttackerOption>();
+        var attacks = declared.ToDictionary(x => x.AttackerId); // each attacker is declared once (checked before this)
         foreach (var opt in LegalAttackers(player))
         {
             if (opt.MustAttack is not { } must) continue;
             if (SharesPlaces(opt)) { sharing.Add(opt); continue; } // D108 (508.1d): together, below
-            var a = declared.FirstOrDefault(x => x.AttackerId == opt.CreatureId);
+            var a = attacks.GetValueOrDefault(opt.CreatureId);
             var walkers = opt.MustAttackPlaneswalkers ?? ImmutableArray<int>.Empty;
             if (a != null && (a.PlaneswalkerId is int w ? walkers.Contains(w) : must.Contains(a.DefenderPlayerIndex))) continue;
             var o = State.Objects[opt.CreatureId];
@@ -131,11 +137,15 @@ public sealed partial class GameEngine
             return $"{BlockLabel(opt.CreatureId)} {why} and must attack {string.Join(" or ", must.Select(p => State.Players[p].Name).Concat(walkers.Select(BlockLabel)))} (508.1d{(o.GoadedBy != 0 ? ", 701.15b" : "")}).";
         }
         if (sharing.Count == 0) return null;
+        // R-13 (decided by the user, 2026-12-31): a creature that attacks somewhere it pays for takes none of the free places, so those are for the others: paying for one doesn't let another stay home.
+        if (!TestPayingFreesTheOther) sharing.RemoveAll(s => attacks.GetValueOrDefault(s.CreatureId) is { } paid && !FreePlaces(s).Any(w => w.ObjectId == paid.PlaneswalkerId));
         var best = DividePlaces(sharing);
-        int obeyed = declared.Where(a => sharing.Any(s => s.CreatureId == a.AttackerId)).Sum(a => Math.Min(ObeyedAtWalker(a.AttackerId), RequirementsObeyed(State.Objects[a.AttackerId], a.PlaneswalkerId != null ? null : a.DefenderPlayerIndex))); // paying for one doesn't let another stay home
+        int obeyed = declared.Where(a => sharing.Any(s => s.CreatureId == a.AttackerId)).Sum(a => Math.Min(ObeyedAtWalker(a.AttackerId), RequirementsObeyed(State.Objects[a.AttackerId], a.PlaneswalkerId != null ? null : a.DefenderPlayerIndex)));
         return obeyed >= best.Keys.Sum(ObeyedAtWalker) ? null
             : $"{best.Count} of the creatures that must attack ({string.Join(", ", sharing.Select(s => BlockLabel(s.CreatureId)))}) can attack a planeswalker without paying, and must, for example {string.Join(" and ", best.Keys.Select(BlockLabel))} (508.1d).";
     }
 
+    /// <summary>TEST-ONLY ablation (AttackLimitTests): the count alone, as before R-13: one creature that pays to attack a player lets the other stay home.</summary>
+    internal static bool TestPayingFreesTheOther;
     private ImmutableArray<int> FoesOf(int player) => State.Players.Where(p => p.IsAlive && p.Index != player).Select(p => p.Index).ToImmutableArray();
 }

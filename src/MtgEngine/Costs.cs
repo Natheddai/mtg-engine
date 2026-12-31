@@ -28,6 +28,11 @@ public static class Costs
         (def.SelfCostModifier, (IReadOnlyList<CostModifierDef>?)def.CostModifiers ?? Array.Empty<CostModifierDef>());
     internal static CostModifierDef? PrintedModifier(ActivatedDef a) => a.SelfCostModifier;
 
+    /// <summary>D122: whether a permanent with this definition may change costs: what the list of those permanents on a big board goes by (TokenGroups.MayChangeCosts).</summary>
+    internal static bool MayChange(CardDefinition def) => def.CostModifiers != null;
+    /// <summary>TEST-ONLY: how many cost changes the permanent has now (TokenGroupTests).</summary>
+    internal static int TestChangesOf(GameObject o, GameState state, CardDatabase cards) => EffectHooks.EffectiveCostModifiers(o, state, cards).Count;
+
     /// <summary>Total cost for <paramref name="caster"/> to cast <paramref name="def"/> (the definition being cast: the Adventure's
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>
@@ -37,7 +42,7 @@ public static class Costs
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
         var view = SpellView(def, caster);
-        foreach (var id in state.Battlefield)
+        foreach (var id in TokenGroups.MayChangeCosts(state, cards))
         {
             if (!state.Objects.TryGetValue(id, out var src)) continue;
             var mods = EffectHooks.EffectiveCostModifiers(src, state, cards);
@@ -82,7 +87,7 @@ public static class Costs
     {
         if (def.SelfCostModifier is { Increases: false, Targets: not null } self && TurnHolds(self, caster, state)) return true;
         var view = SpellView(def, caster);
-        foreach (var id in state.Battlefield)
+        foreach (var id in TokenGroups.MayChangeCosts(state, cards))
         {
             if (!state.Objects.TryGetValue(id, out var src)) continue;
             var mods = EffectHooks.EffectiveCostModifiers(src, state, cards);
@@ -130,7 +135,7 @@ public static class Costs
             ? (so.Zone == Zone.Battlefield ? Amounts.PermanentCandidate(so, state, cards)
                : new Candidate(CandidateKind.Card, so.Id, PrintedView(so, state, cards)))
             : null;
-        foreach (var id in state.Battlefield)
+        foreach (var id in TokenGroups.MayChangeCosts(state, cards))
         {
             if (!state.Objects.TryGetValue(id, out var src)) continue;
             var mods = EffectHooks.EffectiveCostModifiers(src, state, cards);

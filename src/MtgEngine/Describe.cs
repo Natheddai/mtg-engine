@@ -944,7 +944,7 @@ public static class Describe
         {
             string q = kw["protection:".Length..];
             return q == "outsideCommanderIdentity" ? "protection from each color that's not in your commander's color identity"
-                : "protection from " + ColorWord(q);
+                : q == "@chosen:color" ? "protection from the chosen color" : "protection from " + ColorWord(q);
         }
         if (kw.StartsWith("landwalk:", StringComparison.Ordinal))
         {

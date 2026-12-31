@@ -635,7 +635,7 @@ Every new field is null and left out of the JSON unless one of these cards asks.
 - **`ChooseObjectsRequest.Min` 0** ("each player may choose"): `Chosen` may be empty. Absent: exactly `Count`. **`Earlier`**: what the players before chose; the same may be chosen again.
 - **`ChooseObjectsRequest.ForPlayer`**: whose creatures the options are. The player asked chooses the one that player **keeps**; the others are sacrificed. So choose your best for yourself and the weakest for an opponent.
 - **`AttackablePlaneswalker.MaxAttackers`**: the most creatures that can attack this planeswalker in this combat; more are refused with 508.1c, and the same question stands.
-- **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these creatures (goaded, or since 1.34.0 with "attacks each combat if able") must attack; these have no `AttackerOption.MustAttack` then; another creature may still have one (1.34.0). `Suggested` is one legal declaration.
+- **`DeclareAttackersRequest.MustAttackTogether`** (`Count`, `Creatures`): at least that many of these creatures (goaded, or since 1.34.0 with "attacks each combat if able") must attack; these have no `AttackerOption.MustAttack` then; another creature may still have one (1.34.0). `Suggested` is one legal declaration. The count is of those that attack for free (R-13, 0.3.88): one that pays to attack a player doesn't count, and the places it leaves must be filled by the others, so after a refusal send `Suggested`.
 - **Loyalty abilities at instant speed**: The Wandering Emperor offers hers on any player's turn while she entered this turn. A program that looks for loyalty offers only in its own main phase misses them.
 
 ## 4y. Classes, ignored dice, Underdark Rift (1.30.0; D109)

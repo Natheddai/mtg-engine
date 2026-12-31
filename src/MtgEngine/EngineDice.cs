@@ -48,7 +48,7 @@ public sealed partial class GameEngine
     {
         if (!Cards.AnyExtraDice) return 0;
         int n = 0;
-        foreach (var id in State.Battlefield)
+        foreach (var id in TokenGroups.MayHave(State, Cards, static d => d.RuleStatics != null))
             if (State.Objects.TryGetValue(id, out var o) && Ctl(o) == player)
                 foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards)) if (rs.Node == WholeStatics.ExtraDice) n = Numbers.Add(n, rs.N);
         return n;
@@ -69,7 +69,7 @@ public sealed partial class GameEngine
     {
         int result = DiceResultOf(rollSeq); // E10 (706.2; agreed with the user 2026-12-23): several dice: their results added up
         bool perDie = (TestDiceAblation & DiceAblation.TriggerPerDie) != 0;
-        foreach (var id in State.Battlefield.ToArray())
+        foreach (var id in TokenGroups.MayWatch(State, Cards, TriggerEvent.RollsDice))
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
             int ctl = Ctl(o, StoredCtl.Triggers); // I23

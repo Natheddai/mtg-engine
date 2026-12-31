@@ -280,7 +280,7 @@ public sealed partial class GameEngine
             if (opp != null) seats = seats.SetItem(opp.Index, seats[opp.Index] with { Name = seats[opp.Index].Name + "|" + s.Objects[opp.Hand[0]].DefinitionId });
         }
 
-        var bf = s.Battlefield.Where(id => s.Objects.ContainsKey(id)).Select(id => PermanentViewOf(s.Objects[id])).ToImmutableArray();
+        var bf = BattlefieldView(s);
         var lines = StackLines(seat);
         var stack = s.Stack.Select(it => new StackItemView(it.StackId, it.Kind, it.DefinitionId, it.ControllerIndex,
             IsPublicObject(it.SourceObjectId) ? it.SourceObjectId : null, it.Targets,
@@ -346,9 +346,9 @@ public sealed partial class GameEngine
         if (d == null) return $"Choose the target for {name}.";
         var item = TriggerItem(q.Controller, q); // 1.37.0: what set it off comes first, as on the stack
         string set = item.Cause is { } cause ? cause + ". " : "";
-        if (q.Ability != null && TriggerOf(q).Trigger != null) return $"Choose the target for {item.SourceName}: {set}{item.Text}";
+        if (q.Ability != null && TriggerOf(q).Trigger != null) return ForTarget(item.SourceName, set + item.Text);
         TriggerDef? t = (d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.TargetSpec == q.TargetSpec && x.Effect == q.Effect && x.Chapter == q.Chapter);
-        if (t != null) return $"Choose the target for {name}: {set}{Describe.TriggerText(d, t, Cards)}";
+        if (t != null) return ForTarget(name, set + Describe.TriggerText(d, t, Cards));
         // 0.3.42 (§10; 603.12): a reflexive trigger's target: the sentence of the ability it came from.
         if ((d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Pump?.ReflexiveTargetSpec is string rs && rs == q.TargetSpec) is { } rt)
             return $"Choose the target for {name}'s reflexive trigger: {set}{Describe.TriggerText(d, rt, Cards)}";
@@ -358,11 +358,24 @@ public sealed partial class GameEngine
         if (State.Objects.TryGetValue(q.SourceObjectId, out var so))
             foreach (var (g, _, _) in EffectHooks.GrantedAbilitiesOf(so, State, Cards))
                 if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
-                    return $"Choose the target for {name}: {set}{Describe.TriggerText(d with { Name = name }, gt, Cards)}";
+                    return ForTarget(name, set + Describe.TriggerText(d with { Name = name }, gt, Cards));
         foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
             if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
-                return $"Choose the target for {name}: {set}{Describe.TriggerText(d with { Name = name }, gt, Cards)}";
-        return $"Choose the target for {name}.";
+                return ForTarget(name, set + Describe.TriggerText(d with { Name = name }, gt, Cards));
+        return item.Text.Length > 0 && item.Text != q.TriggerName ? ForTarget(name, set + item.Text) : $"Choose the target for {name}."; // "when you do" (603.12): the line it has on the stack
+    }
+    /// <summary>The source is named once: in front, or by the sentence when that begins with it.</summary>
+    private static string ForTarget(string name, string sentence)
+        => sentence.StartsWith(name, StringComparison.Ordinal) ? $"Choose the target. {sentence}" : $"Choose the target for {name}: {sentence}";
+
+    /// <summary>Every permanent, in battlefield order. D122: the tokens of a group are the same but for their ids, so one view is made for all of them.</summary>
+    private ImmutableArray<PermanentView> BattlefieldView(GameState s)
+    {
+        if (TokenGroups.Of(s) == null) return s.Battlefield.Where(id => s.Objects.ContainsKey(id)).Select(id => PermanentViewOf(s.Objects[id])).ToImmutableArray();
+        var all = ImmutableArray.CreateBuilder<PermanentView>(s.Battlefield.Length);
+        foreach (var g in TokenGroups.Each(s)) { var v = PermanentViewOf(g.Rep); foreach (int id in g) all.Add(id == v.ObjectId ? v : v with { ObjectId = id }); }
+        all.Sort(static (a, b) => a.ObjectId.CompareTo(b.ObjectId)); // a grouped board is in id order
+        return all.ToImmutable();
     }
 
     private PermanentView PermanentViewOf(GameObject o)
@@ -374,14 +387,14 @@ public sealed partial class GameEngine
         if (creature) { var pt = EffectHooks.LayeredPT(o, s, Cards); p = pt.power; t = pt.toughness; }
         var host = EffectHooks.HostOf(o, s);
         int? hostPlayer = null; // the engine attaches only to permanents (AttachObject); I20: AttachedTo is read only by HostOf
-        var here = s.Battlefield.Where(id => id != o.Id && s.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, s)?.Id == o.Id).ToImmutableArray();
+        var here = TokenGroups.MayBeOn(o.Id, s).Where(id => id != o.Id && s.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, s)?.Id == o.Id).ToImmutableArray();
         int? attacking = null, attackedWalker = null;
         var blocking = ImmutableArray<int>.Empty;
         if (s.Combat is { } c && !c.RemovedFromCombat.Contains(o.Id))
         {
-            var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == o.Id && !a.RemovedFromCombat);
+            var atk = TokenGroups.AttackerIn(c, o.Id) is { RemovedFromCombat: false } declared ? declared : null;
             if (atk != null) (attacking, attackedWalker) = (atk.DefenderPlayerIndex, atk.PlaneswalkerId != null ? AttackedNow(atk).Planeswalker : null);
-            blocking = c.Blockers.Where(b => b.BlockerId == o.Id).Select(b => b.AttackerId).ToImmutableArray();
+            blocking = TokenGroups.BlockedBy(c, o.Id).ToImmutableArray();
         }
         bool sick = creature && IsSummoningSick(o);
         return new PermanentView(o.Id, o.DefinitionId, o.OwnerIndex, EffectHooks.DerivedController(o, s, Cards), o.Tapped, sick,

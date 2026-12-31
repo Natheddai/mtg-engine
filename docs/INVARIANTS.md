@@ -1,4 +1,4 @@
-# Engine invariants (24)
+# Engine invariants (25)
 
 Read this first, with `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`.
 Every item is pinned by an executable test in `src/MtgEngine.Tests/InvariantTests.cs`
@@ -89,7 +89,8 @@ itself silently.
   only affects speed (`Test_D1Layer_MemoBypassed_SameResults`). Since 0.3.78 (D115) a second memo beside it, `ReadMemo` (`LayerReadMemo.cs`), keeps what
   the layer module worked out in one state: an object's layer 5 to 7 entries, keywords and power/toughness, and the answer of a static condition. It serves
   only the state's own object and is never carried to another state (`LayerReadMemoTests`, with that ablation). A test switch that a layer read depends on
-  is set through `EffectHooks.AnewAfter`, which drops what was kept.
+  is set through `EffectHooks.AnewAfter`, which drops what was kept. Since 0.3.88 (D122) tokens of one group (I25) share the memo's answers. Which tokens are
+  a group may be carried from one state to the next, because it holds only what the state's records say; an answer that was worked out never is.
 
 ### I11 — Layer, replacement, and SBA logic each live in one designated module
 - I11. Rule logic for layers, replacement effects, and state-based actions lives
@@ -246,3 +247,13 @@ itself silently.
   bushido preview), every `PreviewTests` preview checked the same way, and the ablation
   `Test_PS15_Ablation_OnRealEngine_Fails`. Every engine field is named in
   `SandboxFieldTable` (`Test_PS15_EngineFields_EveryFieldByName`).
+
+### I25 — Groups of identical tokens change speed only
+- I25. Groups of identical tokens change speed only (D122, `TokenGroups.cs`). Every token stays its own object with its own id. The index of which tokens are
+  the same, and the lists beside it (what is attached to whom, hone counters, what changes costs, what watches for an event), sit beside a `GameState`,
+  never in it, in an event or in the log, and hold stored facts only, never a worked-out answer (I10). A loop may ask one member for all only where nothing
+  it reads can differ between members: what the key holds, and what makes a permanent alone. When in doubt, alone. A list may name too many; the
+  caller asks each one what it has now. A new record member that holds an object id is accounted for in `Test_Groups_EveryIdInTheState_IsAccountedFor`,
+  and a newly converted loop adds its answer to `GameEngine.TestAnswersOf`. Pinned by `Test_Inv25_GroupsAreBesideTheState` and `TokenGroupTests`
+  (each member's own answers worked out as before groups, the carried index against one built anew after every event, one test a row of the
+  walkthrough's table, eight ablations). Declared 0.3.88 (ruling identical-tokens).

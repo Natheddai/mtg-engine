@@ -27,7 +27,7 @@ public static class AttackLimitTests
         });
     }
 
-    /// <summary>508.1d: two goaded creatures and only she can be attacked for free: one of them must, either one, and the other may stay home. With somewhere else that is free both must attack.</summary>
+    /// <summary>508.1d: two goaded creatures and only she can be attacked for free: one of them must, either one, and then the other may stay home. With somewhere else that is free both must attack.</summary>
     [MtgTest]
     public static void Test_AttackLimit_Goad()
     {
@@ -47,7 +47,10 @@ public static class AttackLimitTests
                 }
             Assert.Equal((legal, together, places), (string.Join(" ", ok), said, asked), what);
         }
-        Case("only she is free", "-1 -2 -w 1- 11 12 1w 2- 21 22 2w w- w1 w2", "1 of z_two+z_big", 1, (1, Prison), (2, Prison));
+        Case("only she is free", "-w 11 12 1w 21 22 2w w- w1 w2", "1 of z_two+z_big", 1, (1, Prison), (2, Prison));
+        // R-13 (decided by the user, 2026-12-31). Paying to attack a player with one doesn't let the other stay home while she can be attacked for free ("1-", "2-"); once one attacks her, the other would have to pay ("w-").
+        GameEngine.TestPayingFreesTheOther = true;
+        try { Case("ablation: the count alone", "-1 -2 -w 1- 11 12 1w 2- 21 22 2w w- w1 w2", "1 of z_two+z_big", 1, (1, Prison), (2, Prison)); } finally { GameEngine.TestPayingFreesTheOther = false; }
         Case("player 2 is free too", "22", "-", 2, (1, Prison));
         Case("two planeswalkers, one place each", "11 12 1w 21 22 2w w1 w2", "-", 2, (1, Prison), (2, Prison), (2, Wanderer));
         Case("one of them without a limit", "11 12 1w 21 22 2w w1 w2", "-", 2, (1, Prison), (2, Prison), (2, W5));

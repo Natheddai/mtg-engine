@@ -15,12 +15,19 @@ public static partial class EffectHooks
         private readonly Dictionary<int, ObjectReads> _objects = new();
         private Dictionary<(int Source, int You, ConditionKey Condition), bool>? _conditions;
 
-        public ObjectReads Of(int id)
+        /// <summary>D122: tokens of one group (TokenGroups) share one set of answers.</summary>
+        public ObjectReads Of(GameObject obj, TokenGroups? groups)
         {
             lock (_objects)
             {
-                if (!_objects.TryGetValue(id, out var r)) _objects[id] = r = new ObjectReads();
-                return r;
+                if (_objects.TryGetValue(obj.Id, out var r)) return r;
+                if (groups != null && groups.FirstOf(obj) is var first && first.Id != obj.Id)
+                {
+                    TokenGroups.TestShared++;
+                    if (!_objects.TryGetValue(first.Id, out r)) _objects[first.Id] = r = new ObjectReads();
+                    return _objects[obj.Id] = r;
+                }
+                return _objects[obj.Id] = new ObjectReads();
             }
         }
         public bool? Condition(int source, int you, StaticCond c)
@@ -69,10 +76,10 @@ public static partial class EffectHooks
     private static ReadMemo? _keptOver;
 
     /// <summary>The memo to use for this object, or null: only for the state's own object (a probe of a departed one, or a hypothetical copy, has its own
-    /// values), and only when the state has continuous effects (without them there is nothing worth keeping).</summary>
+    /// values), and only when the state has continuous effects or groups of tokens (else there is nothing worth keeping).</summary>
     private static ReadMemo? ReadMemoFor(GameObject obj, GameState state, CardDatabase cards)
     {
-        if (BypassReadMemo || state.ContinuousEffects.IsEmpty) return null;
+        if (BypassReadMemo || state.ContinuousEffects.IsEmpty && TokenGroups.Of(state) == null) return null;
         if (!state.Objects.TryGetValue(obj.Id, out var own) || !ReferenceEquals(own, obj)) return null;
         if (TestReadMemoKeptOver && _keptOver is { } old && ReferenceEquals(old.Cards, cards)) return old;
         if (!ReadMemos.TryGetValue(state, out var memo) || !ReferenceEquals(memo.Cards, cards))

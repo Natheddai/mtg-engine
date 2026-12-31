@@ -1289,6 +1289,20 @@ public static class InvariantTests
         Assert.True(Bad(typeof(I22Decoy).GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)!) != null, "decoy: a leaves arm calling HostOf is caught");
     }
 
+    /// <summary>I25 (D122): groups of identical tokens are beside the state: no record of the state or the log mentions them, folding an event never reads them, and one place carries them. That
+    /// the answers are the same is TokenGroupTests' part.</summary>
+    [MtgTest]
+    public static void Test_Inv25_GroupsAreBesideTheState()
+    {
+        var mine = new[] { typeof(TokenGroups), typeof(TokenGroup), typeof(EffectFacts), typeof(Walk) };
+        foreach (var root in new[] { typeof(GameState), typeof(GameEvent) }) Assert.False(ReachableTypes(root).Any(mine.Contains), $"{root.Name} holds no group");
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
+        bool Reads(MethodBase m) => IlOps(m).Any(x => mine.Contains(x.Member?.DeclaringType));
+        Assert.Equal("", string.Join(",", typeof(EventApplier).GetMethods(all).Where(Reads).Select(m => m.Name)), "the applier reads no group (I4)");
+        var carriers = typeof(GameState).Assembly.GetTypes().Where(t => t != typeof(TokenGroups)).SelectMany(t => t.GetMethods(all)).Where(m => IlOps(m).Any(x => x.Member is MethodInfo { Name: "Carry" } c && c.DeclaringType == typeof(TokenGroups))).Select(m => m.Name).ToList();
+        Assert.Equal("CommitLogged", string.Join(",", carriers), "carried where an event is committed, and nowhere else");
+    }
+
     /// <summary>I24 (0.3.41, D67): a preview never changes the game. Structural: the preview entry points (PreviewCombatFor,
     /// PreviewBlocksFor, PreviewNotAllowed, OpenStaging, Refused, Norm) store no GameEngine field and call no state, pending, log
     /// or submit writer; SandboxFor and EndRun store only `_preview` (the TEST-ONLY ablation path that runs on the real engine).

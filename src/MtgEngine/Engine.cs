@@ -201,7 +201,9 @@ public sealed partial class GameEngine
     {
         if (e is ObjectMovedZoneEvent) _preMove = (e.Seq, State);
         _log.Add(e);
-        State = EventApplier.Apply(State, e);
+        var before = State;
+        State = EventApplier.Apply(before, e);
+        EffectFacts.Carry(before, State, e); TokenGroups.Carry(before, State, e); // D122: speed only
     }
     private (int Seq, GameState S0) _preMove;
 
@@ -1975,7 +1977,7 @@ public sealed partial class GameEngine
     {
         var c = State.Combat;
         if (c == null) return false;
-        return c.Attackers.Any(a => a.AttackerId == id || a.PlaneswalkerId == id) || c.Blockers.Any(b => b.BlockerId == id);
+        return TokenGroups.AttackerIn(c, id) != null || c.Attackers.Any(a => a.PlaneswalkerId == id) || TokenGroups.IsBlocker(c, id);
     }
 
     private void DrawN(int playerIndex, int n, ReplacementTail? tail = null,
@@ -3111,9 +3113,9 @@ public sealed partial class GameEngine
         if (foes.IsEmpty) return list;
         ImmutableArray<ManaCost>? costs = null; bool priced = false;
         var walkers = ImmutableArray<AttackablePlaneswalker>.Empty;
-        foreach (var id in State.Battlefield)
+        foreach (var g in TokenGroups.Each(State)) // D122: one answer for the tokens of a group
         {
-            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            var o = g.Rep; int id = o.Id;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !CanAttackAtAll(o, player)) continue;
             if (!priced) { costs = AttackCostsFor(foes); walkers = AttackablePlaneswalkers(player); priced = true; } // 0.3.42 (D77): the same for every attacker
             var (may, at, price) = (foes, walkers, costs);
@@ -3125,9 +3127,12 @@ public sealed partial class GameEngine
                 if (costs is { } all) price = may.Select(p => all[foes.IndexOf(p)]).ToImmutableArray();
             }
             var must = MustAttack(o, may, p => costs is not { } cs || cs[foes.IndexOf(p)].IsZero, at); // D105 (508.1d)
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", may) { AttackCosts = price, MustAttack = must?.Players, Planeswalkers = at.IsEmpty ? null : at,
-                MustAttackPlaneswalkers = must is { Planeswalkers.IsEmpty: false } mw ? mw.Planeswalkers.Select(w => w.ObjectId).ToImmutableArray() : null });
+            var option = new AttackerOption(id, $"{def.Name} #{id}", may) { AttackCosts = price, MustAttack = must?.Players, Planeswalkers = at.IsEmpty ? null : at,
+                MustAttackPlaneswalkers = must is { Planeswalkers.IsEmpty: false } mw ? mw.Planeswalkers.Select(w => w.ObjectId).ToImmutableArray() : null };
+            list.Add(option);
+            if (g.Count > 1) foreach (int m in g) if (m != id) list.Add(option with { CreatureId = m, Label = $"{def.Name} #{m}" });
         }
+        if (TokenGroups.Of(State) != null) list.Sort(static (a, b) => a.CreatureId.CompareTo(b.CreatureId)); // battlefield order
         return list;
     }
 
@@ -3171,6 +3176,7 @@ public sealed partial class GameEngine
         if (attackers.Count == 0) return list;
         // 0.3.41 (O-48, 702.111b, 509.1b): an attacker that needs N blockers lists its blockers only when at least N of this defender's
         // creatures can block it (only the defending player's own creatures block it, 802.4a-b); one function, CanBlock.
+        if (TokenGroups.Of(State) is { } grouped) return BlockersByGroup(grouped, attackers, defender);
         var able = new Dictionary<int, List<int>>();
         foreach (var a in attackers)
         {
@@ -3186,6 +3192,33 @@ public sealed partial class GameEngine
             var can = attackers.Where(a => able.TryGetValue(a.AttackerId, out var w) && w.Contains(id)).Select(a => a.AttackerId).ToImmutableArray();
             if (can.Length > 0) list.Add(new BlockerOption(id, $"{Cards.Get(o.DefinitionId).Name} #{id}", can));
         }
+        return list;
+    }
+
+    /// <summary>D122: LegalBlockers on a big board: each group of attackers and each group of possible blockers is asked once, and the blockers of a group share one list.</summary>
+    private List<BlockerOption> BlockersByGroup(TokenGroups groups, List<AttackerInfo> attackers, int defender)
+    {
+        var able = new Dictionary<int, HashSet<int>?>(); // first attacker of a group -> the first members of the groups that can block it; null: too few of them
+        var first = new int[attackers.Count];
+        for (int i = 0; i < first.Length; i++)
+        {
+            if (!State.Objects.TryGetValue(attackers[i].AttackerId, out var ao)) { first[i] = -1; continue; }
+            ao = groups.FirstOf(ao);
+            if (able.ContainsKey(first[i] = ao.Id)) continue;
+            var who = new HashSet<int>(); int count = 0;
+            foreach (var g in TokenGroups.Each(State)) if (CanBlock(g.Rep, ao, defender) == null) { who.Add(g.Rep.Id); count += g.Count; }
+            able[ao.Id] = count >= MinimumBlockers(ao) || (TestBlockAblation & BlockAblation.ListShortMenace) != 0 ? who : null;
+        }
+        var list = new List<BlockerOption>();
+        foreach (var g in TokenGroups.Each(State))
+        {
+            var can = ImmutableArray.CreateBuilder<int>();
+            for (int i = 0; i < first.Length; i++) if (first[i] >= 0 && able[first[i]]?.Contains(g.Rep.Id) == true) can.Add(attackers[i].AttackerId);
+            if (can.Count == 0) continue;
+            var all = can.ToImmutable(); string name = Cards.Get(g.Rep.DefinitionId).Name;
+            foreach (int id in g) list.Add(new BlockerOption(id, $"{name} #{id}", all));
+        }
+        list.Sort(static (a, b) => a.CreatureId.CompareTo(b.CreatureId)); // battlefield order
         return list;
     }
 
@@ -3234,7 +3267,7 @@ public sealed partial class GameEngine
             return $"Permanent {blockerId} is not a creature.";
         var c = State.Combat;
         if (c == null) return "There is no combat.";
-        var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == attackerId);
+        var atk = TokenGroups.AttackerIn(c, attackerId);
         if (atk == null) return $"Attacker {attackerId} is not in combat.";
         if (atk.DefenderPlayerIndex != defender) return $"Attacker {attackerId} is not attacking you.";
         if (!c.InCombat(atk)) return $"Attacker {attackerId} was removed from combat.";
@@ -3266,9 +3299,10 @@ public sealed partial class GameEngine
     private bool DefenderControlsLandwalkLand(string walkJson, int defender)
     {
         var sel = EffectHooks.ParseSelectorCached(walkJson);
-        foreach (var id in State.Battlefield)
+        foreach (var g in TokenGroups.Each(State))
         {
-            if (!State.Objects.TryGetValue(id, out var l) || Ctl(l) != defender) continue;
+            var l = g.Rep;
+            if (Ctl(l) != defender) continue;
             var cand = Amounts.PermanentCandidate(l, State, Cards);
             if (!cand.View.Types.Contains("Land")) continue;
             if (Selectors.Matches(sel, cand, new SelectorContext(-1, defender))) return true;
@@ -3422,7 +3456,7 @@ public sealed partial class GameEngine
                 if (a.DefenderPlayerIndex != req.PlayerIndex && (TestBlockAblation & BlockAblation.AcceptShortMenace) == 0) continue;
                 int min = MinimumBlockers(ao);
                 if (min <= 1) continue;
-                int total = c.Blockers.Count(b => b.AttackerId == a.AttackerId)
+                int total = TokenGroups.BlockersOf(c, a.AttackerId).Count()
                     + (counts.TryGetValue(a.AttackerId, out int n) ? n : 0);
                 if (total == 0 || total >= min) continue;
                 if ((TestBlockAblation & BlockAblation.AcceptShortMenace) != 0 && !CouldAddBlocker(req.PlayerIndex, ao, assignedNow)) continue;
@@ -3450,9 +3484,7 @@ public sealed partial class GameEngine
         if (c == null) return null;
         foreach (var a in c.Attackers)
         {
-            var live = c.Blockers
-                .Where(b => b.AttackerId == a.AttackerId)
-                .Select(b => b.BlockerId)
+            var live = TokenGroups.BlockersOf(c, a.AttackerId)
                 .Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield && !c.RemovedFromCombat.Contains(id))
                 .ToImmutableArray();
             if (live.Length > 1 && !c.BlockerOrders.Any(o => o.AttackerId == a.AttackerId))
@@ -3610,7 +3642,7 @@ public sealed partial class GameEngine
         for (int ai = startAi; ai < attackerIds.Length; ai++)
         {
             int atkId = attackerIds[ai];
-            var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == atkId);
+            var atk = TokenGroups.AttackerIn(c, atkId);
             if (atk == null) continue;
             if (!c.InCombat(atk)) continue;
             if (!State.Objects.TryGetValue(atkId, out var ao) || ao.Zone != Zone.Battlefield) continue;
@@ -3622,9 +3654,7 @@ public sealed partial class GameEngine
             bool attacksNothing = at == (null, null);
             bool trample = !attacksNothing && HasKeyword(ao, Keywords.Trample); // 702.19f: nothing to trample over to, so the blockers take it all
             bool lifelink = HasKeyword(ao, Keywords.Lifelink);
-            var liveBlockers = c.Blockers
-                .Where(b => b.AttackerId == atkId)
-                .Select(b => b.BlockerId)
+            var liveBlockers = TokenGroups.BlockersOf(c, atkId)
                 .Where(LiveCombatant)
                 .ToList();
             var ob = c.BlockerOrders.FirstOrDefault(o => o.AttackerId == atkId);
@@ -3689,7 +3719,7 @@ public sealed partial class GameEngine
             if (c.RemovedFromCombat.Contains(blk.BlockerId)) continue;
             if (!State.Objects.TryGetValue(blk.AttackerId, out var ao) || ao.Zone != Zone.Battlefield) continue;
             if (c.RemovedFromCombat.Contains(blk.AttackerId)) continue;
-            var atkDecl = c.Attackers.FirstOrDefault(a => a.AttackerId == blk.AttackerId);
+            var atkDecl = TokenGroups.AttackerIn(c, blk.AttackerId);
             if (atkDecl != null && !c.InCombat(atkDecl)) continue;
             if (!DealsThisStep(bo, fss)) continue;
             int power = Pow(bo);
@@ -4178,7 +4208,7 @@ public sealed partial class GameEngine
             : TriggerEvent.None;
         if (want == TriggerEvent.None) return;
         if (want == TriggerEvent.EndStep) QueueMonarchDraw(stepSeq); // D112 (726.2)
-        foreach (var id in State.Battlefield.ToArray())
+        foreach (var id in TokenGroups.MayWatch(State, Cards, want))
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
@@ -4295,35 +4325,35 @@ public sealed partial class GameEngine
         // Each object once, by the first rule that applies (f, then g, then j).
         var moveRule = new Dictionary<int, string>();
         var ruleOrder = new List<int>(); // gathering order (f, g, j): only the OnePerPass ablation reads it
-        void Gather(int id, string reason) { if (moveRule.TryAdd(id, reason)) ruleOrder.Add(id); }
+        void Gather(TokenGroup g, string reason) { foreach (int id in g) if (moveRule.TryAdd(id, reason)) ruleOrder.Add(id); } // D122: the same rule for all of a group
         // 704.5f: toughness 0 or less (indestructible does not prevent this).
         bool walkers = Cards.AnyPlaneswalker, sagas = Cards.AnySaga; // D108, D118
-        foreach (var id in s0.Battlefield)
+        foreach (var g in TokenGroups.Each(s0))
         {
-            if (!s0.Objects.TryGetValue(id, out var o)) continue;
-            if (walkers && IsPlaneswalker(o) && Planeswalkers.LoyaltyOf(o) == 0) Gather(id, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
-            if (sagas && o.Counters != null && SagaIsOver(o)) Gather(id, "704.5s: sacrificed after its last chapter"); // D118
+            var o = g.Rep;
+            if (walkers && IsPlaneswalker(o) && Planeswalkers.LoyaltyOf(o) == 0) Gather(g, "704.5i: loyalty 0"); // D107: not destroyed, so indestructible doesn't help
+            if (sagas && o.Counters != null && SagaIsOver(o)) Gather(g, "704.5s: sacrificed after its last chapter"); // D118
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
-            if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
+            if (Tou(o) <= 0) Gather(g, "704.5f: toughness 0 or less");
         }
         // 704.5g: lethal damage; 704.5h: deathtouch (indestructible is not destroyed either way, 702.12).
-        foreach (var id in s0.Battlefield)
+        foreach (var g in TokenGroups.Each(s0))
         {
-            if (!s0.Objects.TryGetValue(id, out var o)) continue;
+            var o = g.Rep;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (HasKeyword(o, Keywords.Indestructible)) continue;
             int tough = Tou(o);
-            if (tough > 0 && o.Damage >= tough) Gather(id, "704.5g: lethal damage");
-            else if (o.Damage > 0 && o.DeathtouchDamage) Gather(id, "704.5g: deathtouch"); // logged reason text: kept for log bytes (the rule is 704.5h; O-34)
+            if (tough > 0 && o.Damage >= tough) Gather(g, "704.5g: lethal damage");
+            else if (o.Damage > 0 && o.DeathtouchDamage) Gather(g, "704.5g: deathtouch"); // logged reason text: kept for log bytes (the rule is 704.5h; O-34)
         }
         // 704.5j: legend rule. Every duplicate but the kept one (lowest id: the existing approximation of the player's choice).
         foreach (var pl in s0.Players)
         {
             if (!pl.IsAlive) continue;
             var groups = new Dictionary<string, List<int>>();
-            foreach (var id in s0.Battlefield)
+            foreach (var g in TokenGroups.Each(s0))
             {
-                if (!s0.Objects.TryGetValue(id, out var o)) continue;
+                var o = g.Rep;
                 // 704.5j: "a player controls two or more legendary permanents": the controller after layer 2 (DerivedController;
                 // a control-changing static brings legends together). TestSbaAblation.StoredControllerLegend is the ablation.
                 int ctl = (TestSbaAblation & SbaAblation.StoredControllerLegend) != 0 ? EffectHooks.StoredForAblation(o) : EffectHooks.DerivedController(o, s0, Cards);
@@ -4332,7 +4362,7 @@ public sealed partial class GameEngine
                 // name: a Clone of a legend collides with the legend itself.
                 if (!EffectHooks.TryEffectiveDef(o, s0, Cards, out var def) || def == null || !def.IsLegendary) continue;
                 if (!groups.TryGetValue(def.Name, out var l)) groups[def.Name] = l = new List<int>();
-                l.Add(id);
+                foreach (int id in g) l.Add(id);
             }
             foreach (var kv in groups)
             {
@@ -4341,11 +4371,11 @@ public sealed partial class GameEngine
                 if (kv.Value.Count > 1)
                 {
                     kv.Value.Sort();
-                    foreach (var id in kv.Value.Skip(1)) Gather(id, "704.5j: legend rule");
+                    foreach (var id in kv.Value.Skip(1)) Gather(new TokenGroup(s0.Objects[id], null), "704.5j: legend rule");
                 }
             }
         }
-        foreach (var (id, why) in StrandedAuras(s0)) Gather(id, why); // 704.5m (D98)
+        foreach (var (id, why) in StrandedAuras(s0)) Gather(new TokenGroup(s0.Objects[id], null), why); // 704.5m (D98)
         if ((TestSbaAblation & SbaAblation.OnePerPass) != 0)
         {
             // Ablation: the pre-Part C shape, one action per check in rule order (losses first).
