@@ -189,7 +189,7 @@ public sealed partial class GameEngine
         List<int?>? players = null, List<int?>? amounts = null, GameState? lookBack = null) // 0.3.37: per hit, the trigger object, the event's player and amount (§5.2-5.3)
     {
         if (hits.Count == 0) return;
-        if (tr.OneOrMore && amounts is { Count: > 1 }) amounts = new List<int?> { amounts.Sum(a => a ?? 0) }; // E10: one trigger for the whole event: all of it
+        if (tr.OneOrMore && amounts is { Count: > 1 }) amounts = new List<int?> { Numbers.Sum(amounts, a => a ?? 0) }; // E10: one trigger for the whole event: all of it
         bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
         int n = 0;
         foreach (var seq in once ? hits.Take(1) : hits)
@@ -279,8 +279,8 @@ public sealed partial class GameEngine
                 {
                     // 0.3.46 (The Reaver Cleaver's "that many", 603.2g, 120.3): the damage dealt to this trigger's recipient (or by this
                     // event, or in all when one trigger covers them), stamped on the queued trigger (D70).
-                    int much = perEvent ? d.Amount : tr.Recipient == null || perSource ? mine.Sum(x => x.Amount)
-                        : mine.Where(x => x.RecipientPlayerIndex == d.RecipientPlayerIndex && x.RecipientObjectId == d.RecipientObjectId).Sum(x => x.Amount);
+                    int much = perEvent ? d.Amount : tr.Recipient == null || perSource ? Numbers.Sum(mine, x => x.Amount)
+                        : Numbers.Sum(mine.Where(x => x.RecipientPlayerIndex == d.RecipientPlayerIndex && x.RecipientObjectId == d.RecipientObjectId), x => x.Amount);
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
                         targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition,
@@ -308,7 +308,7 @@ public sealed partial class GameEngine
                     foreach (var g in members.Where(d => (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)
                                  && (tr.Source.Controller switch { "you" => d.SourceController == wctl, "opponent" => d.SourceController != wctl, _ => true }))
                              .GroupBy(d => tr.Recipient == null ? (d.SourceObjectId, (int?)null, (int?)null) : (d.SourceObjectId, d.RecipientPlayerIndex, d.RecipientObjectId)))
-                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) { hits.Add(g.First().Seq); from?.Add(g.First().SourceController); fromObj.Add(g.Key.SourceObjectId); fromAmt.Add(g.Sum(d => d.Amount)); }
+                        if (Numbers.Sum(g, d => d.Amount) >= tr.AmountAtLeast) { hits.Add(g.First().Seq); from?.Add(g.First().SourceController); fromObj.Add(g.Key.SourceObjectId); fromAmt.Add(Numbers.Sum(g, d => d.Amount)); }
                     QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage", fromObj, from, UsesEventAmount(tr) ? fromAmt : null);
                     continue;
                 }
@@ -322,7 +322,7 @@ public sealed partial class GameEngine
                     if (mine.Count == 0) continue;
                     foreach (var part in tr.Recipient == null || perSource ? new[] { mine } : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.ToList()).ToArray())
                     {
-                        hits.Add(part[0].Seq); hitObj.Add(sid); hitAmt.Add(part.Sum(d => d.Amount)); hitPlayer.Add(part[0].RecipientPlayerIndex);
+                        hits.Add(part[0].Seq); hitObj.Add(sid); hitAmt.Add(Numbers.Sum(part, d => d.Amount)); hitPlayer.Add(part[0].RecipientPlayerIndex);
                     }
                 }
                 if (tr.OneOrMore && tr.Recipient != null && !perSource) // 603.2c: "to a player": once for each player hit, with the damage dealt to that player (rulings 2019-10-04, 2023-09-01)
@@ -347,7 +347,7 @@ public sealed partial class GameEngine
         bool perMember = (TestWatcherAblation & WatcherAblation.PerMemberIsDealtDamage) != 0;
         var recips = members.Where(d => d.RecipientObjectId != null).GroupBy(d => d.RecipientObjectId!.Value)
             .Select(g => (Id: g.Key, Seqs: perMember ? g.Select(d => d.Seq).ToList() : new List<int> { g.First().Seq },
-                Amounts: perMember ? g.Select(d => d.Amount).ToList() : new List<int> { g.Sum(d => d.Amount) })).ToList(); // 0.3.37: the damage dealt (603.2g)
+                Amounts: perMember ? g.Select(d => d.Amount).ToList() : new List<int> { Numbers.Sum(g, d => d.Amount) })).ToList(); // 0.3.37: the damage dealt (603.2g)
         if (recips.Count == 0) return;
         // ---- self: the recipient's own abilities
         foreach (var (rid, seqs, amts) in recips)

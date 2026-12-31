@@ -80,7 +80,7 @@ internal static class Batch7bAmounts
         switch (a.GetProperty("kind").GetString())
         {
             case "countersOn": // "for each charge counter on ~"
-                return Off(Ablation.CountersUnread) ? 0 : times * NamedCounters.CountOf(src, a.GetProperty("counter").GetString()!);
+                return Off(Ablation.CountersUnread) ? 0 : Numbers.Times(times, NamedCounters.CountOf(src, a.GetProperty("counter").GetString()!));
             case "attachedTo": // "for each Aura and Equipment attached to it" (301.5, 303.4), whoever controls it
                 {
                     var sel = EffectHooks.ParseSelectorCached(a.GetProperty("of").GetRawText());
@@ -89,7 +89,7 @@ internal static class Batch7bAmounts
                     foreach (var id in state.Battlefield)
                         if (state.Objects.TryGetValue(id, out var o) && EffectHooks.HostOf(o, state)?.Id == affected.Id
                             && (Off(Ablation.AnyAttachment) || Selectors.Matches(sel, Amounts.PermanentCandidate(o, state, cards, colors: false), ctx))) n++;
-                    return times * n;
+                    return Numbers.Times(times, n);
                 }
             case "sharesType": // "for each other creature you control that shares a creature type with it" (205.3m)
                 {
@@ -101,9 +101,9 @@ internal static class Batch7bAmounts
                     {
                         if (o.Id == affected.Id && !Off(Ablation.CountsItself)) continue;
                         int shared = Changeling.Shares(CreatureTypes(o, state, cards), mine);
-                        n += Off(Ablation.OncePerType) ? shared : Math.Min(1, shared);
+                        n = Numbers.Add(n, Off(Ablation.OncePerType) ? shared : Math.Min(1, shared));
                     }
-                    return times * n;
+                    return Numbers.Times(times, n);
                 }
             default: return null;
         }

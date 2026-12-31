@@ -71,7 +71,7 @@ public sealed partial class GameEngine
     {
         if (old.Zone != Zone.Stack || entering.Zone != Zone.Battlefield) return entering;
         foreach (var s in State.Stack)
-            if (s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id && s.Choices?.EntersWith is { } c) return NamedCounters.Set(entering, c, NamedCounters.CountOf(entering, c) + 1);
+            if (s.Kind == StackItemKind.Spell && s.SourceObjectId == old.Id && s.Choices?.EntersWith is { } c) return NamedCounters.Set(entering, c, Numbers.Add(NamedCounters.CountOf(entering, c), 1));
         return entering;
     }
 

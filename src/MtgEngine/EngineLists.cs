@@ -112,7 +112,7 @@ public sealed partial class GameEngine
                     // on the battlefield if it left (the logged move's last-known information).
                     int? who = TargetControllerNow(run);
                     if (who is not int p || !State.Players[p].IsAlive) { result = RunTail(next, null); return true; }
-                    result = GainLifeNPausable(p, State.Players[p].Life + e.Value, next); return true;
+                    result = GainLifeNPausable(p, Numbers.Add(State.Players[p].Life, e.Value), next); return true;
                 }
         }
         return false;

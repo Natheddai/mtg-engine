@@ -113,7 +113,7 @@ public static class Costs
     public static ManaCost CommanderTax(GameState state, int caster, int key)
     {
         int casts = state.Players[caster].CommanderCasts?.FirstOrDefault(c => c.Key == key)?.Casts ?? 0;
-        return ManaCost.Zero with { Generic = 2 * casts };
+        return ManaCost.Zero with { Generic = Numbers.Times(2, casts) };
     }
 
     /// <summary>Total cost for <paramref name="player"/> to activate ability <paramref name="ab"/> of object
@@ -186,24 +186,24 @@ public static class Costs
 
     /// <summary>107.3a, 601.2f (D96): the cost once X is chosen: every {X} is that much generic mana. The one place {X} becomes mana; every total this
     /// class returns has none left.</summary>
-    private static ManaCost AtX(ManaCost c, int x) => c.X == 0 ? c : c with { Generic = c.Generic + x * c.X, X = 0 };
+    private static ManaCost AtX(ManaCost c, int x) => c.X == 0 ? c : c with { Generic = Numbers.Add(c.Generic, Numbers.Times(x, c.X)), X = 0 };
 
     /// <summary>202.3e, 107.3g: a spell's mana value on the stack: each {X} counts the number chosen for it. Everywhere else X is 0.</summary>
-    internal static int ManaValueOnStack(CardDefinition def, int? x) => def.Cost is not { } c ? 0 : c.Total + c.X * (TestStackXIgnored ? 0 : x ?? 0);
+    internal static int ManaValueOnStack(CardDefinition def, int? x) => def.Cost is not { } c ? 0 : Numbers.Add(c.Total, Numbers.Times(c.X, TestStackXIgnored ? 0 : x ?? 0));
     /// <summary>TEST-ONLY ablation (XCostTests): a spell on the stack counts X as 0.</summary>
     internal static bool TestStackXIgnored;
 
-    internal static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n,
-        a.Hybrid == null || n <= 0 ? null : string.Concat(Enumerable.Repeat(a.Hybrid, n)), a.X * n);
+    internal static ManaCost Times(ManaCost a, int n) => new(Numbers.Times(a.White, n), Numbers.Times(a.Blue, n), Numbers.Times(a.Black, n), Numbers.Times(a.Red, n), Numbers.Times(a.Green, n), Numbers.Times(a.Colorless, n), Numbers.Times(a.Generic, n),
+        a.Hybrid == null || n <= 0 ? null : string.Concat(Enumerable.Repeat(a.Hybrid, n)), Numbers.Times(a.X, n));
 
     /// <summary>601.2f with INT-14's order: + increases, - reductions (118.7a: generic only), floor each component at {0}.</summary>
     internal static ManaCost Modified(ManaCost baseCost, IReadOnlyList<ManaCost> increases, IReadOnlyList<ManaCost> reductions)
     {
-        int reduceGeneric = reductions.Sum(r => r.Generic);
+        int reduceGeneric = Numbers.Sum(reductions, r => r.Generic);
         ManaCost Inc(ManaCost c) => increases.Aggregate(c, Add);
         ManaCost Red(ManaCost c)
         {
-            int g = c.Generic - reduceGeneric;
+            int g = Numbers.Subtract(c.Generic, reduceGeneric);
             if ((TestAblation & Ablation.NoFloor) == 0) g = Math.Max(0, g);
             return c with { Generic = g };
         }
@@ -228,7 +228,7 @@ public static class Costs
     }
 
     internal static ManaCost Add(ManaCost a, ManaCost b) => new(
-        a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red,
-        a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic,
-        a.Hybrid == null ? b.Hybrid : b.Hybrid == null ? a.Hybrid : a.Hybrid + b.Hybrid, a.X + b.X); // 0.3.38: hybrid symbols kept, written order
+        Numbers.Add(a.White, b.White), Numbers.Add(a.Blue, b.Blue), Numbers.Add(a.Black, b.Black), Numbers.Add(a.Red, b.Red),
+        Numbers.Add(a.Green, b.Green), Numbers.Add(a.Colorless, b.Colorless), Numbers.Add(a.Generic, b.Generic),
+        a.Hybrid == null ? b.Hybrid : b.Hybrid == null ? a.Hybrid : a.Hybrid + b.Hybrid, Numbers.Add(a.X, b.X)); // 0.3.38: hybrid symbols kept, written order
 }

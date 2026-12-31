@@ -629,7 +629,7 @@ public sealed partial class GameEngine
             for (int k = combatFrom; k < _log.Count; k++)
             {
                 var nx = EventApplier.Apply(w, _log[k]);
-                for (int i = 0; i < gainedBy.Length; i++) if (nx.Players[i].Life > w.Players[i].Life) gainedBy[i] += nx.Players[i].Life - w.Players[i].Life;
+                for (int i = 0; i < gainedBy.Length; i++) if (nx.Players[i].Life > w.Players[i].Life) gainedBy[i] = Numbers.Add(gainedBy[i], Numbers.Subtract(nx.Players[i].Life, w.Players[i].Life));
                 w = nx;
             }
         }
@@ -640,7 +640,7 @@ public sealed partial class GameEngine
             for (int k = combatFrom; k < _log.Count; k++)
                 switch (_log[k])
                 {
-                    case DamageDealtEvent dd when dd.RecipientPlayerIndex == ps.Index && dd.IsCombat: combatTaken += dd.Amount; break;
+                    case DamageDealtEvent dd when dd.RecipientPlayerIndex == ps.Index && dd.IsCombat: combatTaken = Numbers.Add(combatTaken, dd.Amount); break;
                     case PlayerLostEvent pl when pl.PlayerIndex == ps.Index: lose = true; reason = pl.Reason; break;
                 }
             for (int k = run.Prefix; k < combatFrom; k++)

@@ -137,7 +137,7 @@ public sealed partial class GameEngine
     {
         if (!Cards.AnySaga || State.Step != TurnStep.Main1) return;
         var had = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && Ctl(o) == State.ActivePlayer && FinalChapterOf(o) != null).Select(id => (Id: id, Lore: LoreOn(id))).ToList();
-        var puts = had.Select(h => (h.Id, h.Lore, Append(NamedCounters.Changed(State.Objects[h.Id], Sagas.Counter, h.Lore + 1)).Seq)).ToList();
+        var puts = had.Select(h => (h.Id, h.Lore, Append(NamedCounters.Changed(State.Objects[h.Id], Sagas.Counter, Numbers.Add(h.Lore, 1))).Seq)).ToList();
         foreach (var (id, before, seq) in puts) DetectChapters(id, before, seq);
     }
 

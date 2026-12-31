@@ -242,7 +242,7 @@ public sealed partial class GameEngine
     private string ProposedFor(int seat, GameEvent proposed) => proposed switch
     {
         CardDrawnEvent dw => $"{State.Players[dw.PlayerIndex].Name} would draw a card",
-        LifeChangedEvent lf => $"{State.Players[lf.PlayerIndex].Name} would {(lf.NewLife >= State.Players[lf.PlayerIndex].Life ? "gain" : "lose")} {Math.Abs(lf.NewLife - State.Players[lf.PlayerIndex].Life)} life",
+        LifeChangedEvent lf => $"{State.Players[lf.PlayerIndex].Name} would {(lf.NewLife >= State.Players[lf.PlayerIndex].Life ? "gain" : "lose")} {Math.Abs(Numbers.Subtract(lf.NewLife, State.Players[lf.PlayerIndex].Life))} life",
         DamageDealtEvent dd => $"{NameFor(seat, dd.SourceObjectId)} would deal {dd.Amount} damage to {(dd.RecipientPlayerIndex is int p ? State.Players[p].Name : dd.RecipientObjectId is int o ? NameFor(seat, o) : "something")}",
         ObjectMovedZoneEvent mv when mv.NewObject.Zone == Zone.Battlefield => $"{NameFor(seat, mv.OldObjectId)} would enter",
         ObjectMovedZoneEvent mv when mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard => $"{NameFor(seat, mv.OldObjectId)} would {(mv.LastKnown.Types?.Contains("Creature") == true ? "die" : "be put into a graveyard")}",

@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.85: a spell or ability that only restricted mana can pay for is offered (no schema change)
+## [Unreleased] — 0.3.86: very large numbers stop at one billion instead of turning negative (no schema change)
+- Life, damage, counters, power and toughness, mana, computed amounts: `reports/2026-12-31-59b81c8.md`.
+
+## 0.3.85: a spell or ability that only restricted mana can pay for is offered (no schema change)
 - Haven of the Spirit Dragon, Fíli and Kíli: `reports/2026-12-28-441f2d6.md`.
 
 ## 0.3.84: a search with nothing to find still asks its searcher (no schema change)

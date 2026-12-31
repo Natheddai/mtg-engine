@@ -530,7 +530,7 @@ public static class EventApplier
             DecisionLoggedEvent e => s,
             BlockAllRequirementCreatedEvent e => s with { BlockAllRequirements = (s.BlockAllRequirements ?? ImmutableList<BlockAllRequirement>.Empty).Add(new BlockAllRequirement(e.AttackerId, e.Player)) },
             PlayerHexproofEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HexproofThisTurn = e.On }) },
-            AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = s.Players[e.PlayerIndex].ExtraLandsThisTurn + e.Count }) },
+            AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = Numbers.Add(s.Players[e.PlayerIndex].ExtraLandsThisTurn, e.Count) }) },
             PlayerCounterChangedEvent { Kind: "poison" } e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { PoisonCounters = e.NewCount }) },
             EnduringStoryEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HasEnduringStory = true }) },
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
@@ -1312,14 +1312,14 @@ public static class EventApplier
         {
             if (!objs.TryGetValue(e.RecipientObjectId.Value, out var o))
                 throw new InvalidOperationException($"Damage: recipient {e.RecipientObjectId} missing.");
-            if (!e.Unmarked) o = o with { Damage = o.Damage + e.Amount, DeathtouchDamage = o.DeathtouchDamage || (e.Deathtouch && e.Amount > 0) };
-            if (e.LoyaltyLost is int lost) o = NamedCounters.Set(o, Planeswalkers.Counter, NamedCounters.CountOf(o, Planeswalkers.Counter) - lost); // D107: as the event states
+            if (!e.Unmarked) o = o with { Damage = Numbers.Add(o.Damage, e.Amount), DeathtouchDamage = o.DeathtouchDamage || (e.Deathtouch && e.Amount > 0) };
+            if (e.LoyaltyLost is int lost) o = NamedCounters.Set(o, Planeswalkers.Counter, Numbers.Subtract(NamedCounters.CountOf(o, Planeswalkers.Counter), lost)); // D107: as the event states
             objs = objs.SetItem(e.RecipientObjectId.Value, o);
         }
         else if (e.RecipientPlayerIndex.HasValue)
         {
             var pl = players[e.RecipientPlayerIndex.Value];
-            pl = pl with { Life = pl.Life - (e.LifeLoss ?? e.Amount) }; // 0.3.42 (120.4c): a result-stage change (Worship)
+            pl = pl with { Life = Numbers.Subtract(pl.Life, e.LifeLoss ?? e.Amount) }; // 0.3.42 (120.4c): a result-stage change (Worship)
             if (e.CommanderKey is int key && e.Amount > 0) // CZ (903.10a): add what the event states
                 pl = pl with { CommanderDamage = CommanderFolds.AddDamage(pl.CommanderDamage, key, e.Amount) };
             players = players.SetItem(e.RecipientPlayerIndex.Value, pl);
@@ -1327,7 +1327,7 @@ public static class EventApplier
         if (e.LifeGained != 0)
         {
             var c = players[e.SourceController];
-            players = players.SetItem(e.SourceController, c with { Life = c.Life + e.LifeGained });
+            players = players.SetItem(e.SourceController, c with { Life = Numbers.Add(c.Life, e.LifeGained) });
         }
         return s with { Objects = objs, Players = players };
     }
@@ -1512,6 +1512,6 @@ internal static class CommanderFolds
     {
         var l = list ?? ImmutableList<CommanderDamageTaken>.Empty;
         int i = l.FindIndex(c => c.Key == key);
-        return i < 0 ? l.Add(new CommanderDamageTaken(key, amount)) : l.SetItem(i, l[i] with { Amount = l[i].Amount + amount });
+        return i < 0 ? l.Add(new CommanderDamageTaken(key, amount)) : l.SetItem(i, l[i] with { Amount = Numbers.Add(l[i].Amount, amount) });
     }
 }

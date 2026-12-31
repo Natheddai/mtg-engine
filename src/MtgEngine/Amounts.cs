@@ -70,8 +70,8 @@ public static class Amounts
     /// <summary>D116: the same before 107.1b: a number that is added to another may be negative.</summary>
     internal static int Unfloored(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards) => a.Kind switch
         {
-            "count" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Count() * a.Times,
-            "total" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Sum(o => StatOf(o, a.Stat!, state, cards)),
+            "count" => Numbers.Times(Matching(a.Of!, c.SourceId, c.Controller, state, cards).Count(), a.Times),
+            "total" => Numbers.Sum(Matching(a.Of!, c.SourceId, c.Controller, state, cards), o => StatOf(o, a.Stat!, state, cards)),
             "greatest" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => (int?)StatOf(o, a.Stat!, state, cards)).Max() ?? 0,
             Sagas.WhoControl => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => EffectHooks.DerivedController(o, state, cards)).Distinct().Count(p => p != c.Controller && state.Players[p].IsAlive), // D118
             "statOf" => Referenced(a, c, state, cards),
@@ -80,7 +80,7 @@ public static class Amounts
     };
 
     /// <summary>107.3a (D96): X, "X plus N", "N times X", from the number chosen, never from the card or the mana spent. No number is a loader bug.</summary>
-    internal static int OfX(ComputedAmount a, int? x) => (x ?? throw new InvalidOperationException("amount X without a chosen X (the loader refuses it)")) * a.Times + a.Plus;
+    internal static int OfX(ComputedAmount a, int? x) => Numbers.Add(Numbers.Times(x ?? throw new InvalidOperationException("amount X without a chosen X (the loader refuses it)"), a.Times), a.Plus);
 
     /// <summary>D57: a counted cost amount — `per` (count) and `totalManaValue` (the total mana value) — through the same reader.</summary>
     internal static int Count(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)

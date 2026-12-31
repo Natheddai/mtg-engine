@@ -22,9 +22,9 @@ public sealed partial class GameEngine
     {
         if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
         var rng = State.Rng;
-        int extra = ExtraDiceOf(player);
-        var results = ImmutableArray.CreateBuilder<int>(count + extra);
-        for (int i = 0; i < count + extra; i++)
+        int extra = ExtraDiceOf(player), all = Numbers.Add(count, extra);
+        var results = ImmutableArray.CreateBuilder<int>(all);
+        for (int i = 0; i < all; i++)
         {
             var (v, next) = rng.NextInt(sides);
             rng = next;
@@ -50,7 +50,7 @@ public sealed partial class GameEngine
         int n = 0;
         foreach (var id in State.Battlefield)
             if (State.Objects.TryGetValue(id, out var o) && Ctl(o) == player)
-                foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards)) if (rs.Node == WholeStatics.ExtraDice) n += rs.N;
+                foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards)) if (rs.Node == WholeStatics.ExtraDice) n = Numbers.Add(n, rs.N);
         return n;
     }
 

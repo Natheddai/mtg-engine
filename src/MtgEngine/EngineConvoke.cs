@@ -72,7 +72,7 @@ public sealed partial class GameEngine
         {
             if (pays is { } c ? hs[i].First.ForColor(c) == 0 && hs[i].Second.ForColor(c) == 0 : hs[i].First.Generic == 0) continue;
             string rest = string.Concat(hs.Where((_, k) => k != i).Select(h => "{" + h.Symbol + "}"));
-            yield return cost with { Hybrid = rest == "" ? null : rest, Generic = cost.Generic + (pays == null ? hs[i].First.Generic - 1 : 0) };
+            yield return cost with { Hybrid = rest == "" ? null : rest, Generic = Numbers.Add(cost.Generic, pays == null ? hs[i].First.Generic - 1 : 0) };
         }
     }
 

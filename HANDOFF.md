@@ -4,13 +4,14 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.85, `PlayerApi` 1.36.0, `dist/` at 0.3.85. Last decision: D119.
+- Engine 0.3.86, `PlayerApi` 1.36.0, `dist/` at 0.3.86. Last decision: D120.
 - DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
 - Random-game pool: next free seeds % 64 == 62; a slice adds its files' prefix to `ShapeFilePrefixes`.
 - 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.
 - 0.3.85 plans restricted mana sources (Haven, Fíli and Kíli); Crucible's storage mana still isn't counted.
+- 0.3.86 holds game numbers at one billion (`Numbers`): new sums and products go through it.
 - Play's next re-pin needs no new answer (every request and view field: `docs/PLAYER_API.md`).
 - Finding: 128 previews per bot decision miss the 1 s p95 target.
 
@@ -20,6 +21,7 @@ Walkthrough and go-ahead before code:
 - **O-14** damage-emitting edge. **O-15** counter-amount modifiers. **O-17** self-entry order after a redirect.
 - **O-18** clone `plusCounters` arrive after entry (122.6).
 - **O-2** old damage-assignment order (510.1c-d). **O-7** layer 2/4 recheck after 613.8a. **O-34** 704.5h kept until cleanup.
+- **O-87** three or more life-gain doublers: the spell never finishes resolving (report 2026-12-31).
 Gaps and limits:
 - **O-21** search another player's library. **O-27** computed amounts left. **O-28** multi-block and graveyard triggers.
 - **O-29** `sacrifice` effects. **O-30** two triggered targets. **O-32** dice. **O-33** shared static condition gate.

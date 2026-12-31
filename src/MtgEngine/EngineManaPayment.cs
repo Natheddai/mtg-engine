@@ -164,11 +164,11 @@ public sealed partial class GameEngine
     {
         int helpers = sources.Count(s => s.Taps != null);
         sources = sources.Where(s => !s.Variants.IsEmpty).ToList();
-        int most = sources.Sum(s => s.Variants.Max(v => v.Produced.Total));
+        int most = Numbers.Sum(sources, s => s.Variants.Max(v => v.Produced.Total));
         string poolPart = pool.Total == 0 ? "your pool is empty" : $"your pool has {PoolSymbols(pool)}";
         string src = sources.Count == 1 ? "the 1 mana source the engine can use" : $"the {sources.Count} mana sources the engine can use";
         string srcPart = sources.Count == 0 ? "you have no untapped mana source the engine can use"
-            : pool.Total + most >= cost.Total ? $"{src} can't make the colours it needs"
+            : pool.ExactTotal + most >= cost.ExactTotal ? $"{src} can't make the colours it needs"
             : $"{src} {(sources.Count == 1 ? "makes" : "make")} at most {most} more mana";
         if (helpers > 0) srcPart += $"; tapping your untapped permanents ({helpers} can help pay) isn't enough either";
         return $"Can't {what}: it costs {cost}, {poolPart}, and {srcPart}. If you have another way to make mana, make it first.";
@@ -183,14 +183,20 @@ public sealed partial class GameEngine
         _ => $"object {t.Id}",
     }));
 
+    private const int MostSymbolsShown = 100;
+
     /// <summary>A pool as mana symbols ("{W}{W}{G}"), restricted mana included in its colour.</summary>
     private static string PoolSymbols(ManaPool p)
     {
         var sb = new System.Text.StringBuilder();
-        void Add(string sym, int n) { for (int i = 0; i < n; i++) sb.Append('{').Append(sym).Append('}'); }
-        int T(ManaColor c) => p.Tagged.IsDefaultOrEmpty ? 0 : p.Tagged.Where(x => x.Color == c).Sum(x => x.Count);
-        Add("W", p.White + T(ManaColor.White)); Add("U", p.Blue + T(ManaColor.Blue)); Add("B", p.Black + T(ManaColor.Black));
-        Add("R", p.Red + T(ManaColor.Red)); Add("G", p.Green + T(ManaColor.Green)); Add("C", p.Colorless + T(ManaColor.Colorless));
+        void Add(string sym, int n)
+        {
+            if (n > MostSymbolsShown) { sb.Append(n).Append(" × {").Append(sym).Append('}'); return; } // D120: a billion symbols are no message
+            for (int i = 0; i < n; i++) sb.Append('{').Append(sym).Append('}');
+        }
+        int T(ManaColor c) => p.Tagged.IsDefaultOrEmpty ? 0 : Numbers.Sum(p.Tagged.Where(x => x.Color == c), x => x.Count);
+        Add("W", Numbers.Add(p.White, T(ManaColor.White))); Add("U", Numbers.Add(p.Blue, T(ManaColor.Blue))); Add("B", Numbers.Add(p.Black, T(ManaColor.Black)));
+        Add("R", Numbers.Add(p.Red, T(ManaColor.Red))); Add("G", Numbers.Add(p.Green, T(ManaColor.Green))); Add("C", Numbers.Add(p.Colorless, T(ManaColor.Colorless)));
         return sb.ToString();
     }
 
