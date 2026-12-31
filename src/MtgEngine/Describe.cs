@@ -203,6 +203,26 @@ public static class Describe
             : ReplacementSentence(def, r, db);
     internal static string? EffectText(AbilityEffect e, string name, CardDatabase? db, string? targetSpec) => EffectClause(e, name, db, targetSpec, "object");
     internal static string ColorName(string letter) => ColorWord(letter);
+    internal static bool IsColorLetter(string s) => s is "W" or "U" or "B" or "R" or "G";
+    internal static string AnyOf(List<string> nouns) => OrList(nouns);
+    /// <summary>D121: one effect of a list as the question "you may ...", or null where it has no template.</summary>
+    internal static string? MayText(AbilityEffect e, string name, CardDatabase? db)
+        => EffectClause(e with { Optional = false }, name, db, null, "object") is not { } c || c.Contains(Marker, StringComparison.Ordinal) ? null : c.StartsWith("you may ", StringComparison.Ordinal) ? c : MayClause(c, name);
+    internal static string ManaText(ManaColor c) => ManaLetter(c);
+    /// <summary>D121: what a chosen target's word and quality name, without "target": "creature you control", "legendary creature you control", "creature, planeswalker or player".</summary>
+    internal static string TargetNoun(string word, string? quality)
+    {
+        if (word == "targetPermanent" && quality != null) return Bare(TargetPhrase(quality));
+        if (word == "targetCreatureYouControl" && quality != null) return Noun(Creature(ParseSelector(quality)) with { Controller = "you" }, false);
+        return word switch
+        {
+            "targetAny" => "creature, planeswalker or player", "targetPlayer" => "player", "targetOpponent" => "opponent", "targetSpell" => "spell on the stack",
+            "targetArtifact" => "artifact", "targetEnchantment" => "enchantment",
+            _ => SubjectOf(word, null, "", null, quality).Word is { } w ? Bare(w) : "legal target",
+        };
+        static Selector Creature(Selector s) => L(s.Types).IsEmpty && L(s.AnyTypes).IsEmpty && L(s.AnyOf).IsEmpty ? s with { Types = ImmutableArray.Create("Creature") } : s;
+        static string Bare(string phrase) => phrase.StartsWith("another target ", StringComparison.Ordinal) ? "other " + phrase["another target ".Length..] : phrase.StartsWith("target ", StringComparison.Ordinal) ? phrase["target ".Length..] : phrase;
+    }
 
     /// <summary>0.3.39: a granted activated ability's text (113.10), the same function as a printed one, with "this creature" as
     /// its source's name.</summary>

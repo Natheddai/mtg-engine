@@ -331,7 +331,11 @@ public sealed record LibraryLookRequest(int RequestId, int PlayerIndex, int Sour
 /// <summary>E8b (608.2d; 105.4, 205.3m): a colour or a creature type chosen as an effect of stack item SourceStackId is reached. WordKind:
 /// color | creatureType; Options: every legal answer. The ability's controller answers with a ChooseWordResponse; it can't be declined.</summary>
 public sealed record ChooseWordRequest(int RequestId, int PlayerIndex, int SourceStackId, string WordKind, ImmutableArray<string> Options, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "ChooseWord");
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseWord")
+{
+    /// <summary>1.37.0 (D121): the card whose effect asks. Null on a request from an older log.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DefinitionId { get; init; }
+}
 
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is

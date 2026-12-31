@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.36.0)
+# Player surface (`PlayerApi` 1.37.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -75,7 +75,8 @@ with `LibraryLookResponse.Destination`; `ChooseCopyTargetsRequest.Count`; `Stack
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
-for display and uses the same sentence as the menu (a triggered ability keeps its name).
+for display and uses the same sentence as the menu. **Since 1.37.0** (§4zf) a triggered ability's is a sentence too, and the
+`Description` of a target, "you may" or ordering question holds plain words only, so showing one by mistake does no harm.
 
 **Who it is for:** a *player program* (a bot in `mtg-play`, or later a UI) that plays one seat, and the *runner* that
 hosts a game and hands each seat its handle. The engine cannot stop code in the same process from using reflection, so
@@ -112,6 +113,7 @@ every listed member's shape and meaning unchanged is a **patch**. Only the membe
 | `PlayerSeat.Pending() → DecisionRequest?` | The pending request if it is for this seat, else `null`. | Fix for A-1. |
 | `PlayerSeat.Submit(DecisionResponse) → SubmitResult` | Answer this seat's request. A response whose `PlayerIndex` is not this seat is rejected, whatever it says; so is any response while no request is pending for this seat. | `SubmitDecision` checks only the seat the response claims. |
 | `PlayerSeat.CardFacts(string definitionId) → CardFactsView?` | A card's printed facts, only for cards this seat may know (section 2a). | Bots need costs, types and P/T of what they see. |
+| `PlayerSeat.PublicChoices(int after = -1)` (1.37.0) | The choices and rolls every player may know, oldest first (§4zf). | So a page can say what was chosen. |
 | every `DecisionRequest` / `DecisionResponse` record in `Decisions.cs`, and the records they carry (`AvailableAction`, `ManaStep`, `TargetOption`, `Target`, `ManaAllocation`, `AttackerOption`, `AttackerInfo`, `BlockerOption`, `AttackAssignment`, `BlockAssignment`) | The decision protocol: each request lists every legal answer; the program picks one. | Already shaped for this. |
 | `AvailableAction.Payable`, `.Affordable`, `.ManaPlan`; `ManaStep` | Section 4. | So no program re-derives costs. |
 | `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today; a cost question, §4i, or X, §4m, may come first). | So a bot needn't guess either from the card. |
@@ -204,7 +206,7 @@ public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
     int? SourceObjectId,                 // the source if it is still a public object; null if it left to a hidden zone
     ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
-    string? Description)                 // a triggered ability's name / the activated ability's sentence; null for a spell
+    string? Description)                 // the ability's sentence, a triggered one's with what set it off (§4zf); null for a spell without modes, X or a gift
 { int? X; int? ManaValue; }              // 1.18.0, §4m
 ```
 
@@ -698,6 +700,49 @@ No new request.
 - The permanent's controller casts it with the ordinary `CastSpell` of the priority request, by the copy's id, when they could cast a spell of its type and can pay. It is offered to nobody else. The targets come as the usual `TargetSelectionRequest`.
 - **`CardFactsView.PrepareId`** and **`PrepareTargetsRequired`**: the definition of a card's prepare spell and its number of targets.
 - The events `prepared` and `unprepared` are public. When the permanent leaves, the copy is gone in the same event; there is no event of its own.
+
+## 4zf. What happened, why not, and what was chosen (1.37.0; D121)
+Engine 0.3.87, ruling ENGINE-2026-12-31-player-facing-facts. No new request, and no answer changes. All additive, except that
+some display text reads differently (never promised, §9).
+
+**A triggered ability's line** (`StackItemView.Description`): what set it off, then the card's own sentence: "Giant Spider died.
+Whenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature."
+(603.2). It stays the same after its source has left (113.7a), and a copy of a triggered ability has the line of the one it copies.
+Where the rules say nothing set it off, the sentence stands alone. A card a player may not know is "a hidden card". The same words
+head `AbilityTargetsRequest.Sentence` of a trigger, a trigger's "you may" (`OptionalEffectRequest.Description`), and the reason a trigger was
+dropped. The engine's internal trigger names stay in the log and in `StackItem.TriggerName`, which are not on the surface.
+A program that matched a "you may" by its `Description` ("... ETB: you may (603.5).") must match by `SourceStackId`'s card instead.
+
+**`PlayerView.NoTargets`** (`NoTargetView`: `ObjectId`, `DefinitionId`, `AbilityIndex`, `Reason`, `Sentence`): while this seat has a
+priority request, the spells in its hand and command zone and the abilities of its permanents (and of cards in its hand) that have no legal
+target (601.2c, 602.2b). `AbilityIndex` is null for a spell; `DefinitionId` names the Adventure for an Adventure; `Sentence` is the ability's text.
+`Reason` names each thing that would be a target but for shroud (702.18a), hexproof (702.11b-c) or protection (702.16b), "Frodo, Determined
+Hero would be a target, but has shroud.", at most three and then how many more; otherwise what is missing, "There is no creature you
+control to target." It is about targets only: an ability that also can't be paid for or used now may be listed too. What is on offer
+(`Available`) is as before, and nothing on it is listed. Null: nothing to say. Only the seat itself gets it.
+
+**`PlayerSeat.PublicChoices(after)`** (`PublicChoice`: `Seq`, `Player`, `Card`, `DefinitionId`, `ObjectId`, `Kind`, `Chosen`, `Text`): every public
+choice since the one numbered `after`, oldest first, the same for every seat. `Kind`:
+| `Kind` | `Chosen` | when it is told |
+|---|---|---|
+| `mode` | the mode's text | as the spell or ability is put on the stack (700.2), one entry a mode |
+| `number` | the number for {X} | the same; for "you may pay {X}" as it is answered |
+| `player` | the opponent's name | the same (a promised gift) |
+| `color`, `creatureType` | a letter; the type | as it is chosen, as a permanent enters (614.1c) or while something resolves (608.2d) |
+| `word`, `riot` | the word; the counter or haste | as the permanent enters |
+| `mana` | the mana, "{R}{R}" | as a mana ability or effect asks which colour. A colour picked inside a payment (`ManaSourcesRequest`) is not told |
+| `dice` | the kept results, with what was added | as it is rolled (706) |
+
+`Text` is the whole as a sentence ("Alice chose red for Brave the Elements."). Keep the last `Seq` shown and pass it next time. Nothing
+chosen among hidden cards is ever in it: a search, a look at a library, a scry, a discard, an order of cards; nor a choice of a cast that was
+taken back. No card asks for a card name yet; when one does, its word comes through the same request and the same list.
+
+**`PlayerView.ChosenEffects`** (`ChosenEffectView`: `Card`, `DefinitionId`, `Controller`, `Kind`, `Chosen`, `Affected`, `Until`, `Text`): the effects still
+going on that depend on a colour or creature type chosen as they were made (611.2c): Brave the Elements and the creatures it covers, Prismatic
+Strands with `Affected` empty (it is about damage). It leaves the view when the effect ends, or when nothing it applied to is left.
+What a permanent chose as it entered stays in `PermanentView.Chosen`. A bonus counted from a die or from X shows in `Power` and `Toughness`.
+
+New record fields: `ChooseWordRequest.DefinitionId`, the card that asks. `NoTargets` and `ChosenEffects` are left out of the JSON when null.
 
 ## 5. Runner checks without `State`
 ```csharp

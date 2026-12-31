@@ -324,7 +324,7 @@ public sealed partial class GameEngine
         {
             // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
             // the payer's sources can't pay is refused at its choice (SubmitAbilityTargets), as a spell's is (D75), and cancel backs out.
-            Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
+            Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: its activated ability (602.2b).",
                 (TestMpAblation & MpAblation.PoolOnlyTargets) != 0 ? AbilityTargetOptions(o.Id, def, ab, a.Player) : LegalTargetOptions(AbilityAsSpell(def, ab, o.Id), a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true, Min = ab.NeedsTarget ? null : 0, Max = ab.NeedsTarget ? null : 1 };
             return SubmitResult.Success();
         }
@@ -622,7 +622,7 @@ public sealed partial class GameEngine
             if (chooser < 0 || !State.Players[chooser].IsAlive || !OptionalPossible(run, e)) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
             if ((TestOptionalAblation & OptionalAblation.NeverAsk) == 0)
             {
-                AskOptional(chooser, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may {(e.Effect == CardEffect.PayMana && e.Word == PayX ? "pay {X}; X is asked next " : "")}(effect {i + 1}, 603.5).", run, final);
+                AskOptional(chooser, run.StackId, i, $"{Cards.Get(run.DefId).Name}: {(e.Effect == CardEffect.PayMana && e.Word == PayX ? "you may pay {X}; X is asked next" : Describe.MayText(e, Cards.Get(run.DefId).Name, Cards) ?? "you may use this part of its effect")}.", run, final);
                 return false;
             }
             run = run with { LastOptionalDeclined = false };
@@ -718,7 +718,7 @@ public sealed partial class GameEngine
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority
                 {
-                    int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value, AddedToRoll(run, e));
+                    int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value, AddedToRoll(run, e), run.DefId, run.SourceId);
                     return RunTail(AfterRoll(run, e, rseq, next), null); // 0.3.51 (v0.35, D86): "the result" and a results table
                 }
             case CardEffect.UntapGroup: // 0.3.51 (v0.35, E6b): untap each matching permanent (701.26b), battlefield order
@@ -1017,6 +1017,7 @@ public sealed partial class GameEngine
                     break;
                 }
         }
+        string? chosen = (TestPublicChoiceAblation & PublicChoiceAblation.EffectForgets) != 0 ? null : run.ChosenColor ?? run.ChosenType; // D121: what this resolution chose (608.2d), for the players to see
         string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", CardEffect.RemoveKeyword => "removeKeyword", CardEffect.GrantAbility => "grantAbility", CardEffect.ChangeTypes => "changeTypes", _ => "setController" };
         // 0.3.51 (v0.35): "gains A and B": one layer-6 entry per keyword, each with its own creating event's Seq (as GrantToObject).
         var kws = e.Effect is CardEffect.GrantKeyword or CardEffect.RemoveKeyword && e.Keywords is { Length: > 1 } ks ? ks : ImmutableArray.Create(e.Keyword ?? "");
@@ -1026,7 +1027,7 @@ public sealed partial class GameEngine
             var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, e.GrantFrom ?? run.DefId, node, e.GrantIndex != null ? 0 : e.Power, e.Toughness, e.Word,
                 e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: kws.Length > 1 ? kw : e.Keyword, // one keyword: as before (byte-identical)
                 Origin: "resolution", AffectedIds: ids.ToImmutableOrNull(), ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
-                CreatedTurn: State.TurnNumber, AddSubtypes: e.AddSubtypes, GrantIndex: e.GrantIndex); // the last two: D106
+                CreatedTurn: State.TurnNumber, AddSubtypes: e.AddSubtypes, GrantIndex: e.GrantIndex) { Chosen = chosen, ChosenBy = chosen == null ? 0 : run.Controller }; // the last two: D106; D121
             Append(new ContinuousCreatedEvent(0, entry));
         }
     }

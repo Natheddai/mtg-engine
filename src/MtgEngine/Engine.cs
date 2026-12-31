@@ -2880,6 +2880,7 @@ public sealed partial class GameEngine
     /// Null when targetable. Every target path calls it: spells, activated abilities (equip included), triggered abilities.</summary>
     private string? WhyUntargetable(GameObject o, int controller, IEnumerable<string>? sourceColors)
     {
+        if (_asIfUnprotected) return null; // D121: only WhyNoTarget asks this way
         if ((TestProtectionAblation & ProtectionAblation.IgnoreTargeting) != 0) sourceColors = null;
         if (HasKeyword(o, Keywords.Shroud)) return "has shroud and cannot be the target of spells or abilities (702.18a).";
         if (Ctl(o, StoredCtl.Protection) != controller && HasKeyword(o, Keywords.Hexproof)) // I23
@@ -2926,17 +2927,17 @@ public sealed partial class GameEngine
         if (SandboxDropsTrigger(q)) return true; // D67: a preview leaves out an ability that reads hidden cards or randomness
         if (q.ConditionControlsDef != null && !ControlsDef(q.Controller, q.ConditionControlsDef))
         {
-            Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"its condition no longer holds as it is put on the stack (603.4): {NamedTriggerLine(q.Controller, q)}"));
             return true;
         }
         if (q.RequiresCommander && !ControlsCommander(q.Controller))
         {
-            Append(new TriggerDroppedEvent(0, q.TriggerId, $"controlsCommander failed at placement: {q.TriggerName}"));
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"its condition no longer holds as it is put on the stack (603.4): {NamedTriggerLine(q.Controller, q)}"));
             return true;
         }
         if (q.Condition != null && !TriggerConditionHolds(q.Condition, q.Controller, q.SourceObjectId))
         {
-            Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"its condition no longer holds as it is put on the stack (603.4): {NamedTriggerLine(q.Controller, q)}"));
             return true;
         }
         if (chosen == null && TriggerTargetGroups(q) is { } groups) return PlaceTargetGroups(q, groups, 0, ImmutableArray<Target>.Empty);
@@ -2946,12 +2947,12 @@ public sealed partial class GameEngine
             var opts = TriggerTargetOptions(q.TargetSpec, q.Controller, q.SourceObjectId);
             if (opts.IsEmpty)
             {
-                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
+                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {NamedTriggerLine(q.Controller, q)}"));
                 return true;
             }
             if (opts.Length > 1)
             {
-                Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1, $"Choose the target for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1, $"Choose the target for {TriggerItem(q.Controller, q).SourceName}'s triggered ability (603.3d).", opts, q.TriggerId)
                     { Sentence = TriggerTargetSentence(q) };
                 return false;
             }
@@ -3014,14 +3015,14 @@ public sealed partial class GameEngine
             if (seat is int of) opts = opts.Where(o => TargetSeat(new Target(o.Type, o.Id)) == of).ToImmutableArray(); // E9b
             if (opts.Length < min)
             {
-                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
+                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {NamedTriggerLine(q.Controller, q)}"));
                 return true;
             }
             if (opts.IsEmpty) continue;
             if (opts.Length == min) { chosen = chosen.AddRange(opts.Select(o => new Target(o.Type, o.Id))); continue; }
             int cap = Math.Min(max, opts.Length);
             Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1,
-                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")}{(seat is int sp ? $" player {State.Players[sp].Name} controls" : "")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")}{(seat is int sp ? $" player {State.Players[sp].Name} controls" : "")} for {TriggerItem(q.Controller, q).SourceName}'s triggered ability (603.3d).", opts, q.TriggerId)
                 { Sentence = TriggerTargetSentence(q), Min = min, Max = cap, ForPlayer = seat };
             _groupAsk = new GroupAsk(g, chosen, min, cap);
             return false;
@@ -3766,8 +3767,9 @@ public sealed partial class GameEngine
     /// v06 `target` shorthand table. Null for a spell without a chosen target.</summary>
     /// <summary>TEST-ONLY ablation (0.3.47, Batch6aDestroyTests): a destroy spell's target selector is the creature word whatever its word.</summary>
     internal static bool TestDestroyCreatureOnly;
-    private static Selector? SpellTargetSelector(CardDefinition def) => def.SpellTargetWord is string stw ? Selectors.Shorthand("target", stw) // 0.3.51 (v0.35): an E6b list spell, by its word
-        : Selectors.Shorthand("target", def.Effect switch
+    private static Selector? SpellTargetSelector(CardDefinition def) => Selectors.Shorthand("target", TargetWordOf(def));
+    /// <summary>The target word itself ("targetCreatureYouControl"), or null.</summary>
+    private static string? TargetWordOf(CardDefinition def) => def.SpellTargetWord ?? def.Effect switch // 0.3.51 (v0.35): an E6b list spell, by its word
     {
         CardEffect.DamageAny or CardEffect.LoseLife => def.TargetType switch
         {
@@ -3783,7 +3785,7 @@ public sealed partial class GameEngine
         CardEffect.GrantKeyword => def.TargetType == "creature" ? "targetCreature" : DslVocabulary.TargetArtifactOrCreatureYouControl, // G1: Concerted Care; 0.3.35: target creature
         CardEffect.Pump => "targetCreature", // 0.3.35 (ruling deb93ed-card-pool): "target creature gets +N/+M until end of turn"
         _ => null,
-    });
+    };
 
     /// <summary>0.3.35: the spell's target word as a resolution entry names it (the entry's `Target` is a label; AffectedIds decide).</summary>
     private static string SpellTargetWord(CardDefinition def)

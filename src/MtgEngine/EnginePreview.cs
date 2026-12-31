@@ -176,8 +176,8 @@ public sealed partial class GameEngine
         bool random = q.Effect == CardEffect.RollDice || q.Pump?.Word == "random"
             || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } rl && rl.Any(x => x.Effect == CardEffect.RollDice)); // 0.3.51: the Hammer
         string src = Cards.TryGet(q.DefinitionId, out var d) && d != null ? d.Name : q.DefinitionId;
-        p.Flag(random ? "Random" : "LeftOutHidden", $"{q.TriggerName} of {src} #{q.SourceObjectId} was left out");
-        Append(new TriggerDroppedEvent(0, q.TriggerId, $"left out of the preview: {q.TriggerName}"));
+        p.Flag(random ? "Random" : "LeftOutHidden", $"An ability of {src} #{q.SourceObjectId} was left out: {TriggerItem(p.Seat, q).Text}");
+        Append(new TriggerDroppedEvent(0, q.TriggerId, $"left out of the preview: {NamedTriggerLine(p.Seat, q)}"));
         return true;
     }
 

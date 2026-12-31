@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.86: very large numbers stop at one billion instead of turning negative (no schema change)
+## [Unreleased] — 0.3.87: triggers say what set them off, a missing target says why, public choices are visible (no schema change)
+- `PlayerApi` 1.37.0 (D121): see the report of 0.3.87 in `reports/`.
+
+## 0.3.86: very large numbers stop at one billion instead of turning negative (no schema change)
 - Life, damage, counters, power and toughness, mana, computed amounts: `reports/2026-12-31-59b81c8.md`.
 
 ## 0.3.85: a spell or ability that only restricted mana can pay for is offered (no schema change)
