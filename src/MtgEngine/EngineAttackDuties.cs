@@ -38,7 +38,7 @@ public sealed partial class GameEngine
         for (int i = 0; i < State.Players.Length; i++)
         {
             int p = (State.ActivePlayer + i) % State.Players.Length;
-            if (RollDiceNow(p, e.Sides, 1) is int seq) rolled.Add((p, DiceResultOf(seq)));
+            if (RollDiceNow(p, e.Sides, 1, null, run.DefId, run.SourceId) is int seq) rolled.Add((p, DiceResultOf(seq)));
         }
         int me = run.Controller;
         if (AttackDuties.Off(AttackDuties.Ablation.OwnRollIgnored)) rolled.RemoveAll(r => r.Player == me);

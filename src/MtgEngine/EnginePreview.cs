@@ -74,7 +74,7 @@ public sealed partial class GameEngine
     {
         ["<State>k__BackingField"] = "redacted", ["<Pending>k__BackingField"] = "copied", ["<Cards>k__BackingField"] = "sandbox",
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
-        ["_preview"] = "sandbox", ["_known"] = "fresh",
+        ["_preview"] = "sandbox", ["_known"] = "fresh", ["_noTargets"] = "fresh", ["_asIfUnprotected"] = "fresh", // 0.3.87 (D121): what a view kept, and a mark set and cleared in one call
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_paying"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
@@ -176,8 +176,8 @@ public sealed partial class GameEngine
         bool random = q.Effect == CardEffect.RollDice || q.Pump?.Word == "random"
             || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } rl && rl.Any(x => x.Effect == CardEffect.RollDice)); // 0.3.51: the Hammer
         string src = Cards.TryGet(q.DefinitionId, out var d) && d != null ? d.Name : q.DefinitionId;
-        p.Flag(random ? "Random" : "LeftOutHidden", $"{q.TriggerName} of {src} #{q.SourceObjectId} was left out");
-        Append(new TriggerDroppedEvent(0, q.TriggerId, $"left out of the preview: {q.TriggerName}"));
+        p.Flag(random ? "Random" : "LeftOutHidden", $"An ability of {src} #{q.SourceObjectId} was left out: {TriggerItem(p.Seat, q).Text}");
+        Append(new TriggerDroppedEvent(0, q.TriggerId, $"left out of the preview: {NamedTriggerLine(p.Seat, q)}"));
         return true;
     }
 

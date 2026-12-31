@@ -67,9 +67,9 @@ public sealed partial class GameEngine
         => e.Amount is { } a && (TestE10Ablation & E10Ablation.NoPlannedCount) == 0 ? e with { Value = AmountNow(a.Of is { } of ? a with { Of = BoundToSource(of, sourceId) } : a, controller, sourceId, null, null) } : e;
 
     /// <summary>605.3b: a mana ability used while paying also rolls its dice; what the roll triggers waits for priority (603.3).</summary>
-    private void RollWithMana(int player, ActivatedDef ab)
+    private void RollWithMana(int player, ActivatedDef ab, int source)
     {
-        foreach (var e in ab.Effects.Where(e => e.Effect == CardEffect.RollDice)) RollDiceNow(player, e.Sides, Math.Max(1, e.Value));
+        foreach (var e in ab.Effects.Where(e => e.Effect == CardEffect.RollDice)) RollDiceNow(player, e.Sides, Math.Max(1, e.Value), null, State.Objects.TryGetValue(source, out var o) ? o.DefinitionId : LastKnownFromLog(source)?.DefinitionId, source);
     }
 
     /// <summary>How many permanents match a selector (JSON) whose "you" is <paramref name="you"/>, now (I21).</summary>

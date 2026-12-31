@@ -93,7 +93,7 @@ public sealed partial class GameEngine
         else if (q.FromDelayed && q.Effect is CardEffect.SacrificeMade or CardEffect.ExileMade) return $"{(q.Effect == CardEffect.ExileMade ? "Exile" : "Sacrifice")} {NameFor(q.Controller, q.EffectValue)}."; // D104: tokens are public
         else if (WardCost(q) is { } cost) text = $"Ward {cost}."; // 702.21a
         else if (RiderOf(q, name) is { } rider) text = rider; // 603.7a (D103)
-        else if (q.Pump is { } p && !q.FromDelayed && Describe.EffectText(p, name, Cards, q.TargetSpec) is { } what) text = $"When you do, {what}."; // 603.12
+        else if (q.Pump is { } p && !q.FromDelayed && Describe.EffectText(p, name, Cards, q.TargetSpec is { } spec ? BoundSpec(spec, q.SourceObjectId) : null) is { } what) text = $"When you do, {what}."; // 603.12
         if (!text.Contains(Describe.Marker, StringComparison.Ordinal)) return text;
         string whole = Cards.TryGet(q.DefinitionId, out var d) && d != null ? Describe.Card(d, Cards) : "";
         return whole.Length > 0 ? whole : q.TriggerName; // the whole card rather than nothing
@@ -115,6 +115,7 @@ public sealed partial class GameEngine
     /// <summary>The logged event with this Seq, or null.</summary>
     private GameEvent? EventAt(int seq)
     {
+        if (seq >= 0 && seq < _log.Count && _log[seq].Seq == seq) return _log[seq]; // I16
         for (int k = _log.Count - 1; k >= 0 && _log[k].Seq >= seq; k--) if (_log[k].Seq == seq) return _log[k];
         return null;
     }

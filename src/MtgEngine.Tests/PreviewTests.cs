@@ -817,6 +817,8 @@ public static class PreviewTests
             "PlaneswalkerOutcomes", // D107: from the sandbox's own suffix on, public facts only
             // 0.3.68 (D102): what an ordering question says of its items; in a preview they are null (EngineOrderItems)
             "MayName", "EventAt" /* 0.3.69: TriggerCause and RiderOf read through it */, "TriggerCause", "EntryById",
+            // 0.3.87 (D121): the queued trigger behind an item of the stack, public; in a preview it words that preview's own question, with no cause (as D102). The other two answer the real game's players only
+            "QueuedBehind", "PublicChoicesAfter", "TestLog" /* a writer, test-only */,
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

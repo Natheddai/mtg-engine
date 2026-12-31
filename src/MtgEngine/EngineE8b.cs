@@ -168,7 +168,7 @@ public sealed partial class GameEngine
         if (!State.Players[p].IsAlive) return RunTail(next, null); // INT-11: nobody chooses; later references match nothing
         _effectChoice = new PendingEffectChoice(run, e, next, p);
         Pending = new ChooseWordRequest(NextReq(), p, run.StackId, e.Word, ReplacementEngine.ChooseOptions(e.Word),
-            $"{Cards.Get(run.DefId).Name}: choose a {(e.Word == "color" ? "color" : "creature type")} (608.2d)");
+            $"{Cards.Get(run.DefId).Name}: choose a {(e.Word == "color" ? "color" : "creature type")} (608.2d)") { DefinitionId = run.DefId };
         return false;
     }
 

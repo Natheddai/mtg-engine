@@ -125,6 +125,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D118 | 0.3.81, Sagas | A chapter is a trigger with a number, found where lore counters are put; the number travels to the stack, so 704.5s asks the stack and the queue; an attack tax from an effect is kept with the player |
 | D120 | 0.3.86, numbers held | Game numbers are exact up to one billion either way and held there, at every step: one module (`Numbers`) adds and multiplies them in 64 bits; a departure from the CR, which has no maximum |
 | D119 | 0.3.82, prepared | The mark on the permanent is the id of the copy in exile, so the two can't disagree; the cast is the ordinary cast from exile; unprepared is its own event, right after the cast |
+| D121 | 0.3.87, player-facing facts | Everything a player reads is worked out from the log and the state when it is asked for; internal trigger names stay in the log; public choices are a list of named kinds, so a new kind is hidden until it is added |
 | D114 | 0.3.77, sneak | a way to pay with its own timing; the returned creature is a cost, and what it attacked is noted before it leaves |
 | D100 | 0.3.66, casting while resolving | A cast made during a resolution carries the staged run: a cancel goes back to its question, and the rest of the list rides the cast's own tails; one helper says what can be cast, for the offer and the answer; a gone source's colours are kept in its last known information; identical hybrid symbols are listed once per count |
 | D99 | 0.3.65, play from exile | One permission store and one helper for the offer, the cast and the land play; when a permission ends is decided at each cleanup or end step, never worked out ahead; "those cards" travel in a link of their own; a chosen word filters which abilities exist |
@@ -1404,3 +1405,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (4) **Comparing is exact.** What a pool holds against what a cost asks is compared in 64 bits (`Exact`): held totals would look equal.
   (5) A refused payment's message writes more than 100 mana of a colour as a number, not a symbol each (it ran out of memory, I15).
   Limits: ids, positions and turn or cast counts are not game numbers. Anything done once per unit (creating tokens, drawing, rolling dice) still takes that many steps: 10,000 tokens take about 14 s to create and as long again per pass of priority.
+- 2026-12-31 (0.3.87) — **D121.** *What a player reads: trigger lines, why there is no target, public choices (ruling ENGINE-2026-12-31-player-facing-facts).*
+  (1) **Read, not stored.** A trigger's line, the reasons and the choices are worked out from the log (I7, I8) and the state when a view asks. Events, state and answers stay as they were, with three facts added for the reader and read by no
+  rule: the card a roll was for (`DiceRolledEvent`), the card that asks for a word (`ChooseWordRequest`), and the word an effect was made with (`ContinuousEffectEntry.Chosen`, `ChosenBy`). The last is state, so a replay carries it.
+  (2) **One wording.** The stack line, a trigger's target prompt, its "you may" and its dropped reason use the ordering question's item (D102): the cause, then the card's sentence. `TriggerName` stays in the log only.
+  (3) **Why there is no target** asks the ordinary target list again as if shroud, hexproof and protection weren't there (`_asIfUnprotected`); what it finds is what they stopped. No offer or legality check runs with that set. The list is
+  worked out once per request, for the seat that is asked.
+  (4) **Public choices are a list of kinds.** An answer of any other kind is told to nobody, so a new request is hidden until someone adds it here. Choices of a cast are told from the event that puts it on the stack, never from an answer that
+  can still be cancelled (I15).
+  (5) **Found on the way:** the ordering question's text for a "when you do" trigger whose target is "power less than [the source]'s" (Auron) threw; it now reads the bound spec, as targeting does.
+  Limits: an effect remembers a colour or a creature type, not a die result or X (its size shows them); a colour of mana picked inside a payment isn't told; a trigger dropped for want of a target says why in the log only.

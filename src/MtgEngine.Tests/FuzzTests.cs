@@ -165,6 +165,19 @@ public static partial class FuzzTests
         }
     }
 
+    /// <summary>D121: no line of a triggered ability holds a word of the log, and nothing listed as having no target is on offer (both read as the player asked now reads them).</summary>
+    private static void PlayerFactsHold(GameEngine eng)
+    {
+        if (eng.Pending is not PriorityActionRequest pr) return;
+        if (eng.State.Stack.Any(i => i.Kind == StackItemKind.TriggeredAbility))
+            foreach (var i in eng.State.Stack.Where(i => i.Kind == StackItemKind.TriggeredAbility))
+                if (eng.StackLines(pr.PlayerIndex)[i.StackId] is var line && TriggerLineTests.Internal(line) is { } word) throw new Exception($"the line of {i.TriggerName} says '{word}': {line}");
+        if (eng.State.Stack.IsEmpty && eng.NoTargetsFor(pr.PlayerIndex) is { } none)
+            foreach (var n in none)
+                if (n.Reason.Length < 20 || pr.Available.Any(a => a.CardObjectId == n.ObjectId && a.DefinitionId == n.DefinitionId && (a.Type == PriorityActionType.ActivateAbility ? a.AbilityIndex : (int?)null) == n.AbilityIndex && a.Type != PriorityActionType.PlayLand && a.Type != PriorityActionType.ActivateManaAbility))
+                    throw new Exception($"'{n.Reason}' for {n.DefinitionId}, which is on offer");
+    }
+
     public static void ValidateState(GameEngine eng)
     {
         ValidateStateObserver?.Invoke(eng);
@@ -983,6 +996,7 @@ public static partial class FuzzTests
                 OnStep?.Invoke(seed, eng); // 0.3.32: PlayerSurfaceTests' checks, before the decision (null in the suite's fuzz)
                 RandomDecision(eng, pend, rng, seed, seen);
                 if (steps % 200 == 0) ValidateState(eng);
+                PlayerFactsHold(eng);
             }
             ValidateState(eng);
             if (reach != null) foreach (var e in eng.Log) if (e is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield or Zone.Stack } zm && zm.NewObject.DefinitionId.StartsWith(ShapePrefix, StringComparison.Ordinal))

@@ -237,7 +237,7 @@ public static class SagaTests
     {
         var eng = Table(3, new[] { (0, Rock), (1, Rock), (2, Main), (1, Four), (2, Four), (0, Four) }); int tapped = One(eng, Four, 1), rock = One(eng, Rock, 1), ench = One(eng, Main, 2);
         foreach (int id in new[] { tapped, One(eng, Four, 0) }) eng.TestFact(new ObjectTappedEvent(0, id, true)); int y = Put(eng, 0, Yojimbo); LeaveForced.Until(eng, e => e.Pending is AbilityTargetsRequest); var q = (AbilityTargetsRequest)eng.Pending!;
-        Assert.Equal(string.Join(",", new[] { tapped, rock, ench }.OrderBy(x => x)), string.Join(",", q.Options.Select(o => o.Id).OrderBy(x => x)), "their artifact, enchantment and tapped creature"); Assert.True(q.Description.Contains("I", StringComparison.Ordinal), q.Description);
+        Assert.Equal(string.Join(",", new[] { tapped, rock, ench }.OrderBy(x => x)), string.Join(",", q.Options.Select(o => o.Id).OrderBy(x => x)), "their artifact, enchantment and tapped creature"); Assert.Equal("Choose the target for Summon: Yojimbo: Summon: Yojimbo entered. I — Exile target artifact, enchantment, or tapped creature an opponent controls.", q.Sentence);
         Target(eng, tapped); LeaveForced.Until(eng, e => e.Pending is PriorityActionRequest); eng.TestFact(new ObjectTappedEvent(0, tapped, false)); Settle(eng); Assert.True(OnBf(eng, tapped), "untapped in response: nothing happens"); Assert.True(OnBf(eng, y), "Yojimbo stays"); Done(eng);
         eng = Table(2, new[] { (1, Four) }); tapped = One(eng, Four, 1); eng.TestFact(new ObjectTappedEvent(0, tapped, true)); Put(eng, 0, Yojimbo); Settle(eng); Assert.True(!OnBf(eng, tapped) && eng.State.Exile.Count(x => O(eng, x).DefinitionId == Four) == 1, "exiled"); Done(eng);
     }

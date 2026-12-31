@@ -69,7 +69,7 @@ public sealed partial class GameEngine
     private bool AskTriggerOptional(StackItem top, CardDefinition def)
     {
         if (!top.Optional || _optionalAccepted == top.StackId || (TestOptionalAblation & OptionalAblation.NeverAsk) != 0) return false;
-        AskOptional(top.ControllerIndex, top.StackId, 0, $"{top.TriggerName ?? def.Name}: you may (603.5).", null, null);
+        AskOptional(top.ControllerIndex, top.StackId, 0, NamedTriggerLine(top.ControllerIndex, top, def), null, null);
         return true;
     }
 }

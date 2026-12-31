@@ -373,6 +373,9 @@ public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, Immuta
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Ignored { get; init; }
     /// <summary>D116 (706.2): the number added to what the die shows, negative too: the result is both together. Absent: nothing said to add one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Added { get; init; }
+    /// <summary>D121: the card whose effect rolled, and its object then: a fact for the players, read by no rule. Null on an older log.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DefinitionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceObjectId { get; init; }
 }
 /// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5): an object chosen at random among the objects a selector matched as the
 /// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the

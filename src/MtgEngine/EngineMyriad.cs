@@ -47,7 +47,7 @@ public sealed partial class GameEngine
         int p = m.Remaining[0];
         _myriad = m with { RequestId = rid };
         Pending = new OptionalEffectRequest(rid, m.Controller, m.StackId, 0,
-            $"{top.TriggerName ?? src}: create a token copy of {src}, tapped and attacking player {p}? (702.116a)", ForPlayer: p);
+            $"{src}: create a token copy of {src}, tapped and attacking {State.Players[p].Name}? (702.116a)", ForPlayer: p);
     }
 
     private SubmitResult SubmitMyriad(PendingMyriad m, OptionalEffectResponse resp)

@@ -14,7 +14,7 @@ namespace MtgEngine;
 
 /// <summary>0.3.40 (D75): after a staged source's sacrifice, add its mana (computed when its costs were paid), commit Rest, run Then.</summary>
 internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor Color, int Amount, ManaPile? Tag)> Adds,
-    ImmutableArray<ManaSourceOption> Rest, ReplacementTail Then, ActivatedDef Ability) : ReplacementTail; // Ability: its dice are rolled once the mana is added (605.3b)
+    ImmutableArray<ManaSourceOption> Rest, ReplacementTail Then, ActivatedDef Ability, int Source) : ReplacementTail; // Ability: its dice are rolled once the mana is added (605.3b)
 /// <summary>0.3.40 (D75): a cast's payment after its staged sources (601.2h), then the move to the stack with its CastTail. The
 /// allocation answer is stored; the pool is read live (it equals the projected pool the answer was checked against).</summary>
 internal sealed record CastPayTail(int Player, int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, ManaCost Cost,
@@ -305,12 +305,12 @@ public sealed partial class GameEngine
             if (!ab.Costs.SacrificeSelf)
             {
                 foreach (var (col, n, tag) in adds) Append(new ManaAddedEvent(0, pi, col, n, tag));
-                RollWithMana(pi, ab);
+                RollWithMana(pi, ab, s.ObjectId);
                 continue;
             }
             // 605.3b: the mana ability's costs are paid (the sacrifice is routed, I6), then it resolves and adds its mana.
             MoveZone(s.ObjectId, Zone.Graveyard, null, "sacrificed (cost)",
-                tail: new StagedSourcesTail(pi, adds, sources.RemoveRange(0, i + 1), then, ab));
+                tail: new StagedSourcesTail(pi, adds, sources.RemoveRange(0, i + 1), then, ab, s.ObjectId));
             return !Paused(); // the tail ran the rest of the chain (or rides the staged move)
         }
         return RunTail(then, null);
@@ -342,7 +342,7 @@ public sealed partial class GameEngine
         // 800.4a: the payer left while the sacrifice waited on a choice: no mana, no further source.
         if (t.Then is PayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
         foreach (var (col, n, tag) in t.Adds) Append(new ManaAddedEvent(0, t.Player, col, n, tag));
-        RollWithMana(t.Player, t.Ability); // 605.3b
+        RollWithMana(t.Player, t.Ability, t.Source); // 605.3b
         var rest = t.Then is PayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
         return CommitSources(t.Player, rest, t.Then);
     }

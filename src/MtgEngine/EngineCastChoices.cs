@@ -260,5 +260,5 @@ public sealed partial class GameEngine
     }
 
     /// <summary>702.11c: a player with hexproof can't be the target of spells or abilities an opponent controls.</summary>
-    private bool PlayerUntargetable(int player, int by) => player != by && player >= 0 && player < State.Players.Length && State.Players[player].HexproofThisTurn;
+    private bool PlayerUntargetable(int player, int by) => player != by && player >= 0 && player < State.Players.Length && State.Players[player].HexproofThisTurn && !_asIfUnprotected;
 }
