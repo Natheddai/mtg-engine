@@ -346,9 +346,9 @@ public sealed partial class GameEngine
         if (d == null) return $"Choose the target for {name}.";
         var item = TriggerItem(q.Controller, q); // 1.37.0: what set it off comes first, as on the stack
         string set = item.Cause is { } cause ? cause + ". " : "";
-        if (q.Ability != null && TriggerOf(q).Trigger != null) return $"Choose the target for {item.SourceName}: {set}{item.Text}";
+        if (q.Ability != null && TriggerOf(q).Trigger != null) return ForTarget(item.SourceName, set + item.Text);
         TriggerDef? t = (d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.TargetSpec == q.TargetSpec && x.Effect == q.Effect && x.Chapter == q.Chapter);
-        if (t != null) return $"Choose the target for {name}: {set}{Describe.TriggerText(d, t, Cards)}";
+        if (t != null) return ForTarget(name, set + Describe.TriggerText(d, t, Cards));
         // 0.3.42 (§10; 603.12): a reflexive trigger's target: the sentence of the ability it came from.
         if ((d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Pump?.ReflexiveTargetSpec is string rs && rs == q.TargetSpec) is { } rt)
             return $"Choose the target for {name}'s reflexive trigger: {set}{Describe.TriggerText(d, rt, Cards)}";
@@ -358,12 +358,15 @@ public sealed partial class GameEngine
         if (State.Objects.TryGetValue(q.SourceObjectId, out var so))
             foreach (var (g, _, _) in EffectHooks.GrantedAbilitiesOf(so, State, Cards))
                 if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
-                    return $"Choose the target for {name}: {set}{Describe.TriggerText(d with { Name = name }, gt, Cards)}";
+                    return ForTarget(name, set + Describe.TriggerText(d with { Name = name }, gt, Cards));
         foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
             if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
-                return $"Choose the target for {name}: {set}{Describe.TriggerText(d with { Name = name }, gt, Cards)}";
-        return $"Choose the target for {name}.";
+                return ForTarget(name, set + Describe.TriggerText(d with { Name = name }, gt, Cards));
+        return item.Text.Length > 0 && item.Text != q.TriggerName ? ForTarget(name, set + item.Text) : $"Choose the target for {name}."; // "when you do" (603.12): the line it has on the stack
     }
+    /// <summary>The source is named once: in front, or by the sentence when that begins with it.</summary>
+    private static string ForTarget(string name, string sentence)
+        => sentence.StartsWith(name, StringComparison.Ordinal) ? $"Choose the target. {sentence}" : $"Choose the target for {name}: {sentence}";
 
     /// <summary>Every permanent, in battlefield order. D122: the tokens of a group are the same but for their ids, so one view is made for all of them.</summary>
     private ImmutableArray<PermanentView> BattlefieldView(GameState s)

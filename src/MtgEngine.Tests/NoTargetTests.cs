@@ -31,7 +31,7 @@ public static class NoTargetTests
         eng.TestMoveObject(One(eng, "b1_bear", 0), Zone.Library);
         int frodo = One(eng, "frodo_determined_hero", 0); // his own trigger moves an Equipment to him: the Greaves
         for (int i = 0; i < 60 && eng.Pending is not AbilityTargetsRequest; i++) { if (eng.Pending is PriorityActionRequest p) Ok(eng.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass))); else TestHelpers.AutoHandleNonPriority(eng); }
-        Assert.True(((AbilityTargetsRequest)eng.Pending!).Sentence!.StartsWith("Choose the target for Frodo, Determined Hero: Frodo, Determined Hero entered. Whenever Frodo, Determined Hero enters or attacks, ", StringComparison.Ordinal), "the target prompt says what happened too");
+        Assert.True(((AbilityTargetsRequest)eng.Pending!).Sentence!.StartsWith("Choose the target. Frodo, Determined Hero entered. Whenever Frodo, Determined Hero enters or attacks, ", StringComparison.Ordinal), "the target prompt says what happened too");
         Ok(eng.SubmitDecision(new AbilityTargetsResponse(eng.Pending.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, greaves))))); Settle(eng);
         Assert.Equal((int?)frodo, EffectHooks.HostOf(O(eng, greaves), eng.State)?.Id, "setup: he wears them");
         Assert.Equal("Frodo, Determined Hero would be a target, but has shroud.", Why(eng, blade)); Assert.False(Offered(eng, blade), "not offered, as before");
@@ -61,5 +61,37 @@ public static class NoTargetTests
         Assert.True(eng.ViewFor(1).NoTargets == null, "nobody else is told what is in the hand");
         foreach (var n in eng.ViewFor(0).NoTargets!.Value) Assert.False(Offered(eng, n.ObjectId), "what is listed isn't on offer");
         CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>What there is none of, in the words of the card: a card in any graveyard, a spell or ability that has a target.</summary>
+    [MtgTest] public static void Test_NoTarget_AnyGraveyard_AndWhatHasATarget()
+    {
+        var eng = BoardOn(TriggerLineTests.Db(), 14, new[] { 0, 0 }, Array.Empty<(int, string)>(), new[] { "return_to_nature", "wylls_reversal" });
+        int nature = Put(eng, 0, "return_to_nature", Zone.Hand), wyll = Put(eng, 0, "wylls_reversal", Zone.Hand);
+        foreach (int id in eng.State.Players[1].Graveyard) eng.TestMoveObject(id, Zone.Library);
+        Again(eng); foreach (int id in eng.State.Players[1].Graveyard.Concat(eng.State.Players[0].Graveyard)) eng.TestMoveObject(id, Zone.Library);
+        PassTo(eng, 0);
+        Assert.Equal("There is no artifact, enchantment, or card in a graveyard to target.", Why(eng, nature)); Assert.Equal("There is no spell or ability on the stack that has a target.", Why(eng, wyll));
+    }
+    /// <summary>The questions and stack lines that said too little or too much: "when you do" (603.12) has its sentence, a name isn't said twice, and a delayed ability says its sentence, not the whole card.</summary>
+    [MtgTest] public static void Test_TriggerLines_WhenYouDo_NamesOnce_AndDelayed()
+    {
+        var db = TriggerLineTests.Db();
+        string Asked(string card, params string[] others)
+        {
+            var eng = BoardOn(db, 15, new[] { 6, 6 }, others.Select(o => (1, o)).Append((0, "b1_bear")).ToArray(), new[] { card }); Put(eng, 0, card);
+            for (int i = 0; i < 60 && eng.Pending is not AbilityTargetsRequest; i++) { if (eng.Pending is PriorityActionRequest p) Ok(eng.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass))); else TestHelpers.AutoHandleNonPriority(eng); }
+            return (eng.Pending as AbilityTargetsRequest)?.Sentence ?? "nothing asked";
+        }
+        string saga = Asked("summon_yojimbo", "lightning_greaves", "whispersilk_cloak"); Assert.True(saga.StartsWith("Choose the target. Summon: Yojimbo entered. ", StringComparison.Ordinal), saga);
+        string axe = Asked("dain_ironfoot", "lightning_greaves"); Assert.Equal("Choose the target for Dáin Ironfoot: Axe entered. When you do, attach it to target creature you control.", axe);
+        string line = "";
+        var hawk = BoardOn(db, 16, new[] { 6, 6 }, Array.Empty<(int, string)>(), new[] { "dragonhawk_fates_tempest" }); PassTo(hawk, 0); Put(hawk, 0, "dragonhawk_fates_tempest"); int turn = hawk.State.TurnNumber;
+        for (int i = 0; i < 200 && line.Length == 0 && hawk.State.TurnNumber < turn + 3; i++)
+        {
+            if (hawk.State.Step == TurnStep.End && !hawk.State.Stack.IsEmpty) line = hawk.ViewFor(0).Stack[0].Description ?? "";
+            else if (hawk.Pending is PriorityActionRequest p) Ok(hawk.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass))); else TestHelpers.AutoHandleNonPriority(hawk);
+        }
+        Assert.True(line.EndsWith("At the beginning of your next end step, Dragonhawk, Fate's Tempest deals 2 damage to each opponent for each of those cards that are still exiled.", StringComparison.Ordinal) && !line.Contains("Flying"), line);
     }
 }

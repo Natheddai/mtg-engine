@@ -49,11 +49,20 @@ public sealed partial class GameEngine
         return new PublicChoice(seq, player, card, defId, obj, kind, chosen, $"{State.Players[player].Name} {verb} for {card}.");
     }
 
+    /// <summary>What an object was as it came to be, from the log: its owner has left the game, so it is gone without a move (800.4a). Only for a permanent or a spell, which everyone saw.</summary>
+    private string MadeAs(int id)
+    {
+        for (int k = _log.Count - 1; k >= 0; k--)
+            if (_log[k] is ObjectMovedZoneEvent { NewObject: { Zone: Zone.Battlefield or Zone.Stack } o } && o.Id == id) return o.DefinitionId;
+            else if (_log[k] is TokenCreatedEvent { Token: var t } && t.Id == id) return t.DefinitionId;
+        return "";
+    }
+
     /// <summary>What an answered request told everyone, or null: it is part of a cast or an activation that may still be taken back (told when it is made, <see cref="ChoicesIn"/>), it is
     /// seen on the battlefield anyway, or it is hidden.</summary>
     private PublicChoice? ChoiceOf(DecisionLoggedEvent d, int seq)
     {
-        string DefOf(int id) => State.Objects.TryGetValue(id, out var o) ? o.DefinitionId : LastKnownFromLog(id)?.DefinitionId ?? "";
+        string DefOf(int id) => State.Objects.TryGetValue(id, out var o) ? o.DefinitionId : LastKnownFromLog(id)?.DefinitionId ?? MadeAs(id);
         PublicChoice Word(string def, int? obj, string kind, string c) => Told(seq, d.Request.PlayerIndex, def, obj, kind, c, $"chose {(kind == "color" ? Describe.ColorName(c) : c)}");
         PublicChoice Mana(int src, IEnumerable<ManaColor> colors) { string made = string.Concat(colors.Select(Describe.ManaText)); return Told(seq, d.Request.PlayerIndex, DefOf(src), src, "mana", made, $"chose {made}"); }
         return (d.Request, d.Response) switch
@@ -76,7 +85,7 @@ public sealed partial class GameEngine
             case SpellCastEvent { Choices: { } c } s: return CastChoicesOf(s.Seq, s.Controller, s.DefinitionId, s.StackObjectId, c, -1);
             case AbilityActivatedEvent { Item.Choices: { } c } a: return CastChoicesOf(a.Seq, a.Item.ControllerIndex, a.Item.DefinitionId, a.Item.SourceObjectId, c, a.Item.AbilityIndex);
             case ManaAbilityActivatedEvent { X: int x } m:
-                string def = State.Objects.TryGetValue(m.SourceObjectId, out var src) ? src.DefinitionId : LastKnownFromLog(m.SourceObjectId)?.DefinitionId ?? "";
+                string def = State.Objects.TryGetValue(m.SourceObjectId, out var src) ? src.DefinitionId : LastKnownFromLog(m.SourceObjectId)?.DefinitionId ?? MadeAs(m.SourceObjectId);
                 return new[] { Told(m.Seq, m.Player, def, m.SourceObjectId, "number", $"{x}", $"chose X = {x}") };
             case DiceRolledEvent r:
                 string rolled = string.Join(", ", r.Results), more = r.Added is int plus ? $" {(plus < 0 ? "-" : "+")} {Math.Abs((long)plus)}" : "";

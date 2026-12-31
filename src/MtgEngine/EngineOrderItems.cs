@@ -91,6 +91,8 @@ public sealed partial class GameEngine
         string text = Describe.Marker;
         if (def != null && t != null) text = Describe.TriggerText(def with { Name = name }, t, Cards);
         else if (q.FromDelayed && q.Effect is CardEffect.SacrificeMade or CardEffect.ExileMade) return $"{(q.Effect == CardEffect.ExileMade ? "Exile" : "Sacrifice")} {NameFor(q.Controller, q.EffectValue)}."; // D104: tokens are public
+        else if (q.FromDelayed && q.Effect == CardEffect.DelayedDamage) // 603.7a (D99): the sentence alone, not the card that made it
+            text = $"At the beginning of your next end step, {name} deals {q.Amount?.Times ?? 1} damage to each opponent for each of those cards that are still exiled.";
         else if (WardCost(q) is { } cost) text = $"Ward {cost}."; // 702.21a
         else if (RiderOf(q, name) is { } rider) text = rider; // 603.7a (D103)
         else if (q.Pump is { } p && !q.FromDelayed && Describe.EffectText(p, name, Cards, q.TargetSpec is { } spec ? BoundSpec(spec, q.SourceObjectId) : null) is { } what) text = $"When you do, {what}."; // 603.12

@@ -108,6 +108,7 @@ public static class CardTextCoverageTests
         foreach (var n in EnumNames)
             if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\b" + n + @"\b")) return "enum name " + n;
         if (text.Contains('_')) return "underscore";
+        if (text.Contains('@')) return "\"@\""; // a selector's own word, like "@chosen:color"
         if (text.Contains("triggers,")) return "\"triggers,\"";
         if (text.Contains("(described below)")) return "placeholder";
         return null;

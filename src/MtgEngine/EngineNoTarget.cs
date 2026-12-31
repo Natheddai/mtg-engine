@@ -88,12 +88,17 @@ public sealed partial class GameEngine
             var would = ImmutableArray<TargetOption>.Empty;
             _asIfUnprotected = !TestNoTargetUnexplained;
             try { would = LegalTargetOptions(view, seat); } finally { _asIfUnprotected = false; }
-            foreach (var t in would)
+            var may = would.IsEmpty ? would : LegalTargetOptions(view, seat); // a mode that has a target, of a spell that needs two of them: nothing stops that one
+            foreach (var t in would.Where(t => !may.Any(m => m.Type == t.Type && m.Id == t.Id)))
                 if (t.Type == TargetType.Player) stopped.Add($"{State.Players[t.Id].Name} would be a target, but has hexproof.");
                 else if (t.Type == TargetType.Permanent) stopped.Add($"{NameFor(seat, t.Id)} would be a target, but has {StopperOf(State.Objects[t.Id], seat, view.Colors)}.");
             if (would.IsEmpty) missing.Add(TargetNoun(view));
         }
-        if (stopped.Count == 0) return $"There is no {Describe.AnyOf(missing.Distinct().ToList())} to target.";
+        if (stopped.Count == 0)
+        {
+            string none = Describe.AnyOf(missing.Distinct().ToList());
+            return $"There is no {none}{(none.EndsWith(" target", StringComparison.Ordinal) ? "" : " to target")}."; // "... on the stack that has a target."
+        }
         var said = stopped.GroupBy(x => x).ToList(); // "Goblin would be a target, but has shroud." once for every such Goblin
         const int most = 3;
         return string.Join(" ", said.Take(most).Select(g => g.Key)) + (said.Count > most ? $" The same goes for {said.Skip(most).Sum(g => g.Count())} more." : "");
@@ -112,6 +117,6 @@ public sealed partial class GameEngine
     private string TargetNoun(CardDefinition view)
         => StackCopies.IsWord(view.TargetType) ? view.TargetType switch { StackCopies.YourTriggered => "triggered ability you control on the stack", StackCopies.WithTargets => "spell or ability on the stack that has a target", _ => "spell or ability on the stack" }
             : Auras.IsAura(view) ? Describe.Noun(EffectHooks.ParseSelectorCached(view.EnchantSelector!), false)
-            : GraveyardCardTargetOf(view) is { } card ? Describe.Noun(card with { Controller = null }, false) + " in your graveyard"
+            : GraveyardCardTargetOf(view) is { } card ? Describe.Noun(card with { Controller = null }, false) + (card.Controller switch { "you" => " in your graveyard", "opponent" => " in an opponent's graveyard", _ => " in a graveyard" }) // 115.2
             : Describe.TargetNoun(TargetWordOf(view) ?? "", view.TargetQuality);
 }
