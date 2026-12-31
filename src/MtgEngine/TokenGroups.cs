@@ -54,9 +54,9 @@ internal sealed class TokenGroups
     private int[]? _honed, _costers;
     private TokenGroups(Facts f, ImmutableDictionary<Key, ImmutableSortedSet<int>> groups, ImmutableSortedSet<int> alone) { _facts = f; _groups = groups; _alone = alone; }
 
-    /// <summary>What two tokens of a group have in common: the whole record but its id, what it copies (707.2), its place in combat (506.4, 510.4), the resolved
+    /// <summary>What two tokens of a group have in common: the whole record but its id, what it copies (707.2), its place in combat (506.4, 509.1h, 510.4), the resolved
     /// effects that hold it (611.2c) and its own effects on itself with their place among the timestamps (613.7d).</summary>
-    private sealed record Key(GameObject Body, string? Copy, (int Player, int? Walker, bool Removed, bool Struck)? Place, int Affected, string? Own)
+    private sealed record Key(GameObject Body, string? Copy, (int Player, int? Walker, bool Removed, bool Struck, bool Blocked)? Place, int Affected, string? Own)
     {
         public bool Equals(Key? o) => o != null && Affected == o.Affected && Place == o.Place && Body.Equals(o.Body) && Copy == o.Copy && Own == o.Own;
         public override int GetHashCode() => HashCode.Combine(Body.DefinitionId, Body.Tapped, Body.PlusOneCounters, Body.Damage, Body.EnteredTurnNumber, Place, HashCode.Combine(Affected, Body.AttackedTurn, Own));
@@ -79,12 +79,12 @@ internal sealed class TokenGroups
             }
             own = sb.ToString();
         }
-        (int, int?, bool, bool)? place = null;
+        (int, int?, bool, bool, bool)? place = null;
         if (f.State.Combat is { } c)
         {
             bool struck = c.FirstStepStrikers?.Contains(o.Id) == true && !Off(Ablation.FirstStrikers), gone = c.RemovedFromCombat.Contains(o.Id);
-            if (AttackerIn(c, o.Id) is { } a) place = Off(Ablation.Attacked) ? (0, null, gone, struck) : (a.DefenderPlayerIndex, a.PlaneswalkerId, a.RemovedFromCombat || gone, struck);
-            else if (struck || gone) place = (-1, null, gone, struck);
+            if (AttackerIn(c, o.Id) is { } a) place = Off(Ablation.Attacked) ? (0, null, gone, struck, a.WasBlocked) : (a.DefenderPlayerIndex, a.PlaneswalkerId, a.RemovedFromCombat || gone, struck, a.WasBlocked);
+            else if (struck || gone) place = (-1, null, gone, struck, false);
         }
         var body = o with { Id = 0 };
         if (Off(Ablation.Tapped)) body = body with { Tapped = false };

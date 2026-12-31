@@ -27,7 +27,7 @@ public sealed partial class GameEngine
         if (s.Combat is { } c)
         {
             if (TokenGroups.AttackerIn(c, id) is { } a && c.InCombat(a)) All("may be blocked by", blockers.Select(b => (object)(b != id && s.Objects.TryGetValue(b, out var bo) && CanBlock(bo, o, a.DefenderPlayerIndex) == null)));
-            All("may block", c.Attackers.Take(40).Select(x => (object)(x.AttackerId != id && s.Objects.TryGetValue(x.AttackerId, out var ao) && CanBlock(o, ao, ctl) == null)));
+            All("may block", c.Attackers.Where(x => s.Objects.TryGetValue(x.AttackerId, out var ao) && Ctl(ao) != ctl).Take(40).Select(x => (object)(CanBlock(o, s.Objects[x.AttackerId], ctl) == null))); // an attacker of its own side is no question (509.1a)
         }
         All("abilities", AbilitiesOffered(ctl, new[] { id }).Select(x => (object)$"{x.Action with { CardObjectId = 0 }} {x.NeedsMana}"));
         Say("candidate", Amounts.FullCandidate(o, s, Cards).View with { Types = null!, Subtypes = null, Supertypes = null, Colors = null, Attached = null });
