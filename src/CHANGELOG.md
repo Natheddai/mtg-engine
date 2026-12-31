@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.88: identical tokens as one group (no schema change)
-- 1,000 of one token play without waiting, 3,000 stay playable; the second forced attacker (R-13): `reports/2026-12-31-REPORTHASH.md`.
+- 1,000 of one token play without waiting, 3,000 stay playable; the second forced attacker (R-13): `reports/2026-12-31-3ac9ceb.md`.
 
 ## 0.3.87: triggers say what set them off, a missing target says why, public choices are visible (no schema change)
 - `PlayerApi` 1.37.0 (D121): `reports/2026-12-31-951ebda.md`.
