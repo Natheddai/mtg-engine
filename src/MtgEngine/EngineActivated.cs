@@ -68,9 +68,19 @@ public sealed partial class GameEngine
     {
         get
         {
-            var r = _pendingReplacement?.Resume.Remainder;
-            while (r is InsteadEmissionRemainder ie) r = ie.After;
-            return r is ActivationRemainder ar ? ar.StackId : null;
+            // Wherever it waits: behind an inner loop's rest, or carried as a tail (D125).
+            static int? In(ReplacementRemainder? r) => r switch
+            {
+                ActivationRemainder ar => ar.StackId,
+                InsteadEmissionRemainder ie => In(ie.After) ?? Behind(ie.Tail),
+                BothRemainders b => In(b.First) ?? In(b.Then),
+                TailRemainder t => Behind(t.Tail),
+                DrawListRemainder d => Behind(d.Tail),
+                MoveListRemainder m => Behind(m.Tail),
+                _ => null,
+            };
+            static int? Behind(ReplacementTail t) => t is RemainderTail rt ? In(rt.After) : null;
+            return _pendingReplacement?.Resume is { } s ? In(s.Remainder) ?? Behind(s.Tail) : null;
         }
     }
 

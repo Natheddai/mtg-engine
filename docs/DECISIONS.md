@@ -1437,3 +1437,9 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (5) **"Hits all" is read from the card's effects as chosen,** for creatures and for permanents apart. All nonland permanents counts as all creatures; a group that leaves some creatures out by a quality isn't all; a table
   result counts before the roll. It doesn't look at indestructible or toughness.
   Limits: a triggered mana ability (605.1b) isn't counted; the engine has no card with one yet. A choice of what to sacrifice for mana only marks the number "at least".
+- 2026-12-31 (0.3.89) — **D125.** *A question of order that leads to another question of order (616.1f; ruling ENGINE-2026-12-31-instead-chains). Closes O-87.* With three or more effects that each replace the same event, the second question came while the
+  answer to the first was still being carried out, and three things got lost.
+  (1) **What comes after goes along.** The rest of a spell (its own last part, or a loop's next steps) is now the tail of the event that replaces the first one (`RemainderTail`), as it already was when nothing was asked. Before, it was dropped at the second question: the spell never left the stack and resolved again and again.
+  (2) **A paused run of draws remembers which effects already applied to it** (614.5; `DrawListRemainder.ExcludedIds`). Before, the later draws started afresh and each was doubled again, until the library was empty.
+  (3) **What is staged already runs first.** `SetRemainder` puts the outer loop's rest behind the inner one's (`BothRemainders`, `TailRemainder`) and never in its place. Every caller was read: each starts its step with no tail of its own, so none meant to replace.
+  Limit: O-88.

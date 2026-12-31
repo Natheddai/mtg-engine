@@ -28,6 +28,8 @@ internal sealed record NoTail : ReplacementTail
 {
     public static readonly NoTail Instance = new();
 }
+/// <summary>D125 (616.1f): what a loop still has to do, carried as the tail of the event that replaces its last one, so that a second question of order finds it.</summary>
+internal sealed record RemainderTail(ReplacementRemainder After) : ReplacementTail;
 /// <summary>Land play tail: maybe a LandPlayedEvent (when the resumed move
 /// actually landed on the battlefield) + the mover regains priority.</summary>
 internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail
@@ -70,8 +72,12 @@ internal abstract record ReplacementRemainder;
 /// for a simultaneous list (a search's moves): the new ids of the earlier moves in the list that entered the battlefield
 /// (read from their committed events), excluded from every later move's replacement view (GameEngine.BeforeBatch).</summary>
 internal sealed record MoveListRemainder(ImmutableArray<MoveIntent> RemainingMoves, ReplacementTail Tail, ImmutableArray<int>? Batch = null) : ReplacementRemainder;
-/// <summary>DrawN: run this many more draws for this player, then Tail.</summary>
-internal sealed record DrawListRemainder(int DrawPlayer, int DrawsLeft, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>D125: a loop inside a loop paused (the two cards drawn instead of one player's damage): First, the inner one's rest, then the outer one's.</summary>
+internal sealed record BothRemainders(ReplacementRemainder First, ReplacementRemainder Then) : ReplacementRemainder;
+/// <summary>D125: the paused event's own tail, when a loop's rest comes after it.</summary>
+internal sealed record TailRemainder(ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>DrawN: run this many more draws for this player, then Tail. ExcludedIds and Depth: the replacements already applied to the event these draws came from (614.5).</summary>
+internal sealed record DrawListRemainder(int DrawPlayer, int DrawsLeft, ReplacementTail Tail, ImmutableArray<int>? ExcludedIds = null, int Depth = 0) : ReplacementRemainder;
 /// <summary>Wrath-style mass destroy: recompute victims live and continue, then the fixed tail.</summary>
 internal sealed record MassDestroyRemainder(int StackId, int SpellObjectId) : ReplacementRemainder;
 /// <summary>Fixed player-set damage: damage each remaining player, then Tail.</summary>
@@ -93,7 +99,7 @@ internal sealed record SbaBatchRemainder(ImmutableArray<(int ObjectId, string Re
 internal sealed record CounterSecondMoveRemainder(MoveIntent Second, ReplacementTail Tail) : ReplacementRemainder;
 /// <summary>Instead production (CR 614): emit the substituted draw/life events
 /// through the pausable paths, or the token sink via CreateTokens, with the
-/// 614.5 chain exclusion, then run the wrapped tail/remainder. Depth rides
+/// 614.5 chain exclusion, with the wrapped tail/remainder as its tail. Depth rides
 /// along for the fail-hard cap.</summary>
 internal sealed record InsteadEmissionRemainder(ReplacementEmission Emission, ReplacementTail Tail,
     ReplacementRemainder? After) : ReplacementRemainder;
@@ -175,9 +181,15 @@ internal sealed class PendingReplacementSlot
     public PendingReplacementSlot(ReplacementResume resume) { Resume = resume; }
 
     /// <summary>Attach a loop remainder after the loop observes a pause
-    /// (base staging was already set by the pausing primitive).</summary>
+    /// (base staging was already set by the pausing primitive). D125: what is staged already comes from inside the loop's step and
+    /// runs first; no caller means to replace it (each starts its step without a tail of its own).</summary>
     public void SetRemainder(ReplacementRemainder r)
     {
+        if (!GameEngine.Off(GameEngine.InsteadChainAblation.InnerRestLost))
+        {
+            if (Resume.Remainder is { } first) r = new BothRemainders(first, r);
+            else if (Resume.Tail is not NoTail) r = new BothRemainders(new TailRemainder(Resume.Tail), r);
+        }
         Resume = Resume switch
         {
             MoveResume m => m with { Remainder = r },
