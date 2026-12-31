@@ -25,8 +25,6 @@ internal sealed class TokenGroups
     [Flags] internal enum Ablation { None = 0, Tapped = 1, Damage = 2, Copy = 4, Attacked = 8, Target = 16, Affected = 32, FirstStrikers = 64, Own = 128 }
     internal static Ablation TestAblation { get; set { field = value; EffectHooks.AnewAfter(0); Table.Clear(); } }
     private static bool Off(Ablation a) => (TestAblation & a) != 0;
-    /// <summary>TEST-ONLY: every event drops the index (TokenGroupTests: the carried one is the same).</summary>
-    internal static bool TestNoCarry;
     /// <summary>TEST-ONLY: how many layer answers came from a group's other member.</summary>
     internal static long TestShared;
     /// <summary>TEST-ONLY: how many permanents the loops here were given to look at.</summary>
@@ -185,7 +183,7 @@ internal sealed class TokenGroups
     private static void CarryNow(GameState before, GameState after, GameEvent e)
     {
         if (!Table.TryGetValue(before, out var x)) return;
-        if (TestNoCarry || !Worth(after)) return;
+        if (!Worth(after)) return;
         bool effects = before.ContinuousEffects != after.ContinuousEffects, copies = before.CopyEffects != after.CopyEffects, named = NamesMoved(before, after),
             attack = before.Combat?.Attackers != after.Combat?.Attackers || !ReferenceEquals(before.Combat?.FirstStepStrikers, after.Combat?.FirstStepStrikers),
             removed = !ReferenceEquals(before.Combat?.RemovedFromCombat, after.Combat?.RemovedFromCombat);
