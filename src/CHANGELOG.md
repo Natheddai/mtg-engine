@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.87: triggers say what set them off, a missing target says why, public choices are visible (no schema change)
-- `PlayerApi` 1.37.0 (D121): see the report of 0.3.87 in `reports/`.
+- `PlayerApi` 1.37.0 (D121): `reports/2026-12-31-951ebda.md`.
 
 ## 0.3.86: very large numbers stop at one billion instead of turning negative (no schema change)
 - Life, damage, counters, power and toughness, mana, computed amounts: `reports/2026-12-31-59b81c8.md`.

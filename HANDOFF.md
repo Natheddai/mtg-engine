@@ -4,7 +4,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.86, `PlayerApi` 1.36.0, `dist/` at 0.3.86. Last decision: D120.
+- Engine 0.3.87, `PlayerApi` 1.37.0, `dist/` at 0.3.87. Last decision: D121.
 - DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
@@ -12,7 +12,8 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 - 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.
 - 0.3.85 plans restricted mana sources (Haven, Fíli and Kíli); Crucible's storage mana still isn't counted.
 - 0.3.86 holds game numbers at one billion (`Numbers`): new sums and products go through it.
-- Play's next re-pin needs no new answer (every request and view field: `docs/PLAYER_API.md`).
+- 0.3.87 (§4zf of `docs/PLAYER_API.md`): trigger lines, `NoTargets`, `PublicChoices`, `ChosenEffects`. A new public kind of choice
+  goes in `ChoiceOf`. Play's next re-pin needs no new answer, but its rows on "you may" texts no longer match.
 - Finding: 128 previews per bot decision miss the 1 s p95 target.
 
 ## Open items <!-- budget 2800 -->
