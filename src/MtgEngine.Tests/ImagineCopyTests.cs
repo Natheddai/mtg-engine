@@ -169,4 +169,87 @@ public static class ImagineCopyTests
         string[] readOnly = { "CardDefinition.", "ActivatedDef.", "StaticDef.", "CopyIntent.Except" }; var left = found.Select(x => x.Replace("<", "").Replace(">k__BackingField", "")).Where(x => !readOnly.Any(x.StartsWith) && !x.Contains(".GenericFrom:"));
         Assert.Equal("", string.Join(", ", left), "changes in place and nobody has looked at it: clone it, or say here why it never changes"); Assert.True(found.Count >= 20, "the walk reaches the records"); Assert.True(InvariantTests.ReachableTypes(typeof(GameEngine)).Contains(typeof(ActivationPayTail)));
     }
+
+    // ------------------------------------------------------------------ the objects themselves (review ENGINE-2027-01-01-7a6aec3, probe A)
+    private static readonly Dictionary<Type, FieldInfo[]> FieldsOf = new();
+    private static FieldInfo[] AllFields(Type t)
+    {
+        if (FieldsOf.TryGetValue(t, out var f)) return f;
+        var l = new List<FieldInfo>(); for (var b = t; b != null && b != typeof(object) && b != typeof(ValueType); b = b.BaseType) l.AddRange(b.GetFields(All | BindingFlags.DeclaredOnly));
+        return FieldsOf[t] = l.ToArray();
+    }
+    private static bool Fixed(Type t) => t.Namespace is "System.Collections.Immutable" or "System.Collections.Frozen";
+    private static bool Holds(Type t) => t.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true;
+    /// <summary>How this object could change in place, or null. By what it is, not by what the field that holds it is declared with.</summary>
+    private static string? CouldChange(object x, Type t)
+    {
+        if (x is Delegate) return "delegate"; if (x is GameEngine) return "engine"; if (t.IsArray) return "array"; if (x is string || Fixed(t)) return null;
+        if (Holds(t)) return "collection"; if (t.Assembly != typeof(GameState).Assembly) return t.IsValueType ? null : "foreign";
+        return !t.IsValueType && AllFields(t).Any(f => !f.IsInitOnly) ? "settable" : null;
+    }
+    /// <summary>Every object that can be reached from the engine's fields, by reference, and how: "member: type". A definition and the database are not looked into (made before the game, by nobody
+    /// changed), and an event only once in a run (the events of a log are the same ones in every copy).</summary>
+    private static void Reach(GameEngine e, HashSet<object> seen, HashSet<object>? events, Action<object, string> at)
+    {
+        var todo = new Stack<(object, string)>(); foreach (var f in AllFields(typeof(GameEngine))) if (f.GetValue(e) is { } v) todo.Push((v, "GameEngine." + f.Name));
+        while (todo.Count > 0)
+        {
+            var (o, from) = todo.Pop(); var t = o.GetType(); if (t.IsPrimitive || t.IsEnum || o is string or Type || !t.IsValueType && !seen.Add(o)) continue;
+            at(o, from);
+            if (o is GameEngine or Delegate or CardDatabase or CardDefinition or JsonElement || o is GameEvent && events?.Add(o) != true) continue;
+            if (o is IEnumerable list && (t.IsArray || Holds(t)))
+            {
+                if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(ImmutableArray<>) && (bool)t.GetProperty("IsDefault")!.GetValue(o)!) continue;
+                foreach (var y in list) if (y != null) todo.Push((y, from)); continue;
+            }
+            foreach (var f in AllFields(t)) if (!f.FieldType.IsPrimitive && !f.FieldType.IsEnum && f.FieldType != typeof(string) && f.GetValue(o) is { } v) todo.Push((v, t.Name + "." + f.Name.Replace("<", "").Replace(">k__BackingField", "")));
+        }
+    }
+    /// <summary>What both of two copies hold and could change, with how many copies showed it.</summary>
+    private static SortedDictionary<string, int> HeldByBoth(IEnumerable<(ulong, bool)> imagined, IEnumerable<(ulong, bool)> whole, int perKind, Seen seen)
+    {
+        var both = new SortedDictionary<string, int>(StringComparer.Ordinal); var events = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        void Compare(GameEngine a, GameEngine b)
+        {
+            seen.Copies++; seen.Kinds[a.Pending!.Kind] = seen.Kinds.GetValueOrDefault(a.Pending.Kind) + 1;
+            var mine = new HashSet<object>(ReferenceEqualityComparer.Instance); Reach(a, mine, null, (_, _) => { });
+            Reach(b, new HashSet<object>(ReferenceEqualityComparer.Instance), events, (o, from) => { if (mine.Contains(o) && CouldChange(o, o.GetType()) is { } how) { var k = $"{how} {from}: {o.GetType().Name}"; both[k] = both.GetValueOrDefault(k) + 1; } });
+        }
+        ImagineTests.Positions(imagined, 61, (eng, seat, rng) =>
+        {
+            var g = eng.Seat(seat).Imagine(ImagineTests.AnyGuess(eng, rng)).Game!; var e = ImagineTests.Inside(g); var loop = new FuzzTests.LoopSeen();
+            for (int i = 0; i < 90 && g.Pending != null && !g.IsOver; i++) { if (seen.Kinds.GetValueOrDefault(g.Pending.Kind) < perKind) Compare(e, ImagineTests.Inside(g.Copy())); FuzzTests.RandomDecision(e, g.Pending, rng, 0, loop); }
+        }, most: 3);
+        var mark = Fields.Single(f => f.Name == "_imagined"); var facts = Activator.CreateInstance(mark.FieldType, ImmutableDictionary<int, (int, string)>.Empty);
+        foreach (var (seed, commanders) in whole) // the rarer questions, as TryReal reaches them
+        {
+            FuzzTests.OnStep = (_, eng) =>
+            {
+                if (eng.Pending == null || eng.State.IsGameOver || Get(eng, "_sbaBatch") == null && seen.Kinds.GetValueOrDefault(eng.Pending.Kind) >= perKind) return;
+                GameEngine c; mark.SetValue(eng, facts); try { c = eng.CopyImagined(); } finally { mark.SetValue(eng, null); } Compare(eng, c);
+            };
+            try { FuzzTests.RunOneManaAwareSeed(seed, cz: commanders ? new FuzzTests.CzReach() : null, players: commanders ? 4 : null); } finally { FuzzTests.OnStep = null; }
+        }
+        return both;
+    }
+    /// <summary>Shared by two copies though it could change, and why it does no harm.</summary>
+    private static readonly IReadOnlyDictionary<string, string> MayBeShared = new Dictionary<string, string>
+    {
+        ["collection AbilityRun.Effects: List`1"] = "the list of an ability's effects, behind an IReadOnlyList: a definition's own or made with the run, and only read",
+        ["settable GameEngine.<Cards>k__BackingField: CardDatabase"] = "only its kept answers can be set: filled before the game or set whole (ImagineThreadTests)",
+    };
+
+    /// <summary>The walk of types above sees what a field is declared with. This one follows the objects that two copies really hold.</summary>
+    [MtgTest]
+    public static void Test_Copy_Objects_BothHoldNothingThatCouldChange_ButWhatIsNamedHere()
+    {
+        var seen = new Seen(); var both = HeldByBoth(Games(600, 8, false).Concat(new (ulong, bool)[] { (26, false), (54, false), (30, false) }), Batches.Concat(new (ulong, bool)[] { (601, true), (26, false), (20, false), (35, false), (452, false), (508, false) }), 8, seen);
+        Say(seen, 28); foreach (var (k, n) in both) Console.WriteLine($"  both hold: {k} ({n})");
+        Assert.Equal(string.Join("\n", MayBeShared.Keys.OrderBy(k => k, StringComparer.Ordinal)), string.Join("\n", both.Keys), "what two copies both hold and could change");
+        foreach (var (what, field) in new[] { (GameEngine.CopyAblation.Log, "GameEngine._log"), (GameEngine.CopyAblation.Slot, "GameEngine._pendingReplacement"), (GameEngine.CopyAblation.Departed, "SbaBatch."), (GameEngine.CopyAblation.Group, "TriggerGroup.") })
+        {
+            GameEngine.TestCopyAblation = what; SortedDictionary<string, int> with; try { with = HeldByBoth(Array.Empty<(ulong, bool)>(), Batches.Take(2), 1, new Seen()); } finally { GameEngine.TestCopyAblation = 0; }
+            Assert.True(with.Keys.Any(k => k.Contains(field)), $"{what}: the shared {field} isn't noticed ({string.Join(" | ", with.Keys)})");
+        }
+    }
 }
