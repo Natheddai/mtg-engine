@@ -4054,7 +4054,8 @@ public sealed partial class GameEngine
             if (ExileUncontrolled()) continue; // D111 (800.4c)
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             RemoveChangedFromCombat(); // D107 (506.4)
-            if (SbaStep()) continue;
+            if (!NothingNewToCheck() && SbaStep()) continue;
+            _sbaClean = State;
 
             // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.
             if ((TestBAblation & BAblation.EarlyNextTurn) != 0 && State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
@@ -4297,6 +4298,13 @@ public sealed partial class GameEngine
         Append(new TurnStartedEvent(0, 1, FirstPlayerIndex()));
     }
 
+    /// <summary>The state in which the last check of state-based actions (704.3) found nothing. The check reads the state and nothing else, so while only priority has
+    /// passed since, it has nothing to find. Engine memory, speed only.</summary>
+    private GameState? _sbaClean;
+    private bool NothingNewToCheck()
+        => _sbaMark == null && _sbaClean is { } clean && (TestSbaAblation & SbaAblation.AlwaysCheck) == 0
+            && (ReferenceEquals(clean, State) || (TestSbaAblation & SbaAblation.KeptWhenChanged) != 0 || (State with { PriorityPlayer = clean.PriorityPlayer, PassCount = clean.PassCount }) == clean);
+
     /// <summary>D1 (INT-1, `docs/cr/INTERPRETATIONS.md`): one SBA step with fixed-point detection. A replaced SBA counts as
     /// performed (704.3), so the check repeats; a pass that acted and left the whole state unchanged would repeat forever with
     /// only mandatory actions (a 616.1 order choice counts as mandatory, DECISIONS 2026-11-19), so the game is a draw (104.4b,
@@ -4304,21 +4312,6 @@ public sealed partial class GameEngine
     /// a repeat. After a 616.1 pause the pass completes at resume, and the comparison runs at the top of the next step, before a
     /// second order request is asked. Returns true when the loop should re-run from the top.</summary>
     private bool SbaStep()
-    {
-        if (_sbaMark == null && NothingNewToCheck()) return false;
-        bool acted = CheckSbas();
-        _sbaClean = acted ? null : State;
-        return acted;
-    }
-
-    /// <summary>The state in which the last check of state-based actions (704.3) found nothing. The check reads the state and nothing else, so while only priority has
-    /// passed since, it has nothing to find. Engine memory, speed only.</summary>
-    private GameState? _sbaClean;
-    private bool NothingNewToCheck()
-        => _sbaClean is { } clean && (TestSbaAblation & SbaAblation.AlwaysCheck) == 0
-            && (ReferenceEquals(clean, State) || (TestSbaAblation & SbaAblation.KeptWhenChanged) != 0 || (State with { PriorityPlayer = clean.PriorityPlayer, PassCount = clean.PassCount }) == clean);
-
-    private bool CheckSbas()
     {
         CheckStory(atSba: true); // E8a (702.195a, "any time"): the last chance before state-based actions, for a change no seam above saw
         if (_sbaMark != null && GameSerialization.StatesEqual(_sbaMark, State))

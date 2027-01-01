@@ -258,3 +258,12 @@ itself silently.
   and a newly converted loop adds its answer to `GameEngine.TestAnswersOf`. Pinned by `Test_Inv25_GroupsAreBesideTheState` and `TokenGroupTests`
   (each member's own answers worked out as before groups, the carried index against one built anew after every event, one test a row of the
   walkthrough's table, eight ablations). Declared 0.3.88 (ruling identical-tokens).
+
+### I26 — An imagined game holds nothing its seat can't see
+- I26. An imagined game holds nothing its seat can't see (D128, `EngineImagine.cs`; `PlayerSeat.Imagine`, PlayerApi 1.41.0). It is a `GameEngine` of its own with the full rules,
+  built by its own constructor. Every card in a library, another hand or face down in exile unseen is made anew from the guess, with a new id; a commander that is
+  hidden is where the guess puts it; the random stream is the guess's; the log begins as `PublicLog`, a public extract by event type; the definitions are
+  what the seat may know and what the guess hands over, and the real game's database is never asked for a name of the guess, not even to refuse it.
+  A new engine field goes in `SandboxFieldTable`, a new event type in `ImaginedLogTable`, a new member that names a definition in `DefinitionMembers`.
+  The real game is only read (I24). Pinned by `Test_Inv26_TwoGamesTheSeatCantTellApart_GiveTheSameImaginedGame` (two real games the seat can't tell apart, one
+  guess, the same answers: the same questions, views, state and log), its five ablations, and `Test_Imagine_WithTheRealCards_GoesAsTheRealGame`.

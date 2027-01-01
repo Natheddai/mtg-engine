@@ -14,7 +14,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.40.0"; // what each version brought: docs/PLAYER_API.md
+    public const string Version = "1.41.0"; // what each version brought: docs/PLAYER_API.md
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -76,6 +76,8 @@ public sealed record CardView(int ObjectId, string DefinitionId)
     /// <summary>1.31.0 (D110; 406.3): in exile face down. DefinitionId is "" for a seat that may not look at it. ExiledWith: the permanent that exiled it (its id stays when it has left).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool FaceDown { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ExiledWith { get; init; }
+    /// <summary>1.41.0: whose card it is, for one face down in exile (SeatGuess.FaceDownExile lists them by owner); null for every other.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Owner { get; init; }
 }
 /// <summary>1.21.0 (D99). Until: untilEndOfTurn | untilEndOfYourNextTurn | untilYourNextEndStep ("your" is <paramref name="Player"/>'s) | noLimit (a card its Adventure
 /// exiled, 716.3d). SpellOnly: cast only, never played as a land or cast as an Adventure.</summary>
@@ -221,6 +223,10 @@ public sealed class PlayerSeat
     /// <summary>1.39.0 (D126; 733.2a): what this player has just done that can be done again and again from here, and what one round of it does. Tried out on a private copy, as this seat may know the
     /// game; the game is not changed. To repeat one: a PriorityActionResponse with Action ProposeLoop, Loop and Times.</summary>
     public LoopsPreview PreviewLoop() => _engine.PreviewLoopFor(Seat);
+
+    /// <summary>1.41.0 (D128; I24, I26): a game of its own that goes on from here, by the full rules, with the cards this seat can't see as <paramref name="guess"/> says. Nothing it doesn't see is shown by it,
+    /// not even by a refusal, and the real game is not changed. Allowed while this seat has priority, declares attackers or declares blockers.</summary>
+    public ImagineResult Imagine(Guess guess) => _engine.ImagineFor(Seat, guess);
 }
 
 public sealed partial class GameEngine
@@ -304,7 +310,7 @@ public sealed partial class GameEngine
             it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var so) && so.IsCopy,
             it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var sa) && sa.AsAdventure,
             lines[it.StackId]) { X = it.Choices?.X, ManaValue = it.Kind == StackItemKind.Spell && Cards.TryGet(it.DefinitionId, out var vd) && vd != null ? Costs.ManaValueOnStack(vd, it.Choices?.X) : null, HitsAllCreaturesOf = reach[it.StackId].Creatures, HitsAllPermanentsOf = reach[it.StackId].Permanents }).ToImmutableArray();
-        CardView Exiled(int id) => Cards.AnyPrepare && Prepared.Of(id, s) is { } prepared ? Card(id) with { PreparedBy = prepared.Id, PreparedByName = EffectHooks.TryEffectiveDef(prepared, s, Cards, out var pdef) ? pdef!.Name : prepared.DefinitionId } : HiddenLink(id) is { } face ? (MayLook(face, seat) ? Card(id) : new CardView(id, "")) with { FaceDown = true, ExiledWith = face.SourceObjectId } // D110 (406.3)
+        CardView Exiled(int id) => Cards.AnyPrepare && Prepared.Of(id, s) is { } prepared ? Card(id) with { PreparedBy = prepared.Id, PreparedByName = EffectHooks.TryEffectiveDef(prepared, s, Cards, out var pdef) ? pdef!.Name : prepared.DefinitionId } : HiddenLink(id) is { } face ? (MayLook(face, seat) ? Card(id) : new CardView(id, "")) with { Owner = s.Objects[id].OwnerIndex, FaceDown = true, ExiledWith = face.SourceObjectId } // D110 (406.3)
             : s.PlayPermissions?.FirstOrDefault(p => p.ObjectId == id && !p.FromGraveyard) is { } p
             ? Card(id) with { Playable = new PlayableView(p.Player, p.UntilEndOfTurn ? PlayFromExile.ThisTurn : p.Until ?? "noLimit", !p.Play) } : Card(id); // 1.21.0
         var exile = s.Exile.Select(Exiled).ToImmutableArray();
@@ -334,7 +340,8 @@ public sealed partial class GameEngine
 
     /// <summary>A commander card's definition id by its key (903.3: which cards are commanders is public), or "" if none is found.</summary>
     private string CommanderDefId(int key)
-        => State.Objects.Values.Where(o => o.CommanderKey == key).OrderBy(o => o.Id).Select(o => o.DefinitionId).FirstOrDefault() ?? "";
+        => State.Objects.Values.Where(o => o.CommanderKey == key).OrderBy(o => o.Id).Select(o => o.DefinitionId).FirstOrDefault()
+            ?? (_imagined != null && _imagined.Commanders.TryGetValue(key, out var c) && !State.Players[c.Owner].HasLeft ? c.DefinitionId : ""); // D128: the guess may put one nowhere
 
     /// <summary>Whether object <paramref name="id"/> is in a public zone (battlefield, stack, a graveyard, exile unless it is face down there, the command zone).</summary>
     private bool IsPublicObject(int id)
@@ -429,7 +436,7 @@ public sealed partial class GameEngine
     {
         if (seat < 0 || seat >= State.Players.Length || string.IsNullOrEmpty(definitionId)) return null;
         if (!Cards.TryGet(definitionId, out var def) || def == null) return null;
-        if ((TestViewAblation & ViewAblation.CardFactsForAnyLoaded) == 0 && !KnownDefinitions(seat).Contains(definitionId)) return null;
+        if (_imagined == null && (TestViewAblation & ViewAblation.CardFactsForAnyLoaded) == 0 && !KnownDefinitions(seat).Contains(definitionId)) return null;
         var types = (def.Types ?? new List<string>()).ToImmutableArray(); // 0.3.33: no Kind fallback
         return new CardFactsView(def.Id, def.Name, def.Cost, def.Cost?.Total ?? 0, types, (def.Subtypes ?? new List<string>()).ToImmutableArray(),
             (def.Colors ?? new List<string>()).ToImmutableArray(), def.Power, def.Toughness,

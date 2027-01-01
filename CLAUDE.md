@@ -35,6 +35,7 @@ C# / .NET 10 deterministic Magic rules engine; cards are DSL data only. No versi
 - I23 — Who controls a permanent is its derived controller
 - I24 — A preview never changes the game
 - I25 — Groups of identical tokens change speed only
+- I26 — An imagined game holds nothing its seat can't see
 
 ## Hard limits
 - One slice per change set, then stop for external review: branch from `origin/main`, pull request against `main`.

@@ -242,6 +242,7 @@ public static class LoopTests
             Assert.True(Last(eng) is { StoppedBy: 2 } end && end.Rounds == round - 1, Last(eng).ToString());
             Assert.Equal(life + round, eng.State.Players[0].Life, "the life of that round is gained, its trigger still on the stack"); Assert.Equal(round, O(eng, echo).PlusOneCounters); Assert.Equal(1, eng.State.Stack.Length);
             Assert.True(Prio(eng) is { PlayerIndex: 2, MustAct: true }); var pass = eng.SubmitDecision(new PriorityActionResponse(Prio(eng).RequestId, 2, PriorityActionType.Pass)); Assert.True(!pass.Ok && pass.Rejection!.Reason.Contains("733.2c"), "no pass");
+            var ahead = eng.Seat(2).Imagine(new Guess(eng.Cards, 1, default)).Game!; Assert.True(ahead.Pending is PriorityActionRequest { MustAct: true } aq && !ahead.Submit(new PriorityActionResponse(aq.RequestId, 2, PriorityActionType.Pass)).Ok, "nor in an imagined game (D128)");
             // A cast that is taken back changes nothing: still no pass.
             int zap = eng.State.Players[2].Hand.First(x => O(eng, x).DefinitionId == "lp_zap");
             Ok(eng.SubmitDecision(new PriorityActionResponse(Prio(eng).RequestId, 2, PriorityActionType.CastSpell, zap))); Ok(eng.SubmitDecision(new CancelResponse(eng.Pending!.RequestId, 2))); Assert.True(Prio(eng).MustAct, "733.2c still holds");

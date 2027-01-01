@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.40.0)
+# Player surface (`PlayerApi` 1.41.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -790,6 +790,18 @@ It ends after `Times` rounds, at the named place, or at the first thing that dif
 **5. Who stopped it must act** (733.2c): their `PriorityActionRequest` has `MustAct`, and a pass is refused until they have done something. A cast they take back doesn't count. It isn't set when they could do nothing. A bot that stops loops must look at it.
 
 An answer the loop gave has `DecisionLoggedEvent.ByLoop`, and of a list of options its request keeps those chosen. A replay that feeds answers to a new game leaves these out: the last acceptance makes them again.
+
+
+## 4zi. Play ahead on guessed cards (1.41.0; D128)
+For a bot that tries things out. `PlayerSeat.Imagine(Guess)` → `ImagineResult(Game, Refused)`: a game of its own that goes on from here by the full rules, with the cards this seat can't see as the guess says. The real game isn't changed (I24), and nothing the seat doesn't see shows in it (I26).
+- **When:** this seat has priority, declares attackers or declares blockers, and it is its own question. Not inside a cast or a resolution: play into those in the imagined game.
+- **`Guess(Definitions, Seed, Seats)`.** `Definitions`: a `CardDatabase` in which the names are looked up. `Seed`: what shuffles, dice and coins bring. `Seats`: a `SeatGuess(Seat, Hand, Library, FaceDownExile)` for each seat it says something of: definition ids, the library's top card first, one entry for every card of the zone (`SeatView.HandCount`, `LibraryCount`; for a card face down in exile **`CardView.Owner`** is new), or the list left out (`default`).
+  A null entry is a blank card: it can be drawn, held and discarded, and nobody can play it. An entry for a card the seat sees already changes nothing.
+  **Guess your own library too:** you know which cards are left in it, not their order. A card you have put on top or on the bottom is yours to put in its place.
+- **Refused** with a sentence: not your question, a list of the wrong length, a seat named twice, a name that is neither in `Definitions` nor a card you can see (the same sentence whether or not the real game has such a card).
+- **`ImaginedGame`:** `Pending` (any seat's question: you answer for everybody), `Submit`, `View(seat)`, `CardFacts(id)`, `IsOver`, `Winner`. Every kind of request can come up; answer each as in a real game. Your hand and everything public keep their ids, hidden cards have new ones. No log, and no loops to propose (§4zh).
+- A hidden commander is the first card of that name in its owner's guess (hand, then library), or nowhere. Who the commanders are stays known (903.3).
+- The same position, guess and answers give the same game. `ImaginedGame.Copy()` comes in the next version; until then imagine again. It takes about 2 ms.
 
 ## 5. Runner checks without `State`
 ```csharp
