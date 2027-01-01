@@ -38,7 +38,8 @@ public sealed class ImaginedGame
     /// <summary>The seat that won; null while it goes on and after a draw.</summary>
     public int? Winner => _engine.State.Winner;
     /// <summary>A second game that stands where this one does, at any question, in the middle of a cast too. The two go on apart: the same answers bring the same in both (chance too), and nothing
-    /// done in one shows in the other.</summary>
+    /// done in one shows in the other. 1.43.0 (D130): each may be played on a thread of its own, at the same time; one game is never used by two threads at once, but for this call: several threads may
+    /// copy a game that nobody is playing.</summary>
     public ImaginedGame Copy() => new(_engine.CopyImagined());
 }
 
