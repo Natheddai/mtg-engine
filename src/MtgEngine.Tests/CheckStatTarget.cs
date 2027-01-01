@@ -13,7 +13,7 @@ internal static class CheckStatTarget
     private const string Fits = "smoke_fits", Not = "smoke_fits_not";
     internal static bool Applies(ActivatedDef a) => Tests(a) is { Length: > 0 };
     private static ImmutableArray<StatTest>? Tests(ActivatedDef a)
-        => a.TargetsRequired > 0 && a.Zone == "battlefield" && a.Primary.TargetQuality is { } q && EffectHooks.ParseSelectorCached(q).Stats is { IsDefaultOrEmpty: false } s ? s : null;
+        => a.TargetsRequired > 0 && a.Zone == "battlefield" && a.Primary.Word != "target" && a.Primary.TargetQuality is { } q && EffectHooks.ParseSelectorCached(q).Stats is { IsDefaultOrEmpty: false } s ? s : null;
 
     internal static string Run(CardDatabase db, CardDefinition def)
     {

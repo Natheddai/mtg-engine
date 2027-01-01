@@ -659,6 +659,11 @@ public sealed partial class GameEngine
         e = BindChosenWords(run, e); // E8b (608.2d, 607.2d): {"chosen": ...} read as the effect is reached
         if (e.Keyword?.Contains(Selectors.ChosenPrefix, StringComparison.Ordinal) == true) return RunTail(next, null); // nothing was chosen
         int ctl = run.Controller, src = run.SourceId, cause = run.StackId < 0 ? -1 : run.StackId;
+        if (DescribedTargets.OnItself(e)) // D127 (400.7): this permanent, if it is still there
+        {
+            if (!State.Objects.TryGetValue(src, out var me) || me.Zone != Zone.Battlefield) return RunTail(next, null);
+            run = run with { Target = new Target(TargetType.Permanent, src) }; e = e with { TargetsRequired = 1 };
+        }
         var tgt = e.TargetsRequired > 0 ? run.Target : null;
         // 608.2h: a source that left keeps its last-known information (used for damage keywords).
         var lki = State.Objects.TryGetValue(src, out var so) && so.Zone is Zone.Battlefield or Zone.Hand ? null : run.SourceLki;
@@ -744,6 +749,9 @@ public sealed partial class GameEngine
                     int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value, AddedToRoll(run, e), run.DefId, run.SourceId);
                     return RunTail(AfterRoll(run, e, rseq, next), null); // 0.3.51 (v0.35, D86): "the result" and a results table
                 }
+            case CardEffect.UntapTarget: // D127 (701.26b)
+                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var ut) && ut.Zone == Zone.Battlefield && ut.Tapped) Append(new ObjectTappedEvent(0, tgt.Id, false));
+                return RunTail(next, null);
             case CardEffect.UntapGroup: // 0.3.51 (v0.35, E6b): untap each matching permanent (701.26b), battlefield order
                 UntapGroupNow(run, e);
                 return RunTail(next, null);

@@ -35,6 +35,13 @@ public sealed class V06Checker
     private bool _asMode; // the spell is one mode of a card (ModesShape): always an effect list, of one effect too
     private int _minor = 6; // 0.3.2: the file's schema MINOR; vocabulary marked Since a later minor is unknown to it
 
+    private bool _marks;     // D127: reducing a file of v0.50 or later
+    private bool _older;     // D127: judge as before v0.50, without DescribedTargets
+    private bool _described; // D127: inside an effect DescribedTargets has a row for
+
+    /// <summary>D127: the same tables and words, as they judged an effect before v0.50.</summary>
+    private V06Checker(V06Checker c) { T = c.T; _wordByCanon = c._wordByCanon; _minor = DslVocabulary.MinorOf(DescribedTargets.Since); _older = true; }
+
     private V06Checker(V06Tables t)
     {
         T = t;
@@ -682,6 +689,7 @@ public sealed class V06Checker
                 break;
             case "selector":
                 {
+                    if (_described && spec.Position == "target") { Selector(v, "target", out _); break; } // D127: every word of the selector; no shape
                     // E8a row 2 (manifest selfOrAnother): "~ or another nontoken Dwarf you control enters".
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.SelfOrAnother(v) is JsonElement soa
                         && ctx.Owner is System.Text.Json.JsonElement soo && V06Tables.IsEntersOnly(soo)) { Selector(soa, "triggerSource", out _); break; }
@@ -904,6 +912,7 @@ public sealed class V06Checker
                 case "selectors": // 0.3.37 (v0.26): anyOf: alternatives, each a nested selector
                     if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() < 2) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of at least two selectors"); break; }
                     foreach (var e in v.EnumerateArray()) Nested(e, f.Sub!["position"][0], p.Name);
+                    if (!_described && v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && DescribedTargets.MemberFields.Any(m => e.TryGetProperty(m, out _) && T.SelectorFields[m] is { } mf && mf.PositionsSince!.TryGetValue("anyOfMember", out var ms) && InVersion(ms)))) Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}' with a keyword in a member outside a described target not implemented"); // D127
                     if (position != "spellSpent" && v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && (e.TryGetProperty("colorless", out _) || e.TryGetProperty("stats", out _)))) Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}' with `colorless` or `stats` implemented for spells only"); // D110, D113
                     else if (v.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Array && st.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("stat", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "manaValue"))) // D113
                         Fail(RejectionCauses.Unimplemented, $"selector '{p.Name}': a spell's power or toughness only, not its mana value");
@@ -1143,6 +1152,7 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
+        if (InVersion(DescribedTargets.Since) && IsDescribed(v, kind, owner)) { DescribedEffect(v, kind, owner); return; } // D127 (manifest describedTargets)
         string? shapeTargets = kind == "spell" ? owner.TryGetProperty("targets", out var stw) && stw.ValueKind == JsonValueKind.String ? stw.GetString() : "none" : null;
         if (AbilityShapes.Of(kind, v, shapeTargets, _asMode) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
         if (kind == "triggered" && v.ValueKind == JsonValueKind.Array) // E10 (manifest triggerAddManaNot): refused, never ignored
@@ -1196,6 +1206,7 @@ public sealed class V06Checker
             if (!ak.Effects.Contains(node) || (ak.EffectsSince != null && ak.EffectsSince.TryGetValue(node, out var esn) && !InVersion(esn))) // 0.3.26: EffectsSince
             { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
             if (kind == "activated" && InVersion(DslVocabulary.Batch8bSince) && E8bLists.IsPutBack(e)) continue; // E8b (401.4; manifest putBack): judged whole
+            if (kind == "activated" && node == "grantKeyword" && e.TryGetProperty("keywords", out _) && InVersion(DescribedTargets.Since)) { Fail(RejectionCauses.Unimplemented, "several keywords granted by an activated ability with another effect not implemented"); continue; } // D127
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
             // 0.3.29 (manifest optionalEffects): "you may" / "if you do" (the slots carry `since`; here: kinds and order).
@@ -1285,6 +1296,27 @@ public sealed class V06Checker
         if (CastFree.Twice(v)) Fail(RejectionCauses.Unimplemented, CastFree.TwiceRefused); // D100
         if (PlayFromExile.Unlinked(v)) Fail(RejectionCauses.Unimplemented, "a delayed ability without an exileTop before it not implemented"); // D99
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v, kind) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
+    }
+
+    /// <summary>D127: the table has a row for this one effect, and no older shape takes it. An effect an older shape takes keeps it, so that cards and logs stay as they were (I13). The checker
+    /// and the reducer both ask here, with the same words (v0.50's), so a later MINOR that widens an older shape can't move a card from one to the other.</summary>
+    private bool IsDescribed(JsonElement effects, string kind, JsonElement owner)
+    {
+        if (_older || _asMode || DescribedTargets.Of(kind, effects, owner) == null) return false;
+        var older = new V06Checker(this);
+        older.Effects(effects, kind, owner);
+        return older.F.Count > 0;
+    }
+    private void DescribedEffect(JsonElement v, string kind, JsonElement owner)
+    {
+        var e = v[0]; string node = e.GetProperty("node").GetString()!;
+        _described = true;
+        Fields(e, T.EffectNodes[node].Slots, new Ctx(kind, null, e), skip: "node");
+        _described = false;
+        bool self = e.GetProperty("target").TryGetProperty("self", out _);
+        ComputedAmounts(kind, v, !self);
+        if (kind == "spell" && !DescribedTargets.WordFits(owner.TryGetProperty("targets", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null, e.GetProperty("target")))
+            Fail(RejectionCauses.Constraint, "spell 'targets' says something its effect's target doesn't");
     }
 
     /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
@@ -1572,10 +1604,10 @@ public sealed class V06Checker
         chk.ReduceEffects(a, triggered: true);
     }
 
-    public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false)
+    public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false, int minor = 0)
     {
         var t = tables ?? V06Tables.Default;
-        var chk = new V06Checker(t) { _asMode = asMode };
+        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since) };
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
         if (o["abilities"] is JsonArray abs0)
         {
@@ -1732,6 +1764,12 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
+        if (_marks && effs.Count == 1 && effs[0] is JsonObject de)
+        {
+            using var od = JsonDocument.Parse(owner.ToJsonString());
+            if (IsDescribed(od.RootElement.GetProperty("effects"), triggered ? "triggered" : spell ? "spell" : "activated", od.RootElement)) // D127: the target rides whole
+            { var whole = de["target"]!.DeepClone(); ReduceSlots(de, triggered, skipTarget: true); de["target"] = whole; de[DescribedTargets.Mark] = true; return; }
+        }
         using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Of(triggered ? "triggered" : spell ? "spell" : "activated", sd.RootElement, mode: spell && _asMode) != null) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
         foreach (var en in effs)
         {
@@ -1921,7 +1959,7 @@ public static partial class DslLoader
         }
         if (ClassLevels.Of(c, minor)?.Marked is { } marked) { using var ld = JsonDocument.Parse(marked.ToJsonString()); c = ld.RootElement.Clone(); } // D109: the abilities of each level carry it
         if (Sagas.Of(c, minor)?.Marked is { } saga) { using var sd = JsonDocument.Parse(saga.ToJsonString()); c = sd.RootElement.Clone(); } // D118: one triggered ability per chapter number
-        var reduced = V06Checker.Reduce(c, asMode: asMode);
+        var reduced = V06Checker.Reduce(c, asMode: asMode, minor: minor);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor, asMode: asMode);
         // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the

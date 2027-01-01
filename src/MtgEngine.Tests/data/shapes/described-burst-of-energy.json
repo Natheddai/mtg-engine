@@ -1,0 +1,1 @@
+{"schemaVersion":"0.50","cards":[{"id":"burst_of_energy","oracleId":"b795ecfd-31ac-4a2a-9679-97b088932d93","name":"Burst of Energy","manaCost":"{W}","types":["Instant"],"spell":{"effects":[{"node":"untap","target":{"mode":"target","of":"permanent"}}],"targets":"targetPermanent"},"colorIdentity":["W"],"text":"Untap target permanent."}]}

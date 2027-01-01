@@ -36,7 +36,7 @@ internal static class CheckCastFree
             {
                 eng.TestMoveObject(eng.State.Players[0].Library.Concat(eng.State.Players[0].Hand).First(x => eng.State.Objects[x].DefinitionId == def.Id), Zone.Battlefield);
                 int src = On(eng, def.Id), big = On(eng, Big); Rich();
-                if (act >= 0) { eng.TestFact(new ObjectTappedEvent(0, src, false)); WardTests.Ok(ActivatedAbilityTests.Act(eng, 0, src, act)); }
+                if (act >= 0) { if (def.IsCreature && def.Activated![act].Costs.Tap) { ActivatedAbilityTests.NextMain(eng, 1); ActivatedAbilityTests.NextMain(eng, 0); Rich(); WardTests.PassTo(eng, 0); } eng.TestFact(new ObjectTappedEvent(0, src, false)); WardTests.Ok(ActivatedAbilityTests.Act(eng, 0, src, act)); }
                 else if (def.Activated?.FindIndex(a => a.Effects.Any(e => e.Effect == CardEffect.Attach)) is int equip and >= 0) WardTests.Ok(ActivatedAbilityTests.Act(eng, 0, src, equip));
             }
             for (int i = 0; i < 400 && eng.Pending is not FreeCastRequest && !eng.State.IsGameOver; i++) Step(eng, def.Id);

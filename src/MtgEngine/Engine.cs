@@ -2935,6 +2935,7 @@ public sealed partial class GameEngine
     {
         if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreSupertypes) != 0) sel = sel with { Supertypes = ImmutableArray<string>.Empty };
         if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreStats) != 0) sel = sel with { Stats = ImmutableArray<StatTest>.Empty };
+        if (TestIgnoreEquipQuality && sel.Of == "permanent") sel = ParseTargetSpec("{\"of\":\"permanent\",\"mode\":\"target\"}"); // D127
         var ctx = new SelectorContext(sourceId, controller);
         if (t.Type == TargetType.Player)
             return t.Id >= 0 && t.Id < State.Players.Length && State.Players[t.Id].IsAlive && !PlayerUntargetable(t.Id, controller) && Selectors.Matches(sel, PlayerCandidate(t.Id), ctx);
@@ -3861,7 +3862,7 @@ public sealed partial class GameEngine
     private bool QualityMatches(CardDefinition def, GameObject o, int caster)
         => def.TargetQuality == null || TestIgnoreEquipQuality
            || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards, full: !TestQualityWithoutStats), new SelectorContext((TestE7aAblation & E7aAblation.AnotherIsAny) != 0 ? -1 : def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
-    /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
+    /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored; D127: and what a described target must be.</summary>
     internal static bool TestIgnoreEquipQuality;
     /// <summary>TEST-ONLY ablation (0.3.90): power, toughness and mana value are unknown where an activated ability's target is described, so "target creature with power 2 or less" never fits.</summary>
     internal static bool TestQualityWithoutStats;

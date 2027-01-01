@@ -404,6 +404,8 @@ public static class Describe
         if (e.Unless is { } u) // 118.12a
             return EffectClause(e with { Unless = null }, name, db, targetSpec, eventKind) is { } does
                 ? $"{does} unless that player pays {u.Mana ?? "{X}, where " + AmountTail(u.Generic!, name)[..^1]}" : null;
+        if (e.Word == DescribedTargets.Target) targetSpec ??= e.TargetQuality; // D127: an ability's or a spell's own
+        string? here = e.Word == DescribedTargets.Self ? name : e.Word == DescribedTargets.Target && targetSpec != null ? TargetPhrase(targetSpec) : null;
         string amount = e.Amount != null ? "X" : NumberWord(e.Value);
         // E10: "that many", "the result" (603.2, 706.2)
         if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.CastFree) return CastFreeText(e); // D100: "that damage"
@@ -453,6 +455,8 @@ public static class Describe
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Destination == Zone.Battlefield => e.DelayUntil == TurnStep.End
                 ? $"return {(e.Under == "owner" ? "those cards" : "that card")} to the battlefield under {(e.Under == "owner" ? "their owner's" : "your")} control at the beginning of the next end step"
                 : $"return that card to the battlefield under {(e.Under == "owner" ? "its owner's" : "your")} control",
+            CardEffect.MoveZoneTo when here != null => e.Destination switch { Zone.Exile => "exile " + here, Zone.Hand => $"return {here} to its owner's hand", _ => null }, // D127
+            CardEffect.UntapTarget => here != null ? "untap " + here : null,
             CardEffect.MoveZoneTo => e.Destination switch // 0.3.46 (v0.30): in an effect list
             {
                 Zone.Exile => "exile target creature",
@@ -499,6 +503,7 @@ public static class Describe
                 "targetArtifact" => "destroy target artifact",
                 "targetEnchantment" => "destroy target enchantment",
                 "triggerObject" => "destroy that creature",
+                _ when here != null => "destroy " + here, // D127
                 "chosenTarget" when targetSpec != null => "destroy " + TargetPhrase(targetSpec), // D103: a trigger's (Duergar Hedge-Mage)
                 "random" when e.GroupSelector != null => $"destroy one {Noun(ParseSelector(e.GroupSelector), false)} chosen at random",
                 _ => null,
@@ -513,7 +518,7 @@ public static class Describe
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
             CardEffect.TapTarget when e.Word == GameEngine.PerOpponentWord => "for each opponent, tap up to one target creature that player controls", // E9b
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
-                : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
+                : here != null ? "tap " + here : null, // 0.3.53, D127
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
             CardEffect.Search when e.Search is { Library: DslVocabulary.ExiledControllers } => "for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle", // D101
@@ -1511,6 +1516,7 @@ public static class Describe
         return Selectors.Parse(d.RootElement);
     }
 
+    private static readonly Selector NoWords = ParseSelector("{}");
     private static ImmutableArray<T> L<T>(ImmutableArray<T> a) => a.IsDefault ? ImmutableArray<T>.Empty : a;
 
     /// <summary>"a target" phrase from a chosen-target selector (603.3d): "target Equipment you control with mana value 2 or 3",
@@ -1557,15 +1563,18 @@ public static class Describe
         if (s.Historic is bool hs) pre.Add(hs ? "historic" : "nonhistoric"); // E9a (700.6)
         if (s.Colorless is bool cl) pre.Add(cl ? "colorless" : "colored"); // D110
         if (s.Attacking == true) pre.Add("attacking");
-        foreach (var st in L(s.State)) if (st is "tapped" or "untapped") pre.Add(st); // D97
+        pre.AddRange(L(s.State)); // D97, D127
+        bool stateOnly = !L(s.AnyOf).IsEmpty && s.AnyOf.All(m => !L(m.State).IsEmpty && m with { State = default } == NoWords);
+        if (stateOnly) pre.Add(OrList(s.AnyOf.Select(m => string.Join(" ", m.State)).ToList())); // "attacking or blocking creature"
         if (s.Token == false) pre.Add("nontoken");
         pre.AddRange(L(s.Colors).Select(ColorWord));
+        pre.AddRange(L(s.NotColors).Select(x => "non" + ColorWord(x))); // D127
         pre.AddRange(L(s.Supertypes).Select(x => x.ToLowerInvariant()));
         pre.AddRange(L(s.NotSupertypes).Select(x => "non" + x.ToLowerInvariant()));
         pre.AddRange(L(s.NotTypes).Select(x => "non" + x.ToLowerInvariant()));
         // The head: subtypes, then card types, then the object word; the last slot takes the plural (each of its alternatives).
         var slots = new List<List<string>>();
-        if (!L(s.AnyOf).IsEmpty) slots.Add(s.AnyOf.Select(x => Noun(x with { Controller = null, Of = s.Of == "card" || s.Of == "spell" ? "permanent" : x.Of }, false, false)).ToList());
+        if (!L(s.AnyOf).IsEmpty && !stateOnly) slots.Add(s.AnyOf.Select(x => Noun(x with { Controller = null, Of = s.Of == "card" || s.Of == "spell" ? "permanent" : x.Of }, false, false)).ToList());
         else
         {
             foreach (var st in L(s.Subtypes)) slots.Add(new List<string> { st });

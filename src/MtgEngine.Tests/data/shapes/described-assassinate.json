@@ -1,0 +1,1 @@
+{"schemaVersion":"0.50","cards":[{"id":"assassinate","oracleId":"ce979f36-84f2-4419-b400-971263494cc6","name":"Assassinate","manaCost":"{2}{B}","types":["Sorcery"],"spell":{"effects":[{"node":"destroy","target":{"mode":"target","of":"permanent","state":["tapped"],"types":["Creature"]}}],"targets":"targetCreature"},"colorIdentity":["B"],"text":"Destroy target tapped creature."}]}

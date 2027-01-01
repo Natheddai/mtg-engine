@@ -34,6 +34,7 @@ public sealed partial class GameEngine
                 return !State.Players[run.Controller].Hand.IsEmpty;
             case CardEffect.MoveZoneTo:
             case CardEffect.DestroyTargetCreature when e.Word != "random":
+                if (DescribedTargets.OnItself(e)) return State.Objects.TryGetValue(run.SourceId, out var own) && own.Zone == Zone.Battlefield; // D127
                 return run.Target is { Type: TargetType.Permanent } t && State.Objects.TryGetValue(t.Id, out var to) && to.Zone == Zone.Battlefield;
             default:
                 return true;

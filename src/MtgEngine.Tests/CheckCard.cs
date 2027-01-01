@@ -145,14 +145,14 @@ public static class CheckCard
                 detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
             }
             else if (def.IsCreature) detail = SmokeCreature(db, def, expectRaw);
-            else if (def.IsSpell) detail = SmokeSpell(db, def, expectRaw);
+            else if (def.IsSpell) detail = CheckDescribed.Spell(def) && expectRaw == null ? "smoke scenario completed (its stage below); state valid" : SmokeSpell(db, def, expectRaw); // D127
             else if (def.IsArtifact || def.IsEnchantment || def.IsPlaneswalker) // D107: a planeswalker uses every loyalty ability, one a turn
             {
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckStatTarget.Run(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckStatTarget.Run(db, def) + CheckDescribed.Run(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
@@ -440,6 +440,23 @@ public static class CheckCard
         return "smoke scenario completed (cast front, transform); state valid; " + string.Join("; ", parts);
     }
 
+    /// <summary>0.3.91 (602.2, 113.6): an artifact's ability that works from its owner's hand, used there once on a permanent of each common type.</summary>
+    private static string SmokeFromHand(CardDatabase db, CardDefinition def, ActivatedDef act)
+    {
+        var with = new CardDatabase(DslLoader.LoadFromJson(CheckModes.Helpers).All.Concat(db.All).Prepend(CheckModes.FuzzPlateau).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
+        var eng = WardTests.BoardOn(with, 2102, new[] { 1, 1 }, new[] { (1, "cm_rock"), (1, "cm_shrine"), (1, "cm_bear") }, new[] { def.Id });
+        int me = WardTests.Put(eng, 0, def.Id, Zone.Hand);
+        foreach (var c in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, 0, c, 6));
+        WardTests.PassTo(eng, 0);
+        var options = DescribedBoard.Start(eng, "activated", me, act.Index, out string? no);
+        if (no != null) throw new Exception("activation from hand: " + no);
+        if (options is { Length: > 0 } o) DescribedBoard.Choose(eng, o[0].Id);
+        DescribedBoard.Pay(eng); DescribedBoard.Resolve(eng);
+        if (eng.Log.OfType<SpellResolvedEvent>().LastOrDefault() is not { Outcome: SpellOutcome.AbilityEffects }) throw new Exception("the ability used from hand never resolved");
+        Validate(eng);
+        return "; its ability used from hand";
+    }
+
     /// <summary>H1 (0.3.15, walkthrough 2026-11-27 §5): activate each of the land's mana abilities by `AbilityIndex` (untapping by
     /// passing to the next turn) and require one mana of that color. A land whose derived types include a basic land type but
     /// which offers no mana action fails: that is the pre-H bug's signature.</summary>
@@ -533,13 +550,14 @@ public static class CheckCard
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
-        if (acts.Count == 0 || CheckStatTarget.Applies(acts[0])) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me); // 0.3.90: that ability has a stage of its own
+        if (acts.Count == 0 || CheckStatTarget.Applies(acts[0]) || !def.IsPlaneswalker && CheckDescribed.Applies(acts[0])) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me); // 0.3.90: that ability has a stage of its own
         var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.
         bool creatureTarget = !equip && (def.IsPlaneswalker ? acts : acts.Take(1)).Any(a => a.TargetsRequired > 0 && a.Primary.TargetType is "creature" or "any");
         int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
-        var order = equip ? equips : def.IsPlaneswalker ? acts.Select(a => a.Index).ToList() : new List<int> { 0 };
+        if (acts[0].Zone == "hand") return "smoke scenario completed (cast); state valid" + entry + SmokeFromHand(db, def, acts[0]); // 0.3.91: Steel Wrecking Ball
+        var order = equip ? equips : def.IsPlaneswalker ? acts.Where(a => !CheckDescribed.Applies(a)).Select(a => a.Index).ToList() : new List<int> { 0 };
         var metGates = new HashSet<int>();
         foreach (var g in gates.Where(x => order.Contains(x.a.Index)))
         {
@@ -561,6 +579,8 @@ public static class CheckCard
             if (acts[idx].Costs.RemoveNamed is { } rnc) eng.TestSetCounters(me, rnc.Count, rnc.Name); // batch 7b: the counters its cost removes (602.2b)
             if (acts[idx].Costs.Loyalty is int loyalty) eng.TestSetCounters(me, Math.Max(0, -loyalty) + 1, Planeswalkers.Counter); // D107: enough to pay, and one left
             if (bear >= 0 && acts[idx].Primary.TargetQuality?.Contains("\"tapped\"", StringComparison.Ordinal) == true) eng.TestFact(new ObjectTappedEvent(0, bear, true)); // D108: "target tapped creature"
+            // 0.3.91 (702.18a): what it was attached to has shroud now (Neurok Stealthsuit), so the next ability gets another creature
+            if (equip && idx != order[0] && EffectHooks.HasKeyword(eng.State.Objects[bear], Keywords.Shroud, eng.State, eng.Cards)) { bear = TestHelpers.SetupCreature(eng, 0, helper); if (acts[idx].Costs.Mana is { IsZero: false } again) EnsureMana(eng, 0, again); }
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 && (!def.IsPlaneswalker || acts[idx].TargetsRequired > 0) ? bear : null);
             // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.
@@ -589,6 +609,9 @@ public static class CheckCard
     internal static void AnswerManaChoices(GameEngine eng, ActivatedDef act, int since)
     {
         if (TestSkipManaChoiceAnswer) { if (eng.Pending is ManaChoiceRequest && eng.State.QueuedTriggers.IsEmpty && eng.State.Stack.IsEmpty) goto check; return; }
+        // 0.3.91 (Chromatic Sphere): mana beside another effect is no mana ability here; it is made as the stack resolves.
+        for (int i = 0; i < 12 && act.Effects.Any(e => e.Effect == CardEffect.AddMana) && !eng.State.Stack.IsEmpty && eng.Pending is PriorityActionRequest p; i++)
+            if (!eng.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass)).Ok) break;
         for (int guard = 0; guard < 8 && eng.Pending is ManaChoiceRequest mc; guard++)
         {
             var rr = eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, 0));
@@ -791,6 +814,9 @@ public static class CheckCard
                 TestHelpers.ResolveAll(eng);
             }
         }
+        // 0.3.91 (702.20b): a creature with vigilance doesn't tap as it attacks, so its "becomes tapped" comes from a plain tap (Wylie Duke, Atiin Hero).
+        if (!attacks && eng.State.Battlefield.Contains(me) && (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.BecomesTapped)))
+        { eng.TestFact(new ObjectTappedEvent(0, me, true)); WardTests.PassTo(eng, 0); TestHelpers.ResolveAll(eng); }
         // 0.3.26 (ruling 684f7ce): blocks / becomes blocked / is dealt damage. This creature attacks and an opponent's grizzly blocks
         // it (becomes blocked, is dealt damage); then a grizzly attacks and this creature blocks it (blocks, is dealt damage).
         var selfTrs = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Where(t => t.Source == null).ToList();
@@ -870,6 +896,14 @@ public static class CheckCard
     /// <summary>0.3.28: a trigger with a chosen target (603.3d) that triggered but had no legal target in the smoke game (the stage
     /// has no permanent its selector names, e.g. Frodo's Equipment) was removed as it was put on the stack: that is evidence it
     /// triggered. Its resolution is pinned by the engine's own tests (TriggeredTargetTests).</summary>
+    /// <summary>0.3.91 (603.3d): how often a trigger of this card came and was removed, as this board has nothing it may target. Its event did happen; its target and its effect are
+    /// then CheckDescribed's to try, so a card that stage doesn't try counts none.</summary>
+    private static int Untargeted(GameEngine eng, CardDefinition def)
+    {
+        if (!CheckDescribed.Uses(def).Any(u => u.Place == "triggered")) return 0;
+        var mine = eng.Log.OfType<TriggerQueuedEvent>().Where(q => q.Trigger.DefinitionId == def.Id).Select(q => q.Trigger.TriggerId).ToHashSet();
+        return eng.Log.OfType<TriggerDroppedEvent>().Count(d => mine.Contains(d.TriggerId) && d.Reason.StartsWith("no legal target", StringComparison.Ordinal));
+    }
     private static bool DroppedForNoTarget(GameEngine eng, string defId)
     {
         var mine = eng.Log.OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == defId).Select(e => e.Trigger.TriggerId).ToHashSet();
@@ -990,7 +1024,7 @@ public static class CheckCard
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         SetupPaid(eng, 0, def.Id);
-        int Placed() => eng.Log.OfType<TriggerPlacedEvent>().Count(e => e.DefinitionId == def.Id);
+        int Placed() => eng.Log.OfType<TriggerPlacedEvent>().Count(e => e.DefinitionId == def.Id) + Untargeted(eng, def);
         int Drawn() => eng.Log.OfType<CardDrawnEvent>().Count(e => e.PlayerIndex == 0);
         bool draws = t.Effect == CardEffect.DrawCards;
         for (int n = 1; n <= 2; n++)
@@ -1190,7 +1224,7 @@ public static class CheckCard
             TestHelpers.ResolveAll(eng);
         }
         foreach (var t in drivable)
-            if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
+            if (Untargeted(eng, def) == 0 && !eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
                     .Any(q => q.Trigger.TriggerId == e.TriggerId && q.Trigger.TriggerName.Contains("(watcher"))))
                 throw new Exception($"watcher trigger ({t.Event}) never placed on the stack (probe {probeDef.Id})");
         if (gyDef != null && !eng.Log.OfType<PlayPermissionGrantedEvent>().Any(e => e.FromGraveyard))
@@ -2427,6 +2461,11 @@ public static class CheckCard
             int stackId = eng.State.Stack[^1].StackId;
             TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
             TestHelpers.TapAllLands(eng, 0);
+            if (def.Cost is { } cc && !eng.State.Players[0].Mana.CanPay(cc)) // 0.3.91 (Fervent Denial): its lands aren't all out on the opponent's turn; the counter is what is tried here
+            {
+                foreach (var col in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green }) eng.TestFact(new ManaAddedEvent(0, 0, col, 6));
+                TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
+            }
             int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
             TestHelpers.Cast(eng, 0, hid, stackId);
             TestHelpers.ResolveAll(eng);
