@@ -413,3 +413,4 @@ Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0
 
 ## 2026-12-31 (0.3.90)
 - **O-89** Repeating something N times (D126, 733.2), what it leaves out: loops over several steps or turns (an extra combat each round); a loop of only mandatory actions being a draw (733.4, 104.4b); a loop that two players share, where the one who can must stop (733.3); jumping ahead by arithmetic, so 1,000 rounds that each pay with one of 1,000 Treasures take minutes. Tokens that two different cards make are not "just like" each other, even with the same name and numbers, so a round that used one card's token can't go on with the other's: do a second round by hand first.
+- From `HANDOFF.md` "State": 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.

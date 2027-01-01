@@ -8,14 +8,13 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 - DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
-- Random-game pool: next free seeds % 64 == 62; a slice adds its files' prefix to `ShapeFilePrefixes`.
-- 0.3.90 (§4zh): a new request kind also goes in `LoopAnswers`; Play must answer `LoopAnswerRequest` (bots accept).
-- 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.
-- 0.3.86: new sums and products go through `Numbers`.
+- Random games: next free seeds % 64 == 62; add a slice's file prefix to `ShapeFilePrefixes`.
+- 0.3.90 (§4zh): a new request kind also goes in `LoopAnswers`; Play answers `LoopAnswerRequest` (bots accept).
+- New sums and products go through `Numbers`.
 - 0.3.89 (§4zg): a new mana cost goes in `WayOf`.
 - 0.3.88: equal tokens share answers (`TokenGroups`, I25). A new field on `GameObject` or loop over permanents: I25 first.
 - 0.3.87 (§4zf of `docs/PLAYER_API.md`): trigger lines, `NoTargets`, `PublicChoices`, `ChosenEffects`. A new public kind of choice
-  goes in `ChoiceOf`. Play's next re-pin needs no new answer; its rows on "you may" texts no longer match.
+  goes in `ChoiceOf`. Play's rows on "you may" texts no longer match.
 - Finding: 128 previews per bot decision miss the 1 s p95 target.
 
 ## Open items <!-- budget 2800 -->
