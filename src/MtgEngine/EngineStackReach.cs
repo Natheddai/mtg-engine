@@ -61,7 +61,7 @@ public sealed partial class GameEngine
     private static bool Hits(AbilityEffect e) => e.Effect switch
     {
         CardEffect.DestroyGroup or CardEffect.DamageAny or CardEffect.MoveZoneTo or CardEffect.Sacrifice or CardEffect.GainControl => true,
-        CardEffect.Pump => e.Power < 0 || e.Toughness < 0 || e.PowerAmount is { Times: < 0 } || e.ToughnessAmount is { Times: < 0 },
+        CardEffect.Pump => e.Toughness < 0 || e.ToughnessAmount is { Times: < 0 }, // 0.3.90: -2/-0 costs nobody a creature
         CardEffect.AddCounters => e.CounterKind == "m1m1",
         _ => false,
     };

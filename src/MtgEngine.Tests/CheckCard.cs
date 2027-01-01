@@ -152,7 +152,7 @@ public static class CheckCard
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckStatTarget.Run(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
@@ -533,7 +533,7 @@ public static class CheckCard
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
-        if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me);
+        if (acts.Count == 0 || CheckStatTarget.Applies(acts[0])) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me); // 0.3.90: that ability has a stage of its own
         var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.

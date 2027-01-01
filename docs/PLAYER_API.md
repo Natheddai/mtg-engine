@@ -759,13 +759,14 @@ permanents. An ability that would cost the player their last life isn't usable (
 
 **`SeatView.MoreMana`** (`MoreManaView`): the most mana the player's permanents could still make, on top of the pool; null when none.
 - `Total`: mana paid to make mana is taken off, so a Signet beside a land adds one. Mana with a limit on its use counts.
-- `White` to `Colorless`: each colour by itself. A land that makes white or blue counts under both, so the colours add up to more than `Total`.
-- `AtLeast` (`Total`) and `ColorsAtLeast` (the colours): the number is certain, and more may be possible: a die is rolled for it, something is given up for it, life runs short, or an ability
+- `White` to `Colorless`: each colour by itself, as "up to". A land that makes white or blue counts under both, so the colours add up to more than `Total`; and a source paid for with another's mana
+  may leave fewer of a colour than it says (Plateau and Boros Signet: white 2, and one of them pays for the Signet). Never too low without `ColorsAtLeast`.
+- `AtLeast` (`Total`) and `ColorsAtLeast` (the colours): the number is certain, and more may be possible: a die is rolled for it, something is given up for it, life runs short, mana comes with life that could pay for more (0.3.90), or an ability
   can be used again and again. Show such a number as "at least".
 - Not counted: cards in hand (nobody else knows them), spells, and an ability that isn't a mana ability. The number says nothing about what a card in hand could be cast with.
 
 **`StackItemView.HitsAllCreaturesOf`, `HitsAllPermanentsOf`**: the seats whose creatures, or whose permanents, the spell or ability on the stack hits all of as it is written: it destroys, exiles, or returns
-all of them, takes control of them, deals damage to each, gives each −N/−N, or has them all sacrificed. Null: nobody's. The modes chosen count, the others don't; so does overload.
+all of them, takes control of them, deals damage to each, gives each less toughness (−N/−N, not −2/−0), or has them all sacrificed. Null: nobody's. The modes chosen count, the others don't; so does overload.
 "Each creature you don't control" names the opponents. A group that leaves some out by what they are ("without flying", "with power 4 or greater", "artifacts") isn't all. "All nonland permanents" counts as all creatures
 and not as all permanents. It says what the card reads, not what will happen: a creature may be indestructible or tougher than the damage, and a table result counts before the roll.
 

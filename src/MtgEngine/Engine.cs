@@ -3847,9 +3847,11 @@ public sealed partial class GameEngine
     /// <summary>0.3.36 (702.6c): an equip quality, read through the full characteristics view (I21). True when there is none.</summary>
     private bool QualityMatches(CardDefinition def, GameObject o, int caster)
         => def.TargetQuality == null || TestIgnoreEquipQuality
-           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), new SelectorContext((TestE7aAblation & E7aAblation.AnotherIsAny) != 0 ? -1 : def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
+           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards, full: !TestQualityWithoutStats), new SelectorContext((TestE7aAblation & E7aAblation.AnotherIsAny) != 0 ? -1 : def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
     /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
     internal static bool TestIgnoreEquipQuality;
+    /// <summary>TEST-ONLY ablation (0.3.90): power, toughness and mana value are unknown where an activated ability's target is described, so "target creature with power 2 or less" never fits.</summary>
+    internal static bool TestQualityWithoutStats;
     // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
     private static SelectorContext CasterContext(int caster) => new(-1, caster);
     private static bool TargetMatches(Selector? sel, Candidate c, int caster) => sel != null && Selectors.Matches(sel, c, CasterContext(caster));
