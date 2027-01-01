@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.42.0)
+# Player surface (`PlayerApi` 1.44.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -806,7 +806,18 @@ For a bot that tries things out. `PlayerSeat.Imagine(Guess)` → `ImagineResult(
 - **Several threads** (1.43.0; D130): play each copy on a thread of its own, as many at once as you like, copies of one game or of several. The results are those of one thread.
   One game is never used by two threads at once, not even to read `Pending` or `View`. The one exception is `Copy()`: several threads may copy a game that nobody is playing just then. So keep the imagined game as it is and let every thread copy it.
   `Imagine` itself reads the real game: call it where you answer the real game's questions.
-- **What it costs** (release build, four players at turn 24, 50 answers a try, 4 cores at 2.3 GHz): a copy 0.003 ms; an answer 0.08 ms on one thread, 0.022 ms with four together, so about 930 tries a second; 20 to 24 KB an answer. A `View` isn't in it.
+- **What it costs** (release build, four players at turn 24, 50 answers a try, 4 cores; 0.3.95): a copy 0.003 ms; an answer 0.03 to 0.04 ms on one thread, 0.010 to 0.011 ms with four together, so about 1,800 to 2,000 tries a second; 20 to 24 KB an answer. A `View` isn't in it.
+
+## 4zj. What is on the stack, all at once (1.44.0; D131)
+`PlayerSeat.PreviewStack(int count)` → `StackPreview`: how many items from the top down are the same, and what the first `count` of them do **if nobody responds**. The game isn't changed (I24). Any seat may ask while any player has priority; the answer holds only what that seat may see (P2).
+- **`Run`**: the same ability of the same card, under the same controller, with the same targets, doing the same thing. What set them off may differ. Never more than `Run` are resolved, however large `count` is.
+- **`Resolved`**: how many the numbers stand for. **`Complete`**: all that were asked for, and every number is certain. If not, `Reasons` says why in plain sentences ("P1 has a choice to make: a target.", "Cards are drawn, and which ones isn't known.", "P2 loses the game. 2 of 3 can be told."), and the numbers are those after `Resolved` items (0: nothing can be told, before equals after).
+- **`Players`**: life, poison, hand and library size before and after, and `LoseReason` where that player loses by then (704.5). **`Gained`, `Lost`**: permanents by name, controller and count. **`Counters`**: permanents whose counters change, those that change alike in one entry with their ids.
+- **`Waiting`**: abilities these set off, by name and count. They are not resolved and in no number. When one would come before the last item asked for, `Complete` is false: in the game it goes on top of the rest and resolves first.
+- Not told: anything else that changes, such as tapped permanents, damage, power or mana.
+- Refused (`Legal` false) with a sentence: nobody has priority, an empty stack, a `count` below 1, the middle of a cast.
+- 1,000 identical triggers take about 0.2 s, four players with 1,000 tokens.
+- The wording of `Reasons` and of `WaitingAbility.Text` may change.
 
 ## 5. Runner checks without `State`
 ```csharp

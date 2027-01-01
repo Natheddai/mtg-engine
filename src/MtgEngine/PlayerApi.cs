@@ -14,7 +14,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.43.0"; // what each version brought: docs/PLAYER_API.md
+    public const string Version = "1.44.0"; // what each version brought: docs/PLAYER_API.md
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -219,6 +219,11 @@ public sealed class PlayerSeat
     /// <summary>1.5.0: for these attacks, which creatures each defending seat could block each attacker with, and how many
     /// blockers each attacker needs (2 for menace, 702.111b). The game is not changed.</summary>
     public BlocksPreview PreviewBlocks(int attackingSeat, ImmutableArray<AttackAssignment> attacks) => _engine.PreviewBlocksFor(Seat, attackingSeat, attacks);
+
+    /// <summary>1.44.0 (D131): how many items from the top of the stack down are the same (Run), and what resolving the first <paramref name="count"/> of them does if nobody responds (never more
+    /// than Run). Tried out on a private copy, as this seat may know the game; the game is not changed. A number that isn't certain is never given as if it were: Complete and Reasons say so.
+    /// Allowed while any player has priority.</summary>
+    public StackPreview PreviewStack(int count) => _engine.PreviewStackFor(Seat, count);
 
     /// <summary>1.39.0 (D126; 733.2a): what this player has just done that can be done again and again from here, and what one round of it does. Tried out on a private copy, as this seat may know the
     /// game; the game is not changed. To repeat one: a PriorityActionResponse with Action ProposeLoop, Loop and Times.</summary>

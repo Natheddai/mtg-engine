@@ -237,7 +237,7 @@ itself silently.
 
 ### I24 — A preview never changes the game
 - I24. A preview never changes the game. `PreviewCombat`, `PreviewBlocks` (PlayerApi
-  1.5.0, D67) and `PreviewLoop` (1.39.0, D126) run on a sandbox `GameEngine` built by its own constructor: a new state
+  1.5.0, D67), `PreviewLoop` (1.39.0, D126) and `PreviewStack` (1.44.0, D131) run on a sandbox `GameEngine` built by its own constructor: a new state
   (the real one with every card the asking seat may not see replaced by a placeholder,
   and a fixed random stream), a copy of the log, fresh engine memory, and the staging
   fields null (a preview is refused while any is set). The real engine is only read:

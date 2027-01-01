@@ -2975,6 +2975,7 @@ public sealed partial class GameEngine
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"its condition no longer holds as it is put on the stack (603.4): {NamedTriggerLine(q.Controller, q)}"));
             return true;
         }
+        if (SandboxHoldsTrigger(q)) return true; // D131: in a stack preview it waits
         if (chosen == null && TriggerTargetGroups(q) is { } groups) return PlaceTargetGroups(q, groups, 0, ImmutableArray<Target>.Empty);
         var targets = chosen ?? ImmutableArray<Target>.Empty;
         if (q.TargetSpec != null && chosen == null)

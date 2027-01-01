@@ -18,7 +18,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.94"; // what each version brought: src/CHANGELOG.md and its reports
+    public const string Current = "0.3.95"; // what each version brought: src/CHANGELOG.md and its reports
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>

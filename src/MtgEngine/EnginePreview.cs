@@ -57,6 +57,7 @@ public sealed partial class GameEngine
         public required TurnStep StartStep { get; init; }
         public readonly List<PreviewChoice> Choices = new();
         public readonly List<PreviewFlag> Flags = new();
+        public List<QueuedTrigger>? Waiting; // D131: a stack preview's triggers that wait (EngineStackPreview.cs); null in a combat preview
         public GameState? DamageStart; // the state as the first combat damage step began (510.1a: power and toughness then)
         public void Flag(string kind, string what) { if (!Flags.Any(f => f.Kind == kind && f.What == what)) Flags.Add(new PreviewFlag(kind, what)); }
         public void Choose(int seat, string rule, string what) { if (!Choices.Any(c => c.Seat == seat && c.Rule == rule && c.What == what)) Choices.Add(new PreviewChoice(seat, rule, what)); }
@@ -173,7 +174,7 @@ public sealed partial class GameEngine
     /// put on the stack (the TriggerDroppedEvent path), and named in Flags. Returns true when dropped.</summary>
     private bool SandboxDropsTrigger(QueuedTrigger q)
     {
-        if (_preview is not { } p || _loop != null || (TestPreviewAblation & PreviewAblation.NoDrop) != 0) return false; // D126: a round that reads a hidden card or chance isn't tried at all
+        if (_preview is not { Waiting: null } p || _loop != null || (TestPreviewAblation & PreviewAblation.NoDrop) != 0) return false; // D126: a round that reads a hidden card or chance isn't tried at all
         bool hidden = DslVocabulary.ReadsHiddenOrRandom(q.Effect, q.Pump?.Word)
             || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } ql && ql.Any(x => DslVocabulary.ReadsHiddenOrRandom(x.Effect, x.Word))); // 0.3.46 (D81)
         if (!hidden && (TestPreviewAblation & PreviewAblation.DropEveryTrigger) == 0) return false;
