@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 
 namespace MtgEngine;
 
-// 0.3.92 (PlayerApi 1.41.0, D128, I26; ruling ENGINE-2027-01-01-play-ahead and its walkthrough): a player program takes a copy of the game as its seat may know it, says what the hidden
+// 0.3.92 (PlayerApi 1.41.0, D128, I26; the copy: 0.3.93, D129; ruling ENGINE-2027-01-01-play-ahead and its walkthrough): a player program takes a copy of the game as its seat may know it, says what the hidden
 // cards are, and plays on by the full rules. Nothing of the real game's hidden part goes into the copy: hidden cards are made anew from the guess (new ids too), the random stream is the
 // guess's, the log begins as a public extract, and the definitions are what the seat may know and what the guess hands over. The real game is only read (I24).
 
@@ -37,6 +37,9 @@ public sealed class ImaginedGame
     public bool IsOver => _engine.State.IsGameOver;
     /// <summary>The seat that won; null while it goes on and after a draw.</summary>
     public int? Winner => _engine.State.Winner;
+    /// <summary>A second game that stands where this one does, at any question, in the middle of a cast too. The two go on apart: the same answers bring the same in both (chance too), and nothing
+    /// done in one shows in the other.</summary>
+    public ImaginedGame Copy() => new(_engine.CopyImagined());
 }
 
 public sealed partial class GameEngine
@@ -63,6 +66,45 @@ public sealed partial class GameEngine
         _ => kv.Value,
     }, StringComparer.Ordinal);
 
+    // ------------------------------------------------------------------ the copy
+    /// <summary>TEST-ONLY ablations (each shown failing in ImagineCopyTests): something that changes in place is shared by the two copies. Never set by engine code.</summary>
+    [Flags] internal enum CopyAblation { None = 0, Log = 1, Slot = 2, Departed = 4, Group = 8 }
+    internal static CopyAblation TestCopyAblation { get; set; }
+    private static bool Shares(CopyAblation a) => (TestCopyAblation & a) != 0;
+
+    /// <summary>Every instance field of GameEngine, by name, and what <see cref="CopyImagined"/> does with it (a test lists the fields by reflection and fails on one that isn't here; another looks through
+    /// everything a shared field can hold for something that changes in place). shared: the same value or the same reference to something that never changes; cloned: it changes in place, so the copy has its
+    /// own, lists too; fresh: kept answers, worked out again when asked; never: empty in every imagined game (no loops are proposed there, no marks kept); test: a TEST-ONLY seam, as the original has it.</summary>
+    internal static IReadOnlyDictionary<string, string> CopiedFieldTable => new Dictionary<string, string[]>
+    {
+        ["shared"] = new[] { "<State>k__BackingField", "<Cards>k__BackingField", "<Pending>k__BackingField", "_imagined", "_seq", "_nextRequestId", "_damageDealtFor", "_preMove", "_sbaClean", "_mustAct",
+            "_cast", "_castMove", "_castReversed", "_paying", "_pendingCopyChoice", "_decisionNote", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted", "_search", "_triggerTargets",
+            "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad", "_groupAsk", "_effectChoice", "_asIfUnprotected" },
+        ["cloned"] = new[] { "_log", "_pendingReplacement", "_sbaBatch", "_group", "_carriedDamage" },
+        ["fresh"] = new[] { "_known", "_noTargets", "_boardMana" },
+        ["never"] = new[] { "_preview", "_loop", "_marks", "_driving", "_answering" },
+        ["test"] = SandboxFieldTable.Where(kv => kv.Value == "test").Select(kv => kv.Key).ToArray(),
+    }.SelectMany(kv => kv.Value.Select(f => (f, kv.Key))).ToDictionary(x => x.f, x => x.Key, StringComparer.Ordinal);
+
+    /// <summary>D129: an imagined game's twin, by <see cref="CopiedFieldTable"/>. It only reads this engine.</summary>
+    internal GameEngine CopyImagined()
+    {
+        if (_imagined == null) throw new InvalidOperationException("Only an imagined game is copied.");
+        var c = (GameEngine)MemberwiseClone();
+        if (!Shares(CopyAblation.Log)) { c._log = new List<GameEvent>(_log.Count + 256); c._log.AddRange(_log); } // with room to go on
+        if (_pendingReplacement != null && !Shares(CopyAblation.Slot)) c._pendingReplacement = new PendingReplacementSlot(_pendingReplacement.Resume);
+        if (_sbaBatch != null && !Shares(CopyAblation.Departed)) { c._sbaBatch = new SbaBatch { S0 = _sbaBatch.S0, Members = _sbaBatch.Members }; c._sbaBatch.Departed.AddRange(_sbaBatch.Departed); }
+        if (_group is { } g && !Shares(CopyAblation.Group))
+        {
+            c._group = new TriggerGroup { Kind = g.Kind, S0 = g.S0, LookBack = g.LookBack, DealingId = g.DealingId };
+            c._group.Moves.AddRange(g.Moves); c._group.Created.AddRange(g.Created); c._group.Damage.AddRange(g.Damage); c._group.Queued.AddRange(g.Queued);
+        }
+        if (_carriedDamage != null) c._carriedDamage = new List<DamageDealtEvent>(_carriedDamage);
+        c._known = null; c._noTargets = null; c._boardMana = null;
+        c._marks = new List<LoopMark>();
+        return c;
+    }
+
     private string? ImagineNotAllowed(int seat)
     {
         if (seat < 0 || seat >= State.Players.Length) return $"No seat {seat}.";
@@ -88,8 +130,7 @@ public sealed partial class GameEngine
         var known = KnownToSeat(seat);
         var build = new ImaginedBuild(this, seat, seats);
         if (build.WrongLength() is string wrong) return new(null, wrong);
-        if (DefinitionsFor(build.Named(), known, guess.Definitions, out var cards) is string missing)
-            return new(null, $"The guess names \"{missing}\", which is neither in its Definitions nor a card this seat can see."); // the same whether or not the real game has such a card
+        if (DefinitionsFor(build.Named(), known, guess.Definitions, out var cards) is string bad) return new(null, bad);
         return new(new ImaginedGame(new GameEngine(this, seat, cards!, build, guess.Seed)), null);
     }
 
@@ -125,7 +166,9 @@ public sealed partial class GameEngine
         {
             (_real, _seat, _guess, _top) = (real.State, seat, guess, real.TopSeenBy(seat));
             _faceDown = _real.Players.Select(p => _real.Exile.Where(id => HiddenLink(_real, id) != null && _real.Objects.TryGetValue(id, out var o) && o.OwnerIndex == p.Index).ToImmutableArray()).ToArray();
-            Commanders = _real.Objects.Values.Where(o => o.CommanderKey != null).GroupBy(o => o.CommanderKey!.Value).ToImmutableDictionary(g => g.Key, g => (g.First().OwnerIndex, real.CommanderDefId(g.Key)));
+            var first = new Dictionary<int, GameObject>();
+            foreach (var (_, o) in _real.Objects) if (o.CommanderKey is int key && (!first.TryGetValue(key, out var was) || o.Id < was.Id)) first[key] = o; // as CommanderDefId
+            Commanders = first.ToImmutableDictionary(kv => kv.Key, kv => (kv.Value.OwnerIndex, kv.Value.DefinitionId));
         }
 
         /// <summary>Whether the seat sees this card, which is in a library, a hand or face down in exile.</summary>
@@ -156,32 +199,26 @@ public sealed partial class GameEngine
 
         public GameState State(ulong seed, CardDatabase cards)
         {
-            var objects = _real.Objects.ToBuilder(); var renamed = new Dictionary<int, int>(); int next = FirstImaginedId;
-            var made = new List<int>?[_real.Players.Length]; // where a guess has put a commander
+            var renamed = new Dictionary<int, int>(); var made = new List<GameObject>(); int next = FirstImaginedId; var placed = new HashSet<int>();
             foreach (var z in Zones())
-            {
-               
                 for (int i = 0; i < z.Ids.Length; i++)
                 {
                     int id = z.Ids[i]; var was = _real.Objects[id]; bool seen = Seen(id, was);
                     if (seen && was.Zone != Zone.Library) continue; // as it is, its id too
-                    objects.Remove(id);
-                    int nid = Ima(ImagineAblation.RealIds) ? id : next++; renamed[id] = nid;
+                    int nid = renamed[id] = Ima(ImagineAblation.RealIds) ? id : next++;
                     string? said = seen ? was.DefinitionId : z.Said.IsDefault || string.IsNullOrEmpty(z.Said[i]) ? null : z.Said[i];
-                    var o = new GameObject(nid, said != null ? cards.Get(said).Id : HiddenDefinitionId, was.OwnerIndex, was.OwnerIndex, was.Zone, CommanderKey: seen || Ima(ImagineAblation.CommanderInPlace) ? was.CommanderKey : null);
-                    objects.Add(nid, o);
-                    if (said != null && !seen) (made[z.Seat] ??= new()).Add(nid);
+                    int? key = seen || Ima(ImagineAblation.CommanderInPlace) ? was.CommanderKey : null; if (key is int k) placed.Add(k);
+                    made.Add(new GameObject(nid, said != null ? cards.Get(said).Id : HiddenDefinitionId, was.OwnerIndex, was.OwnerIndex, was.Zone, CommanderKey: key));
                 }
-            }
+            // One pass over the real objects: what is public stays, what was made anew is added in place of the hidden cards (a table of its own, never the real one edited card by card).
+            var objects = ImmutableDictionary.CreateBuilder<int, GameObject>();
+            foreach (var (id, o) in _real.Objects) if (!renamed.ContainsKey(id)) { objects.Add(id, o); if (o.CommanderKey is int k) placed.Add(k); }
             // 903.3: who the commanders are is public, where one is in a hidden zone is not: the first card the guess makes of it (hand, library, exile), or none.
             if (!Ima(ImagineAblation.CommanderInPlace))
-            {
-                var placed = objects.Values.Where(o => o.CommanderKey != null).Select(o => o.CommanderKey!.Value).ToHashSet();
                 foreach (var (key, c) in Commanders.OrderBy(kv => kv.Key))
-                    if (!placed.Contains(key) && made[c.Owner] is { } cardsOf)
-                        foreach (int id in cardsOf)
-                            if (objects[id] is { CommanderKey: null } o && string.Equals(o.DefinitionId, c.DefinitionId, StringComparison.OrdinalIgnoreCase)) { objects[id] = o with { CommanderKey = key }; break; }
-            }
+                    if (!placed.Contains(key) && made.FindIndex(o => o.OwnerIndex == c.Owner && o.CommanderKey == null && string.Equals(o.DefinitionId, c.DefinitionId, StringComparison.OrdinalIgnoreCase)) is >= 0 and var at)
+                        made[at] = made[at] with { CommanderKey = key };
+            foreach (var o in made) objects.Add(o.Id, o);
             int New(int id) => renamed.GetValueOrDefault(id, id);
             return _real with
             {
@@ -233,7 +270,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>The imagined game's database: what the seat may know, then what the guess names from its own Definitions. The real game's database is never asked for a name of the guess.
-    /// Returns a name that is in neither.</summary>
+    /// Returns why the guess is refused: a name that is in neither (the same words whether or not the real game has such a card), or a card that the guess's own Definitions give as one the engine
+    /// doesn't support (read there only), which would be offered and then refused at the cast.</summary>
     private string? DefinitionsFor(IEnumerable<string> named, Dictionary<string, CardDefinition> known, CardDatabase handed, out CardDatabase? cards)
     {
         cards = null; var have = new Dictionary<string, CardDefinition>(known, StringComparer.OrdinalIgnoreCase);
@@ -242,7 +280,8 @@ public sealed partial class GameEngine
         {
             if (Ima(ImagineAblation.RealDatabase)) Close(have, new[] { id }, Cards);
             Close(have, new[] { id }, handed);
-            if (!have.ContainsKey(id)) return id;
+            if (!have.ContainsKey(id)) return $"The guess names \"{id}\", which is neither in its Definitions nor a card this seat can see.";
+            if (handed.TryGet(id, out var said) && said is { Supported: false }) return $"The guess names \"{said.Name}\" ({said.Id}), a card the engine doesn't support.";
         }
         cards = new CardDatabase(have.Values.DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase)); cards.WorkOutSwitches();
         return null;

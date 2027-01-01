@@ -14,7 +14,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.41.0"; // what each version brought: docs/PLAYER_API.md
+    public const string Version = "1.42.0"; // what each version brought: docs/PLAYER_API.md
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -340,8 +340,11 @@ public sealed partial class GameEngine
 
     /// <summary>A commander card's definition id by its key (903.3: which cards are commanders is public), or "" if none is found.</summary>
     private string CommanderDefId(int key)
-        => State.Objects.Values.Where(o => o.CommanderKey == key).OrderBy(o => o.Id).Select(o => o.DefinitionId).FirstOrDefault()
-            ?? (_imagined != null && _imagined.Commanders.TryGetValue(key, out var c) && !State.Players[c.Owner].HasLeft ? c.DefinitionId : ""); // D128: the guess may put one nowhere
+    {
+        GameObject? first = null;
+        foreach (var (_, o) in State.Objects) if (o.CommanderKey == key && (first == null || o.Id < first.Id)) first = o;
+        return first?.DefinitionId ?? (_imagined != null && _imagined.Commanders.TryGetValue(key, out var c) && !State.Players[c.Owner].HasLeft ? c.DefinitionId : ""); // D128: the guess may put one nowhere
+    }
 
     /// <summary>Whether object <paramref name="id"/> is in a public zone (battlefield, stack, a graveyard, exile unless it is face down there, the command zone).</summary>
     private bool IsPublicObject(int id)

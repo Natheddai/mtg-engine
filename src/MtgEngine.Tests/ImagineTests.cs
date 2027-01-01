@@ -48,7 +48,7 @@ public static class ImagineTests
         return new Guess(handed, (ulong)rng.Next(), eng.State.Players.Select(p => new SeatGuess(p.Index, Some(p.Hand.Length), Some(p.Library.Length), Some(FaceDown(eng, p.Index).Length))).ToImmutableArray());
     }
     /// <summary>Two free spells that show a seat the ids of cards in its library: the guess's own cards, which no real game has.</summary>
-    private static readonly CardDefinition[] Looks = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.50\",\"cards\":[" + AuraTests.C("free_seek", "Sorcery", ",\"spell\":{\"effects\":[{\"node\":\"search\",\"filter\":{\"of\":\"card\"},\"destination\":\"hand\",\"shuffle\":\"after\"}]}")
+    internal static readonly CardDefinition[] Looks = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.50\",\"cards\":[" + AuraTests.C("free_seek", "Sorcery", ",\"spell\":{\"effects\":[{\"node\":\"search\",\"filter\":{\"of\":\"card\"},\"destination\":\"hand\",\"shuffle\":\"after\"}]}")
         + "," + AuraTests.C("free_scry", "Instant", ",\"spell\":{\"effects\":[{\"node\":\"scry\",\"count\":2,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}") + "]}").All.ToArray();
     internal static List<string> Names(CardDatabase db) => db.All.Where(d => d.Supported && d.Types is { Count: > 0 } && d.Cost != null && !d.IsToken() && d.AdventureOf == null && d.FrontFaceOf == null && d.PrepareOf == null).Select(d => d.Id).OrderBy(x => x, StringComparer.Ordinal).ToList();
     private static bool IsToken(this CardDefinition d) => d.Id.Contains("token", StringComparison.OrdinalIgnoreCase);
@@ -174,6 +174,44 @@ public static class ImagineTests
         }
     }
 
+    // ------------------------------------------------------------------ the name check
+    /// <summary>The leak test's second game keeps the state's records, so it can't see a name that one of them holds. This looks for the names themselves: with every hidden card left blank, no card that is
+    /// hidden now and that the seat has never seen is named by the imagined game: its definitions, its state and log, the questions and the views of 20 answers.</summary>
+    [MtgTest]
+    public static void Test_Inv26_NoHiddenCardsName_IsAnywhereInTheImaginedGame()
+    {
+        int points = 0, secrets = 0; var bad = new SortedDictionary<string, int>(); var blank = new Guess(new CardDatabase(Array.Empty<CardDefinition>()), 9, default);
+        foreach (var (seed, commanders) in Seeds(200, 5, false).Concat(Seeds(1018, 4, false)).Concat(Seeds(200, 2, true)))
+        {
+            var ever = new Dictionary<int, HashSet<string>>(); int k = 0; var rng = new Random((int)seed);
+            FuzzTests.OnStep = (_, eng) =>
+            {
+                foreach (var p in eng.State.Players) { if (!ever.TryGetValue(p.Index, out var h)) ever[p.Index] = h = new(StringComparer.OrdinalIgnoreCase); h.UnionWith(eng.KnownDefinitionsNow(p.Index)); }
+                if (eng.Pending is not (PriorityActionRequest or DeclareAttackersRequest or DeclareBlockersRequest) || eng.State.IsGameOver || ++k % 41 != 0) return;
+                int seat = eng.Pending.PlayerIndex; var hold = FuzzTests.OnStep; FuzzTests.OnStep = null;
+                try
+                {
+                    if (eng.Seat(seat).Imagine(blank).Game is not { } game) return; points++; var im = Inside(game);
+                    var ok = new HashSet<string>(ever[seat], StringComparer.OrdinalIgnoreCase); var todo = new Stack<string>(ok);
+                    while (todo.Count > 0) if (eng.Cards.TryGet(todo.Pop(), out var d) && d != null) foreach (var x in GameEngine.NamedBy(d)) if (ok.Add(x)) todo.Push(x);
+                    var secret = eng.State.Objects.Values.Where(o => !eng.VisibleTo(seat, o.Id) && !ok.Contains(o.DefinitionId)).Select(o => o.DefinitionId).Distinct().ToList(); secrets += secret.Count;
+                    var words = secret.Concat(secret.Select(x => eng.Cards.Get(x).Name)).Where(w => w.Length > 0 && w != "cancel" && !SubtypeTable.All.Contains(w)).Select(w => JsonSerializer.Serialize(w)).ToArray(); // a whole string, in its quotes; not for a card called as a word of the rules is (Mountain, Soldier, cancel)
+                    void Look(string where, string json) { foreach (var w in words) if (json.Contains(w, StringComparison.Ordinal)) bad[where + " " + w] = bad.GetValueOrDefault(where + " " + w) + 1; }
+                    foreach (var d in im.Cards.All) if (d.Id != GameEngine.HiddenDefinitionId && !ok.Contains(d.Id)) bad["definition " + d.Id] = 1;
+                    Look("state", GameSerialization.SnapshotToJson(im.State)); Look("log", GameSerialization.LogToJson(LogOf(im))); var loop = new FuzzTests.LoopSeen();
+                    for (int i = 0; i < 20 && game.Pending != null && !game.IsOver; i++)
+                    {
+                        Look("question " + game.Pending.Kind, Json(game.Pending)); if (i % 5 == 0) for (int p = 0; p < im.State.Players.Length; p++) Look("view", Json(game.View(p)));
+                        FuzzTests.RandomDecision(im, game.Pending, rng, 0, loop);
+                    }
+                }
+                finally { FuzzTests.OnStep = hold; }
+            };
+            try { FuzzTests.RunOneManaAwareSeed(seed, cz: commanders ? new FuzzTests.CzReach() : null, players: commanders ? 4 : null); } finally { FuzzTests.OnStep = null; }
+        }
+        Console.WriteLine($"  names: {points} positions, {secrets} secret cards"); Assert.Equal("", string.Join("; ", bad.Keys.Take(8)), "named"); Assert.True(points >= 60 && secrets > 300, $"not vacuous: {points}, {secrets}");
+    }
+
     // ------------------------------------------------------------------ the truth test
     /// <summary>The real hidden cards guessed and the real random state passed as the seed: the imagined game goes as a fork of the real one does, event for event, hidden ids aside.</summary>
     [MtgTest]
@@ -243,6 +281,10 @@ public static class ImagineTests
         No(Ask(1), "this seat has priority"); No(eng.ImagineFor(7, new Guess(eng.Cards, 1, default)), "No seat 7"); No(eng.Seat(0).Imagine(new Guess(null!, 1, default)), "no Definitions"); No(Ask(0, new SeatGuess(5, default, default)), "no such seat");
         No(Ask(0, new(1, Blank(hand), default), new(1, default, default)), "twice"); No(Ask(0, new SeatGuess(1, Blank(hand + 1), default)), $"has {hand + 1} entries; the zone has {hand} cards"); No(Ask(0, new SeatGuess(1, default, Blank(lib - 1))), "library"); No(Ask(0, new SeatGuess(1, default, default, Blank(1))), "face-down exile");
         No(Ask(0, new SeatGuess(1, Blank(hand).SetItem(0, "a_land"), default)), "\"a_land\", which is neither"); // it is in that hand, and in the real game's database
+        // a card the engine can't play: refused by name, from the guess's own Definitions, where it would change something; for a card the seat sees already the entry changes nothing
+        var cant = new CardDatabase(new[] { new CardDefinition("odd_card", "Odd Card", "", null, null, null, "") { Supported = false, UnsupportedReason = "a rule nobody built" } });
+        ImagineResult Odd(CardDatabase d, int of) => eng.Seat(0).Imagine(new Guess(d, 3, ImmutableArray.Create(new SeatGuess(of, Enumerable.Repeat<string?>("ODD_CARD", s.Players[of].Hand.Length).ToImmutableArray(), default))));
+        No(Odd(cant, 1), "\"Odd Card\" (odd_card), a card the engine doesn't support"); Must(Odd(cant, 0)); No(Odd(new CardDatabase(Array.Empty<CardDefinition>()), 1), "\"ODD_CARD\", which is neither");
         var mine = Must(Ask(0, new SeatGuess(1, Blank(hand).SetItem(0, "a_mine").SetItem(1, "GRIZZLY"), default), new SeatGuess(0, Enumerable.Repeat<string?>("no such card", s.Players[0].Hand.Length).ToImmutableArray(), default))); // its own cards, and a name for a card it sees
         Assert.Equal("a_mine,grizzly", string.Join(",", mine.View(1).Self.Hand.Take(2).Select(c => c.DefinitionId))); Assert.Equal(Json(eng.ViewFor(0)), Json(mine.View(0)), "its own view is as it was");
         Assert.True(mine.CardFacts("a_mine")?.Name == "a_mine" && mine.CardFacts("a_land") == null, "facts of the imagined cards only"); Assert.True(eng.State == s && LogOf(eng).Count == before);

@@ -825,6 +825,8 @@ public static class PreviewTests
             "AskLoopAnswer", "ChanceIn",
             // 0.3.92 (D128): PublicLog reads the real game's log for an imagined game and keeps the public facts only (ImagineTests); nothing of it runs in a preview
             "PublicLog",
+            // 0.3.93 (D129): CopyImagined copies an imagined game's log whole; only ImaginedGame.Copy calls it
+            "CopyImagined",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

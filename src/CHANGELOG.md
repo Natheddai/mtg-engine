@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.92: a player program plays ahead on guessed cards; faster answers; a creature that dies alone looks back (no schema change)
+## [Unreleased] — 0.3.93: an imagined game is copied at any question; imagining is faster (no schema change)
+- `PlayerApi` 1.42.0 (D129): `reports/2027-01-01-267326f.md`.
+
+## 0.3.92: a player program plays ahead on guessed cards; faster answers; a creature that dies alone looks back (no schema change)
 - `PlayerApi` 1.41.0 (D128, I26): `reports/2027-01-01-ceeaff1.md`.
 
 ## 0.3.91: one effect on any permanent a card can describe (DSL v0.50)
