@@ -9,7 +9,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 - **Play-ahead is built.** Its speed just misses the goal (21.5 µs an answer on 4 threads, goal 20): the review rules the speed slice; the report of 0.3.94 has the profile. Then `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 54, then 30; add a slice's file prefix to `ShapeFilePrefixes`.
-- A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a static or a member filled when asked in the tables of `ImagineThreadTests`.
+- A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
 - 0.3.91 (D127): an effect on a permanent the card describes is a row in `DescribedTargets.cs`.
 - 0.3.90: a new request kind also goes in `LoopAnswers`.
 - New sums and products go through `Numbers`. A new mana cost goes in `WayOf`.
