@@ -1810,7 +1810,8 @@ public static partial class FuzzTests
     /// and have the spells in hand. Draws from no random stream. Returns the log's length.</summary>
     private const string GroupShapes = ShapePrefix + "group-";
     private static readonly string[] GroupBegins = { "blood-age-general", "llanowar-druid", "crystal-ball", "leonin-bladetrap", "evolution-sage", "goblin-locksmith" };
-    private static string[] GroupDeck => ShapeIds.Where(x => x.StartsWith(GroupShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
+    private const string GroupOri = ShapePrefix + "e9b-ori"; // used nowhere else in the 1,000 games: these seeds had its one use
+    private static string[] GroupDeck => ShapeIds.Where(x => x.StartsWith(GroupShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Enumerable.Repeat(GroupOri, 2)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
     private static bool GroupGame(ulong seed) => seed % 64 == 30 && !TestExcludeShapes;
     private static int SetUpGroup(GameEngine eng)
     {
@@ -1818,8 +1819,8 @@ public static partial class FuzzTests
         foreach (int p in new[] { 0, 1 })
         {
             int Find(string id) => eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id);
-            foreach (var id in GroupBegins.Select(x => GroupShapes + x).Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
-            foreach (var id in new[] { "virtues-ruin", "trumpet-blast", "basris-solidarity", "deluge", "contentious-plan", "cosmotronic-wave", "falter", "pyrophobia" }.Select(x => GroupShapes + x))
+            foreach (var id in GroupBegins.Select(x => GroupShapes + x).Append(GroupOri).Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
+            foreach (var id in new[] { "sunblast-angel", "virtues-ruin", "trumpet-blast", "basris-solidarity", "deluge", "contentious-plan", "cosmotronic-wave", "falter", "pyrophobia" }.Select(x => GroupShapes + x))
                 if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(Find(id), Zone.Hand);
         }
         return eng.Log.Count;

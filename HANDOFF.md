@@ -4,13 +4,13 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.96, `PlayerApi` 1.44.0, `dist/` at 0.3.96. Last decision: D132.
-- DSL v0.51 is open until the compiler pins it; v0.50 is frozen.
-- **Two or three effects in one ability are built** (D132), 293 cards; the ruling's last part (modes, 53 cards) isn't. Next: `REVIEWER_STATUS.md`.
+- Engine 0.3.97, `PlayerApi` 1.44.0, `dist/` at 0.3.97. Last decision: D133.
+- DSL v0.52 is open until the compiler pins it; v0.51 is frozen.
+- **Groups, proliferate, scry are built** (D133), 227 cards; the ruling's last part (modes, 56 cards) isn't. Next: `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
-- Random games: next free seeds % 64 == 30; add a slice's file prefix to `ShapeFilePrefixes`.
+- Random games: next free seeds % 64 == 4, 6 or 22; add a slice's file prefix to `ShapeFilePrefixes`.
 - A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
-- 0.3.91 (D127): an effect on a permanent the card describes is a row in `DescribedTargets.cs`; 0.3.96 (D132): in lists, a row in `ComposedEffects.cs`.
+- An effect on a described permanent is a row in `DescribedTargets.cs` (D127), on a group in `DescribedGroups.cs` (D133), in lists in `ComposedEffects.cs` (D132).
 - 0.3.90: a new request kind also goes in `LoopAnswers`.
 - New sums and products go through `Numbers`. A new mana cost goes in `WayOf`.
 - A new field on `GameObject` or loop over permanents: I25 first. A new public kind of choice: `ChoiceOf`.
@@ -37,4 +37,4 @@ Gaps and limits:
 - **O-90** described targets: the limits in D127, and four things the manifest allows and the loader refuses.
 - **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast).
 - **O-92** stack preview: the limits in D131 (what it doesn't tell; damage from different sources).
-- **O-93** composed effects: the limits in D132 ("can't block" on a group: 3 cards, the next slice's first commit).
+- **O-93** composed effects: the limits in D132. **O-94** described groups: the limits in D133.
