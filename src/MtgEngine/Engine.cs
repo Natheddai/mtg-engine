@@ -2261,7 +2261,7 @@ public sealed partial class GameEngine
         { selfProbe = o0; view = _sbaBatch.S0; }
         else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && GroupLookBack(mv.OldObjectId) is { } g0)
         { selfProbe = g0.Objects[mv.OldObjectId]; view = g0; } // E1 (INT-4): one destroyAll is one event, so its members look back to S0 too
-        else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && (TestWatcherAblation & WatcherAblation.LoneLeaverReadAfter) == 0 && LeaverView(mv) is { } last && last.Objects.TryGetValue(mv.OldObjectId, out var lone))
+        else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && (TestWatcherAblation & WatcherAblation.LoneLeaverReadAfter) == 0 && (TestSbaAblation & SbaAblation.NoTriggerLookBack) == 0 && LeaverView(mv) is { } last && last.Objects.TryGetValue(mv.OldObjectId, out var lone))
         { selfProbe = lone; view = last; } // 603.10a: one that leaves alone looks back too: what gave it the ability (Infernal Scarring) no longer does once it has left
         if (mv.NewObject.Zone == Zone.Battlefield
             && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
