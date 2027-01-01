@@ -38,12 +38,21 @@ public sealed class V06Checker
     private bool _marks;     // D127: reducing a file of v0.50 or later
     private bool _composes;  // D132: reducing a file of v0.51 or later
     private bool _groups;    // D133: reducing a file of v0.52 or later, or an effect of one judged alone
+    private bool _inModes;   // D134: reducing a file of v0.53 or later
+    private bool InModes => _inModes || _minor >= DslVocabulary.MinorOf(ModesShape.EffectsSince);
     private bool Grouped => _groups || _minor >= DslVocabulary.MinorOf(DescribedGroups.Since);
     private bool _older;     // D127: judge as before v0.50, without DescribedTargets
     private bool _described; // D127: inside an effect DescribedTargets has a row for
 
     /// <summary>D127: the same tables and words, as they judged an effect before v0.50.</summary>
     private V06Checker(V06Checker c) { T = c.T; _wordByCanon = c._wordByCanon; _minor = DslVocabulary.MinorOf(DescribedTargets.Since); _older = true; }
+    /// <summary>The same, for this place. A mode took neither described nor composed effects before v0.53 (D134), so what it took until then is judged with v0.52's words.</summary>
+    private V06Checker Older()
+    {
+        var older = new V06Checker(this);
+        if (_asMode) { older._asMode = true; older._minor = DslVocabulary.MinorOf(ModesShape.EffectsSince) - 1; }
+        return older;
+    }
 
     private V06Checker(V06Tables t)
     {
@@ -1308,8 +1317,8 @@ public sealed class V06Checker
     /// and the reducer both ask here, with the same words (v0.50's), so a later MINOR that widens an older shape can't move a card from one to the other.</summary>
     private bool IsDescribed(JsonElement effects, string kind, JsonElement owner)
     {
-        if (_older || _asMode || DescribedTargets.Of(kind, effects, owner) == null && !(Grouped && DescribedGroups.Of(kind, effects, owner) != null)) return false;
-        var older = new V06Checker(this);
+        if (_older || _asMode && !(InModes && ModesShape.EffectKinds.Contains(kind)) || DescribedTargets.Of(kind, effects, owner) == null && !(Grouped && DescribedGroups.Of(kind, effects, owner) != null)) return false;
+        var older = Older();
         older.Effects(effects, kind, owner);
         return older.F.Count > 0;
     }
@@ -1317,10 +1326,11 @@ public sealed class V06Checker
     private bool IsComposed(JsonElement effects, string kind, JsonElement owner, out string? apart)
     {
         apart = null;
-        if (_older || _asMode) return false;
-        bool takes = ComposedEffects.Takes(kind, effects, owner, ComposedEffects.MinEffects, Grouped, out apart);
+        if (_older || _asMode && !(InModes && ModesShape.EffectKinds.Contains(kind))) return false;
+        if (_asMode && effects.GetArrayLength() == 1 && IsDescribed(effects, kind, owner)) return false; // D127's or D133's own
+        bool takes = ComposedEffects.Takes(kind, effects, owner, _asMode ? ComposedEffects.MinInMode : ComposedEffects.MinEffects, Grouped, InModes, out apart);
         if (!takes && apart == null) return false;
-        var older = new V06Checker(this);
+        var older = Older();
         older.Effects(effects, kind, owner);
         if (older.F.Count == 0 || !effects.EnumerateArray().All(e => TakenAlone(e, kind, owner))) { apart = null; return false; }
         return takes;
@@ -1640,7 +1650,7 @@ public sealed class V06Checker
     public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false, int minor = 0)
     {
         var t = tables ?? V06Tables.Default;
-        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since), _composes = minor >= DslVocabulary.MinorOf(ComposedEffects.Since), _groups = minor >= DslVocabulary.MinorOf(DescribedGroups.Since) };
+        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since), _composes = minor >= DslVocabulary.MinorOf(ComposedEffects.Since), _groups = minor >= DslVocabulary.MinorOf(DescribedGroups.Since), _inModes = minor >= DslVocabulary.MinorOf(ModesShape.EffectsSince) };
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
         if (o["abilities"] is JsonArray abs0)
         {
@@ -1797,7 +1807,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
-        if (_composes && effs.Count >= ComposedEffects.MinEffects)
+        if (_composes && (effs.Count >= ComposedEffects.MinEffects || _asMode && _inModes))
         {
             using var od = JsonDocument.Parse(owner.ToJsonString());
             if (IsComposed(od.RootElement.GetProperty("effects"), triggered ? "triggered" : spell ? "spell" : "activated", od.RootElement, out _)) // D132: every selector rides whole

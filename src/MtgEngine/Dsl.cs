@@ -18,14 +18,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.97"; // what each version brought: src/CHANGELOG.md and its reports
+    public const string Current = "0.3.98"; // what each version brought: src/CHANGELOG.md and its reports
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 52; // 0.3.97: v0.52 = v0.51 as 0.3.96 shipped it (frozen) + D133 (Batch20Since). what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
+    public const int SupportedMinor = 53; // 0.3.98: v0.53 = v0.52 as 0.3.97 shipped it (frozen) + D134 (Batch21Since). what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -33,7 +33,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50", "0.51", "0.52" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50", "0.51", "0.52", "0.53" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -366,6 +366,7 @@ public static class DslVocabulary
     public const string Batch14Since = "0.46";          // 0.3.71: goad, "isn't blocked", "assigns no combat damage", "when you do" after a token (D105); 0.3.72: changeling, riot, cantBeCountered, Sensei Golden-Tail (D106)
     public const string Batch19Since = "0.51";          // 0.3.96: two or three effects that each work alone (D132); the supertype Snow (205.4g)
     public const string Batch20Since = "0.52";          // 0.3.97: one effect on a described group, proliferate and scry in every kind of ability (D133)
+    public const string Batch21Since = "0.53";          // 0.3.98: a mode takes what a spell takes; a token with abilities in a list (D134)
     /// <summary>205.4a, 205.4g: supertypes a card may have and no selector asks for, by the MINOR they came with (manifest `v06.cardSupertypesSince`).</summary>
     public static readonly SortedDictionary<string, string> CardSupertypesSince = new(StringComparer.Ordinal) { ["Snow"] = Batch19Since };
     public const string Batch18Since = "0.50";          // 0.3.91: one effect on any permanent a card can describe (D127)
@@ -2889,7 +2890,7 @@ public static partial class DslLoader
     internal static readonly string[] SearchShuffles = { "after", "beforePlacing", "none" };
     /// <summary>0.3.53 (v0.36, E7a): the chosen-target selector a triggered damage's target word stands for, if it is one.</summary>
     private static string? tEl0Spec(JsonElement e) => e.TryGetProperty("target", out var t) && t.ValueKind == JsonValueKind.String ? V06Tables.TriggerTargetSpecOf(t) : null;
-    private static bool TrySearchSpec(JsonElement e, out SearchSpec? spec, out string? why, string searcher = "you")
+    internal static bool TrySearchSpec(JsonElement e, out SearchSpec? spec, out string? why, string searcher = "you")
     {
         spec = null; why = null;
         if (!e.TryGetProperty("filter", out var fEl) || fEl.ValueKind != JsonValueKind.Object) { why = "search needs a filter selector"; return false; }
