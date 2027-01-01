@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.95: what resolving the top of the stack does; bots two to three times as fast (no schema change)
-- `PlayerApi` 1.44.0 (D131).
+- `PlayerApi` 1.44.0 (D131): `reports/2027-01-01-236e2ca.md`.
 
 ## 0.3.94: copies of an imagined game played on several threads, and what a try costs (no schema change)
 - `PlayerApi` 1.43.0 (D130): `reports/2027-01-01-7309f2b.md`.
