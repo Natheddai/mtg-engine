@@ -359,6 +359,20 @@ public static partial class CommandZoneTests
     }
     private static bool Asked0(GameEngine eng) => eng.Pending is CommanderZoneChoiceRequest;
 
+    /// <summary>0.3.95: a check looks for commanders to offer only among the objects made since the last check that found nothing. Ablation, from one id too high: a commander just put into exile isn't offered.</summary>
+    [MtgTest]
+    public static void Test_CZ_704_6d_Ablation_MadeTooHigh_NotOffered()
+    {
+        foreach (bool high in new[] { false, true })
+        {
+            var eng = Two(9106, "cz_seer", rampTo: 7); int key = Key(eng, 0);
+            ToMain(eng, 0); CastCommander(eng, 0, key);
+            if (high) eng.TestSbaAblation = GameEngine.SbaAblation.MadeTooHigh;
+            eng.TestMoveObject(Card(eng, key)!.Id, Zone.Exile);
+            Assert.Equal(!high, Asked0(eng), "704.6d: the choice");
+        }
+    }
+
     [MtgTest]
     public static void Test_CZ_Ablation_NoDeclineFlag_Fails() => Cz(GameEngine.CzAblation.NoDeclineFlag, Test_CZ_704_6d_Declined_NotOfferedAgainUntilItMoves, "NoDeclineFlag");
 

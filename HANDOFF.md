@@ -4,9 +4,9 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.94, `PlayerApi` 1.43.0, `dist/` at 0.3.94. Last decision: D130.
-- DSL v0.50 is open: the next slice adds to it until the compiler takes it. v0.49 is frozen.
-- **Play-ahead is built.** Its speed misses the goal (21.5 µs an answer on 4 threads, goal 20): the review rules the speed slice; the report of 0.3.94 has the profile. Then `REVIEWER_STATUS.md`.
+- Engine 0.3.95, `PlayerApi` 1.44.0, `dist/` at 0.3.95. Last decision: D131.
+- DSL v0.50 is frozen: the compiler's `main` is pinned to it. The next card slice cuts v0.51.
+- **Stack preview is built** (D131), and play-ahead meets its speed goal (10 to 11 µs). Next: `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 54, then 30; add a slice's file prefix to `ShapeFilePrefixes`.
 - A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
@@ -35,4 +35,5 @@ Gaps and limits:
   (no battles, "−X", emblems), **O-75** shape cards' tokens not in random games, **O-86** prepared. O-84's 508.1d part closed (D123).
 - **O-69** closed (D115). **O-89** loops: the limits in D126 (733.3, 733.4, extra combats).
 - **O-90** described targets: the limits in D127, and four things the manifest allows and the loader refuses.
-- **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast; the speed).
+- **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast).
+- **O-92** stack preview: the limits in D131 (what it doesn't tell; damage from different sources).

@@ -1319,7 +1319,7 @@ public static class InvariantTests
             || (x.Op == OpCodes.Call || x.Op == OpCodes.Callvirt) && x.Member is MethodInfo mi && mi.DeclaringType == typeof(GameEngine) && writers.Contains(mi.Name))
             .Select(x => x.Member.Name);
         MethodBase M(string n) => typeof(GameEngine).GetMethods(all).Single(x => x.Name == n);
-        foreach (var n in new[] { "PreviewCombatFor", "PreviewBlocksFor", "PreviewLoopFor", "RoundSince", "ChangeBetween", "PreviewNotAllowed", "OpenStaging", "Refused", "Norm" })
+        foreach (var n in new[] { "PreviewCombatFor", "PreviewBlocksFor", "PreviewLoopFor", "PreviewStackFor", "RoundSince", "ChangeBetween", "PreviewNotAllowed", "OpenStaging", "Refused", "Norm" })
         {
             var w = Writes(M(n)).ToList();
             Assert.True(w.Count == 0, $"I24: {n} writes {string.Join(", ", w)}");

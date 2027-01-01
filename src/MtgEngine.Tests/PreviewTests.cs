@@ -827,6 +827,8 @@ public static class PreviewTests
             "PublicLog",
             // 0.3.93 (D129): CopyImagined copies an imagined game's log whole; only ImaginedGame.Copy calls it
             "CopyImagined",
+            // 0.3.95 (D131): a stack preview reads what its own sandbox logged since an item began to resolve (from = _log.Count then), never the copied prefix
+            "RunStack", "HiddenSince", "ResolveOne",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

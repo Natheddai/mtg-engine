@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 // Game engine: turn structure (500), priority (116/117), stack (405), casting (601),
 // resolution (608), SBA (704), mulligan (103.4), elimination (800.4), mana (106),
@@ -96,7 +97,7 @@ public sealed partial class GameEngine
     internal IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
-    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32, KeptWhenChanged = 64, AlwaysCheck = 128 }
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32, KeptWhenChanged = 64, AlwaysCheck = 128, MadeTooHigh = 256 }
     internal SbaAblation TestSbaAblation { get; set; }
 
     /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
@@ -2974,6 +2975,7 @@ public sealed partial class GameEngine
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"its condition no longer holds as it is put on the stack (603.4): {NamedTriggerLine(q.Controller, q)}"));
             return true;
         }
+        if (SandboxHoldsTrigger(q)) return true; // D131: in a stack preview it waits
         if (chosen == null && TriggerTargetGroups(q) is { } groups) return PlaceTargetGroups(q, groups, 0, ImmutableArray<Target>.Empty);
         var targets = chosen ?? ImmutableArray<Target>.Empty;
         if (q.TargetSpec != null && chosen == null)
@@ -4438,7 +4440,7 @@ public sealed partial class GameEngine
         // that dies in this batch reaches the graveyard now and ceases in the repeated check (704.3), after its dies/leaves
         // triggers triggered on the move (111.7's note).
         var ceased = (TestSbaAblation & SbaAblation.NoTokenCease) != 0 ? new List<GameObject>()
-            : s0.Objects.Values.Where(o => o.IsToken && o.Zone != Zone.Battlefield).OrderBy(o => o.Id).ToList();
+            : MadeSinceClean(s0, static o => o.IsToken && o.Zone != Zone.Battlefield).OrderBy(o => o.Id).ToList();
         if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0 && ceased.Count == 0 && toCommand.Count == 0) return false;
         var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id]))
             .Concat(toCommand.Select(id => (id, "704.6d: commander to the command zone"))).ToImmutableArray();
@@ -4461,6 +4463,22 @@ public sealed partial class GameEngine
         static string Rule(string reason) => reason.Substring(0, reason.IndexOf(':'));
     }
 
+    /// <summary>The objects a check may have to act on that the last check which found nothing (<see cref="_sbaClean"/>) can't have seen: an object that changes zones is a new object
+    /// with a new id (400.7), and both <paramref name="wanted"/> (a token off the battlefield, 704.5d; a commander to offer back, 704.6d) come about by a zone change only. Speed only:
+    /// the debug check beside it looks through every object.</summary>
+    private IEnumerable<GameObject> MadeSinceClean(GameState s0, Func<GameObject, bool> wanted)
+    {
+        int from = _sbaClean is { } clean && (TestSbaAblation & SbaAblation.AlwaysCheck) == 0 ? clean.NextObjectId : 0;
+        if ((TestSbaAblation & SbaAblation.MadeTooHigh) != 0) from++;
+        else Debug.Assert(!s0.Objects.Values.Any(o => o.Id < from && wanted(o)), "an object from before the last clean check needs a look");
+        if (s0.NextObjectId - from >= s0.Objects.Count) return s0.Objects.Values.Where(wanted);
+        var made = new List<GameObject>();
+        for (int id = from; id < s0.NextObjectId; id++) if (s0.Objects.TryGetValue(id, out var o) && wanted(o)) made.Add(o);
+        return made;
+    }
+
+    private static bool Returnable(GameObject o) => o.CommanderKey != null && o.Zone is (Zone.Graveyard or Zone.Exile);
+
     /// <summary>CZ (704.6d): the commanders a check offers: in a graveyard or exile, owner still in the game, not declined since
     /// they got there (the flag; "put there since the last check" = "not yet offered at a check", walkthrough §3.1). Owners in
     /// APNAP order (101.4), then object id.</summary>
@@ -4469,9 +4487,8 @@ public sealed partial class GameEngine
         if (!s0.CommandZoneMode) return new List<GameObject>();
         bool ignoreFlag = (TestCzAblation & CzAblation.NoDeclineFlag) != 0;
         int n = s0.Players.Length;
-        return s0.Objects.Values
-            .Where(o => o.CommanderKey != null && o.Zone is (Zone.Graveyard or Zone.Exile) && s0.Players[o.OwnerIndex].IsAlive
-                        && (ignoreFlag || !o.CommanderReturnDeclined))
+        return (ignoreFlag ? s0.Objects.Values.Where(Returnable) : MadeSinceClean(s0, static o => Returnable(o) && !o.CommanderReturnDeclined))
+            .Where(o => s0.Players[o.OwnerIndex].IsAlive)
             .Where(o => o.Zone != Zone.Graveyard || s0.Players[o.OwnerIndex].Graveyard.Contains(o.Id))
             .OrderBy(o => (o.OwnerIndex - s0.ActivePlayer + n) % n).ThenBy(o => o.Id).ToList();
     }
