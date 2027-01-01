@@ -41,7 +41,7 @@ public sealed partial class GameEngine
     private List<int> GroupNow(AbilityRun run, string selector)
     {
         var sel = EffectHooks.ParseSelectorCached(selector);
-        var ctx = new SelectorContext(run.SourceId, run.Controller);
-        return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && ((TestE7aAblation & E7aAblation.GroupIsEverything) != 0 || Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx))).ToList();
+        var ctx = new SelectorContext(run.SourceId, run.Controller); bool full = Selectors.ReadsMore(sel);
+        return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && ((TestE7aAblation & E7aAblation.GroupIsEverything) != 0 || Selectors.Matches(sel, Amounts.PermanentCandidate(o, State, Cards, full: full), ctx))).ToList();
     }
 }

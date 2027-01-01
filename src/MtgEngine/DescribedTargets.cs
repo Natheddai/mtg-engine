@@ -34,7 +34,7 @@ internal static class DescribedTargets
     /// another zone or count targets (DescribedTargetTests holds the two lists equal).</summary>
     internal static readonly string[] Fields = { "anyKeywords", "anyOf", "anySubtypes", "anyTypes", "attachedBy", "attackedThisTurn", "colors", "commander", "controller", "mode", "notColors", "notKeywords",
         "notSubtypes", "notSupertypes", "notTypes", "of", "other", "state", "stats", "subtypes", "supertypes", "token", "types" };
-    internal static readonly string[] NotHere = { "quantity", "ref", "relation", "self", "zone" };
+    internal static readonly string[] NotHere = { "attacking", "quantity", "ref", "relation", "self", "zone" };
     internal static readonly string[] States = { "attacking", "blocking", "tapped", "untapped" };
     /// <summary>Words a member of `anyOf` may use here and nowhere else ("artifact, enchantment, or creature with flying").</summary>
     internal static readonly string[] MemberFields = { "anyKeywords", "notKeywords" };
@@ -72,7 +72,7 @@ internal static class DescribedTargets
         return self ? Self : Target;
     }
     /// <summary>No reference to a choice ({"chosen": ...}), and only states that are read from the permanent itself; in the members of `anyOf` too.</summary>
-    private static bool Plain(JsonElement t) => t.EnumerateObject().All(p => p.Value.ValueKind != JsonValueKind.Array || p.Value.EnumerateArray().All(x =>
+    internal static bool Plain(JsonElement t) => t.EnumerateObject().All(p => p.Value.ValueKind != JsonValueKind.Array || p.Value.EnumerateArray().All(x =>
         p.Name switch { "anyOf" => x.ValueKind == JsonValueKind.Object && Plain(x), "state" => x.ValueKind == JsonValueKind.String && States.Contains(x.GetString()), "stats" => true, _ => x.ValueKind == JsonValueKind.String }));
 
     /// <summary>A spell's `targets` word says no more than its effect's target does: each of the word's own fields stands in the description too ("targetCreature" for a tapped creature).</summary>
@@ -89,7 +89,8 @@ internal static class DescribedTargets
     /// <summary>A reduced, marked effect for the one effect runner. `until ~ leaves the battlefield` (610.3) is the exile and the link that returns the card, as for Banishing Light.</summary>
     internal static ImmutableArray<AbilityEffect>? Lower(JsonElement e, out string? why)
     {
-        why = null;
+        if (DescribedGroups.Lower(e, out why) is { } group) return ImmutableArray.Create(group); // D133
+        if (why != null) return null;
         int Int(string f) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : 0;
         bool self = e.GetProperty("target").TryGetProperty("self", out _), optional = DslLoader.EffectFlag(e, "optional");
         string node = Str(e, "node")!, word = self ? Self : Target;

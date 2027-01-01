@@ -336,6 +336,8 @@ public sealed record AbilityEffect(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? AddSubtypes { get; init; }
     /// <summary>D108 (115.6): "up to one target": the ability can be activated with none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UpToOne { get; init; }
+    /// <summary>D133 (608.2c): this effect and the one beside it are one sentence about the same group: the permanents are found once.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SameGroup { get; init; }
     /// <summary>D108: with DelayUntil, that step of the turn of the card's owner ("that player's next end step").</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OwnersStep { get; init; }
     /// <summary>D116 (706.2): the number added to a roll.</summary>

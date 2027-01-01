@@ -15,6 +15,7 @@ Read the nearest existing one first: find it in `docs/CODE_MAP.md` (`## <kind> <
 
 An effect on one permanent a card describes ("tap target artifact you control") is a row in `DescribedTargets.cs`, not a new shape (D127).
 An effect that works alone joins lists of two or three by a row in `ComposedEffects.cs` and its lowering there (D132).
+An effect on "all" or "each" of a described group is a row in `DescribedGroups.cs` and a case in its `Lower` (D133).
 
 ## One recent example of each kind
 | Kind | Map entry | What it shows |

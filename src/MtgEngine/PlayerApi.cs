@@ -432,7 +432,7 @@ public sealed partial class GameEngine
         return new PermanentView(o.Id, o.DefinitionId, o.OwnerIndex, EffectHooks.DerivedController(o, s, Cards), o.Tapped, sick,
             o.Damage, o.IsToken, o.PlusOneCounters, host?.Id, hostPlayer, here,
             types.ToImmutableArray(), subtypes.ToImmutableArray(), EffectHooks.EffectiveColors(o, s, Cards).ToImmutableArray(), p, t,
-            EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
+            EffectHooks.EffectiveKeywords(o, s, Cards).Union(GroupRules.On(o, s, Cards)).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(), // D133: and what a rule says of it
             EffectHooks.WardPayment(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor ?? o.ChosenWord, o.Transformed, NamedCounters.Visible(o),
             o.GoadedBy == 0 ? null : Goad.Players(o.GoadedBy), o.NoCombatDamageTurn != 0 && o.NoCombatDamageTurn == s.TurnNumber)
         { Loyalty = types.Contains(Planeswalkers.Type) ? Planeswalkers.LoyaltyOf(o) : null, AttackingPlaneswalker = attackedWalker, Text = OwnTextOf(o), Level = o.ClassLevel > 1 ? o.ClassLevel : null, Prepared = o.Prepared != 0 ? o.Prepared : null, Mana = mana.GetValueOrDefault(o.Id) }; // 0.3.38: the face that is up is public (712.8)

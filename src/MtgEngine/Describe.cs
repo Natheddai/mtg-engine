@@ -513,12 +513,16 @@ public static class Describe
             CardEffect.CounterTargetSpell => "counter target spell",
             CardEffect.Pump => SubjectOf(e.Word, e.GroupSelector, name, targetSpec, e.TargetQuality) is var (sw, one) && sw != null
                 ? $"{sw} {(one ? "gets" : "get")} {PumpPT(e)}{DurationTail(e.Duration)}" : null,
+            CardEffect.GrantKeyword when e.Word == "group" && (e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")) is var said && said.Any(GroupRules.Words.Contains) => // D133: a rule, not a word they have
+                Noun(ParseSelector(e.GroupSelector!), true) + " " + AndList((said.All(GroupRules.Words.Contains) ? Array.Empty<string>() : new[] { "gain " + AndList(said.Where(k => !GroupRules.Words.Contains(k)).Select(KeywordPhrase).ToList()) + DurationTail(e.Duration) })
+                    .Concat(said.Where(GroupRules.Words.Contains).Select(k => "can't " + (k == Keywords.CantBlock ? "block" : k == Keywords.CantAttack ? "attack" : "be blocked") + " this turn")).ToList()),
             CardEffect.GrantKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec, e.TargetQuality) is var (gw, gone) && gw != null
                 ? $"{gw} {(gone ? "gains" : "gain")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null,
             CardEffect.RemoveKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (rw, rone) && rw != null
                 ? $"{rw} {(rone ? "loses" : "lose")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null, // batch 7b
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
             CardEffect.TapTarget when e.Word == GameEngine.PerOpponentWord => "for each opponent, tap up to one target creature that player controls", // E9b
+            CardEffect.TapTarget when e.Word == "group" => $"tap all {Noun(ParseSelector(e.GroupSelector!), true)}", // D133
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
                 : here != null ? "tap " + here : null, // 0.3.53, D127
             CardEffect.Attach when e.Word == "target" && here != null => $"attach {name} to {here}", // D132
@@ -626,6 +630,8 @@ public static class Describe
         string? to = (e.Word != "" ? e.Word : e.TargetPlayer) switch
         {
             "targetAny" => "any target",
+            "target" when e.TargetType is "any" => "any target", // D133: in a list
+            "target" when e.TargetType is "player" or "opponent" => "target " + e.TargetType,
             "targetCreature" => TargetCreature(e.TargetQuality), // 0.3.42 (§7)
             "targetCreatureYouControl" => "target creature you control", // 0.3.51 (v0.35)
             "targetPlayer" => "target player",

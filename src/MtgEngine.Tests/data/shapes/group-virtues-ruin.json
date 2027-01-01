@@ -1,0 +1,1 @@
+{"schemaVersion":"0.52","cards":[{"colorIdentity":["B"],"id":"virtue_s_ruin","manaCost":"{2}{B}","name":"Virtue's Ruin","oracleId":"fc070e97-73ac-4028-9432-ff2012f2e778","spell":{"effects":[{"node":"destroyAll","target":{"colors":["W"],"mode":"each","of":"permanent","types":["Creature"]}}],"targets":"none"},"text":"Destroy all white creatures.","types":["Sorcery"]}]}

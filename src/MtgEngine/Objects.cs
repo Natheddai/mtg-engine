@@ -284,6 +284,9 @@ public sealed record ContinuousEffectEntry(
     /// <summary>D121 (608.2d, 611.2c): the colour (a letter) or creature type chosen as the effect was made, and who made it: for the players, read by no rule. Null and 0 without one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Chosen { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ChosenBy { get; init; }
+    /// <summary>D133 (611.2c): a rule on a group (node `groupRule`): the description, read each time, and the player it calls "you".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RuleGroup { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int RuleBy { get; init; }
     [JsonPropertyOrder(-1)] // written out here it would come last: the JSON keeps its order
     public string Node { get; init { field = value; Layer = EffectHooks.LayerOf(value); } } = Node;
     /// <summary>The node's layer (EffectHooks.LayerOf), settled whenever the node is, so never a value that comes later (this record is compared by value).

@@ -306,7 +306,7 @@ public static class TokenGroupTests
     private const string NotIds = "AbilityEffect: EventAmount EventPlayer GrantIndex Power Sides StackItem TargetPlayers TargetsRequired Toughness Value; ActivationUse: AbilityIndex; AttackBar: Combat Players TurnNumber; " 
         + "AttackTax: UntilTurnOf; AttackerDecl: DefenderPlayerIndex; BlockAllRequirement: Player; CastChoices: GiftTo Modes X; CombatState: AttackingPlayer BlockersDeclaredBy; " 
         + "CommanderCount: Casts Key; CommanderDamageTaken: Amount Key; ComputedAmount: Plus Times; " 
-        + "ContinuousEffectEntry: ChosenBy ControllerPlayer CreatedTurn GrantIndex Id Layer Power Timestamp Toughness; CopyEntry: Id Timestamp; " 
+        + "ContinuousEffectEntry: ChosenBy ControllerPlayer CreatedTurn GrantIndex Id Layer Power RuleBy Timestamp Toughness; CopyEntry: Id Timestamp; " 
         + "DelayedTrigger: Controller EffectValue FireTurnNumber StepOf TriggerId; DiceRow: Max Min; EffectCondition: LeftN RightN; ExileLink: Controller LinkId Lookers; " 
         + "GameObject: AttachTimestamp AttackedTurn ClassLevel CommanderKey ControllerIndex Damage EnteredTurnNumber ExertedBy GoadedBy HoneCounters NoCombatDamageTurn OwnerIndex PlusOneCounters TransformCount; " 
         + "GameState: ActivePlayer AliveCount AliveIndices CombatPhasesThisTurn ExtraCombats ExtraTurns Losers Monarch NextContinuousId NextCopyId NextObjectId NextReplacementId NextStackId NextTriggerId PassCount PriorityPlayer TurnNumber Winner; " 

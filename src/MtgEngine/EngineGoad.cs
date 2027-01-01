@@ -54,7 +54,7 @@ public sealed partial class GameEngine
 
     /// <summary>508.1a, 508.1c, 302.6: can this player declare this creature as an attacker at all?</summary>
     private bool CanAttackAtAll(GameObject o, int player)
-        => o.Zone == Zone.Battlefield && Ctl(o) == player && IsCreature(o) && !o.Tapped && !HasKeyword(o, Keywords.Defender) && !HasKeyword(o, Keywords.CantAttack) && !IsSick(o);
+        => o.Zone == Zone.Battlefield && Ctl(o) == player && IsCreature(o) && !o.Tapped && !HasKeyword(o, Keywords.Defender) && !Barred(o, Keywords.CantAttack) && !IsSick(o);
 
     /// <summary>508.1d: how many of its requirements a creature obeys by attacking the player <paramref name="defender"/>, or (null) any planeswalker: "attacks if able", and "attacks
     /// a player other than the one who goaded it" for each of them (701.15b), which no planeswalker obeys, whoever controls it (Wizards 2023-06-16). Not attacking obeys none.

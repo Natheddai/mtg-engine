@@ -238,7 +238,7 @@ public sealed record V06Tables(
             ["notColors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { "target" }, Since: DescribedTargets.Since), // D127 (105.2c): "nonblack"
             ["name"] = new("string", null, new[] { "search" }, Since: "0.15"),
             // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
-            ["attacking"] = new("bool", null, new[] { "effectCount" }, Since: "0.17"),
+            ["attacking"] = new("bool", null, new[] { "effectCount", "target" }, Since: "0.17", PositionsSince: new() { ["target"] = DescribedGroups.Since }), // D133: a described group's
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
             ["stats"] = new("stats", null, new[] { "anyOfMember", "attachment", "conditionObject", "effectCount", "target" }, // D113: anyOfMember, over spells: their printed power or toughness
                 new() { ["inAnyOfAt"] = new[] { "spellSpent" }, ["inAnyOfStat"] = new[] { "power", "toughness" }, ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
@@ -1267,6 +1267,7 @@ public sealed record V06Tables(
             ["with"] = new Dictionary<string, object> { ["attachment"] = "to is a chosen target permanent (triggerTargetAny)", ["to"] = "attachment is self" } },
         ["describedTargets"] = DescribedTargets.Manifest(), // D127
         ["composedEffects"] = ComposedEffects.Manifest(), // D132
+        ["describedGroups"] = DescribedGroups.Manifest(), // D133
         ["cardSupertypesSince"] = DslVocabulary.CardSupertypesSince, // 205.4g
         ["qualifiedTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["kinds"] = new[] { "activated" }, ["nodes"] = QualifiedTargetNodes, ["of"] = "permanent", ["mode"] = "target",
             ["types"] = new[] { "Creature" }, ["fields"] = QualifiedTargetFields },

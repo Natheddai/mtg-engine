@@ -16,6 +16,7 @@ public static class AttachCreatedTests
     public static void Test_Dain_LoadsAndSaysItsText()
         => LoadsAndSays(Files[0], "create a colorless Equipment artifact token named Axe", "When you do, attach it to target creature you control.", "Whenever Dáin Ironfoot attacks, attacking creatures that are equipped gain double strike until end of turn.");
 
+    /// <summary>"Equipped by an Aura" and "attacking creatures you control" were near misses until D133 (v0.52) took every described group.</summary>
     [MtgTest]
     public static void Test_AttachCreated_NearMisses_Refused()
     {
@@ -25,7 +26,7 @@ public static class AttachCreatedTests
         string On(string ev, params string[] effects) => "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"" + ev + "\",\"source\":{\"self\":true}},\"effects\":[" + string.Join(",", effects) + "]}"; string Enter(params string[] e) => On("entersBattlefield", e);
         Refused(("alone", Enter(when)), ("before the token", Enter(when, make)), ("something between", Enter(make, life, when)), ("two tokens", Enter(make.Replace("\"count\":1", "\"count\":2"), when)), ("no Equipment", Enter(make.Replace("\"Equipment\"", "\"Clue\""), when)),
             ("an opponent's creature", Enter(make, when.Replace("\"to\":{\"controller\":\"you\"", "\"to\":{\"controller\":\"opponent\""))), ("another effect", Enter(make, when.Replace("{\"node\":\"attach\"", life + ",{\"node\":\"attach\""))), ("not created", Enter(make, when.Replace("true", "false"))),
-            ("equipped by an Aura", On("attacks", group.Replace("Equipment", "Aura"))), ("yours only", On("attacks", group.Replace("\"attacking\"", "\"controller\":\"you\",\"attacking\""))), ("with no end", On("attacks", group.Replace("untilEndOfTurn", "indefinite"))));
+            ("with no end", On("attacks", group.Replace("untilEndOfTurn", "indefinite"))));
     }
 
     /// <summary>603.12, 603.3d: any creature you control, chosen as the second ability goes on the stack, after the Axe is there; alone, he carries it himself. Ablation: the ability carries no token.</summary>

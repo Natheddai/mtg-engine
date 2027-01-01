@@ -1,0 +1,1 @@
+{"schemaVersion":"0.52","cards":[{"colorIdentity":["U"],"id":"deluge","manaCost":"{2}{U}","name":"Deluge","oracleId":"cd271e61-0135-484f-ae02-5aaca57c1124","spell":{"effects":[{"node":"tap","target":{"mode":"each","notKeywords":["flying"],"of":"permanent","types":["Creature"]}}],"targets":"none"},"text":"Tap all creatures without flying.","types":["Instant"]}]}

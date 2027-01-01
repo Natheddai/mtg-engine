@@ -219,7 +219,8 @@ Field notes, in Magic terms:
 - **Other seats**: hand size and library size only. Never an id.
 - **Command zone** (903.1, a public zone): per owner. **Commander damage and casts**: shown for every seat (public,
   903.10a, 903.8); the definition id is the commander card's (which cards are commanders is public, 903.3).
-- **Battlefield**: every permanent, every seat. `Keywords` carries keyword names; v1 carries one keyword parameter,
+- **Battlefield**: every permanent, every seat. `Keywords` carries keyword names (since 0.3.97 also `cant_attack`, `cant_block` and
+  `cant_be_blocked` while a rule on a group covers the permanent, like "creatures without flying can't block this turn"); v1 carries one keyword parameter,
   `WardCost`, because that is the one a program needs to judge a cast (section 4). Other parameters are a later minor.
   **Combat**: `AttackingPlayer` and `BlockingAttackers` come from the declarations; a creature removed from combat shows
   neither.

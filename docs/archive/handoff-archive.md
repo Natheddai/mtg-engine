@@ -423,3 +423,7 @@ Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0
 ## 2027-01-01 (0.3.92)
 - **O-91** Playing ahead on guessed cards (D128), what it leaves out: `ImaginedGame.Copy`, several threads and the measuring command (part 3 of the walkthrough, its next slice); imagining from inside a cast, an activation or a resolution. `Imagine` itself takes about 2.4 ms mid-game with four players, most of it probably `KnownToSeat`'s walk through the records: too slow for a new guess at every try.
 - From `HANDOFF.md` "State": 0.3.90 (§4zh): Play answers `LoopAnswerRequest` (bots accept). 0.3.89 (§4zg): a new mana cost goes in `WayOf`. 0.3.88: equal tokens share answers (`TokenGroups`, I25). 0.3.87 (§4zf of `docs/PLAYER_API.md`).
+
+## 2027-01-01 (0.3.97)
+- **O-94** Effects on a described group (D133), what they leave out: "other" in a spell or beside a target (it means other than the one named before; Exhilarating Elocution and In Oketra's Name are compiled that way today); counters of other kinds on a group; "you may"; a modal spell's modes; returning or exiling a group; a rule on a group goes on until the turn ends when its player has left the game.
+- **O-93** "Can't block" on a group is built (D133 (1)). **O-90**: an activated ability that deals damage to each creature you control now loads, as the manifest says.

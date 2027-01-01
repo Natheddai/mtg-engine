@@ -14,9 +14,9 @@ internal static class CheckComposed
     internal sealed record Use(string Place, int Index, ImmutableArray<AbilityEffect> Effects, string? Target);
     private static readonly string[] Words = { "target", "self", "triggerObject", "you", "eachOpponent", "eachPlayer", "group" };
     private static readonly CardEffect[] Known = { CardEffect.AddCounters, CardEffect.AddMana, CardEffect.Attach, CardEffect.CounterTargetSpell, CardEffect.CreateToken, CardEffect.DamageAny, CardEffect.DestroyTargetCreature, CardEffect.Discard,
-        CardEffect.DrawCards, CardEffect.GainLife, CardEffect.GrantKeyword, CardEffect.LoseLife, CardEffect.MoveZoneTo, CardEffect.Pump, CardEffect.Scry, CardEffect.TapTarget, CardEffect.UntapTarget };
+        CardEffect.DrawCards, CardEffect.GainLife, CardEffect.GrantKeyword, CardEffect.LoseLife, CardEffect.MoveZoneTo, CardEffect.Pump, CardEffect.Scry, CardEffect.TapTarget, CardEffect.UntapTarget, CardEffect.DestroyGroup, CardEffect.UntapGroup, CardEffect.Proliferate };
     private static bool Link(AbilityEffect e) => e.Word == ZoneReturnWords.MovedByPreviousEffect; // the return of an exile "until": said by the exile
-    private static bool Listed(IReadOnlyList<AbilityEffect> l) => l.Count(e => !Link(e)) >= 2 && l.All(e => Link(e) || Known.Contains(e.Effect) && (Words.Contains(e.Word) || e.Word == ZoneReturnWords.ExileUntil)
+    private static bool Listed(IReadOnlyList<AbilityEffect> l) => l.Count(e => !Link(e)) >= 2 && l.All(e => Link(e) || Known.Contains(e.Effect) && (Words.Contains(e.Word) || e.Word == ZoneReturnWords.ExileUntil || e.Effect == CardEffect.Proliferate)
         && !e.Optional && !e.IfYouDid && !e.IfYouDidNot && e.If == null && e.Unless == null && e.DamageSource == null && !e.UpToOne && (e.Effect != CardEffect.AddMana || e.Color != null) && !(e.Word == "you" && e.Effect == CardEffect.GrantKeyword));
 
     internal static bool Applies(ActivatedDef a) => !a.IsManaAbility && a.Modal == null && Listed(a.Effects) && (a.TargetsRequired == 0 || a.Primary.Word == "target");
@@ -47,7 +47,7 @@ internal static class CheckComposed
         string what = u.Place + " " + string.Join(", ", u.Effects.Where(e => !Link(e)).Select(e => e.Effect));
         var ab = u.Place == "activated" ? def.Activated!.First(a => a.Index == u.Index) : null;
         if (u.Place == "triggered" && def.Subtypes?.Contains("Aura") == true) throw new DescribedBoard.NotShown("an Aura enters on its host");
-        var looks = new List<DescribedBoard.Look>(); var groups = new Dictionary<string, int>(); string? of = null; var words = new List<string>();
+        var looks = new List<DescribedBoard.Look>(); var groups = new Dictionary<string, int>(); string? of = null; var apart = new List<(int At, string Word, string Group)>(); var words = new List<string>();
         JsonElement Sel(string s) { using var d = JsonDocument.Parse(s); return d.RootElement.Clone(); }
         bool Ok(DescribedBoard.Look l, bool target) => !u.Effects.Any(e => (target ? e.Word == "target" || e.Word == ZoneReturnWords.ExileUntil : e.Word == "group") && (e.Effect == CardEffect.TapTarget && l.State is not ("" or "blocking")
             || e.Effect == CardEffect.GrantKeyword && (e.Keywords ?? ImmutableArray.Create(e.Keyword!)).Any(k => l.KeywordList.Contains(k))));
@@ -57,7 +57,14 @@ internal static class CheckComposed
             if (u.Effects.Any(e => e.Effect == CardEffect.UntapTarget && e.Word == "target") && fit.State == "" && DescribedBoard.Fits(fit with { State = "tapped" }, ts)) fit = fit with { State = "tapped" };
             looks.Add(fit); looks.AddRange(misses.Select(m => m.Look)); words.AddRange(misses.Select(m => m.Word));
         }
-        foreach (var g in u.Effects.Where(e => e.Word == "group").Select(e => e.GroupSelector!).Distinct()) { groups[g] = looks.Count; looks.Add(DescribedBoard.Find(Sel(g), l => l.State == "" && Ok(l, false)).Fit); }
+        foreach (var g in u.Effects.Where(e => e.Word == "group").Select(e => e.GroupSelector!).Distinct()) 
+        {
+            bool still = !(Sel(g).TryGetProperty("state", out _) || Sel(g).TryGetProperty("attacking", out _)), alone = u.Effects.All(e => e.Word is "you" or "eachOpponent" or "eachPlayer" or "" || e.Word == "group" && e.GroupSelector == g);
+            var (fit, misses) = DescribedBoard.Find(Sel(g), l => (!still || l.State == "") && Ok(l, false));
+            if (u.Effects.Any(e => e.Effect == CardEffect.UntapGroup && e.GroupSelector == g) && fit.State == "") fit = fit with { State = "tapped" };
+            groups[g] = looks.Count; looks.Add(fit);
+            if (alone) foreach (var m in misses) { apart.Add((looks.Count, m.Word, g)); looks.Add(m.Look); } // D133: only this group is touched, so these aren't
+        }
 
         bool it = u.Effects.Any(e => e.Word == "triggerObject");
         var used = u.Place != "triggered" ? def : def with { Activated = null, Triggers = new List<TriggerDef> { new(TriggerEvent.EntersBattlefield, CardEffect.EffectList, TargetSpec: u.Target, Pump: def.Triggers![u.Index].Pump,
@@ -65,6 +72,7 @@ internal static class CheckComposed
         var with = DescribedBoard.With(db, looks, used);
         bool on = ab != null && ab.Zone == "battlefield" || it;
         var (eng, me, ids) = DescribedBoard.Set(with, looks, def.Id, on ? Zone.Battlefield : u.Place == "triggered" ? Zone.Library : Zone.Hand, spare: true);
+        if (u.Effects.Any(e => e.Effect == CardEffect.Proliferate)) eng.TestSetCounters(eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == "dt_mob"), 1);
         bool Mine(CardEffect e) => u.Effects.Any(x => x.Word == "self" && x.Effect == e);
         if (ab != null)
         {
@@ -123,6 +131,7 @@ internal static class CheckComposed
             else if (e.Effect == CardEffect.AddMana) here = news.OfType<ManaAddedEvent>().Any(m => m.PlayerIndex == 0 && m.Color == e.Color) ? "mana" : null;
             else if (e.Effect == CardEffect.CreateToken) here = news.OfType<TokenCreatedEvent>().Any(t => t.Token.DefinitionId == e.TokenId) ? "token made" : null;
             else if (e.Effect == CardEffect.Scry) here = news.OfType<LibraryScriedEvent>().Any(s => s.PlayerIndex == 0) ? "scried" : null;
+            else if (e.Effect == CardEffect.Proliferate) here = news.OfType<CounterChangedEvent>().Any() ? "proliferated" : null;
             else if (e.Effect == CardEffect.DrawCards) here = counted || news.OfType<CardDrawnEvent>().Count(c => c.PlayerIndex == 0) >= e.Value ? "drew" : null;
             else if (e.Effect == CardEffect.Discard) here = news.OfType<ObjectMovedZoneEvent>().Count(m => m.FromZone == Zone.Hand && m.NewObject.Zone == Zone.Graveyard && m.NewObject.OwnerIndex == 0) >= e.Value ? "discarded" : null;
             else if (e.Word == "target" && of is "player" or "any" || e.Word is "you" or "eachOpponent" or "eachPlayer") here = "life"; // all of them together, below
@@ -133,10 +142,11 @@ internal static class CheckComposed
                 // 608.2c: what an earlier effect of the list did to it stands in the way of looking: a permanent it destroyed, and a counter or a bonus on top of damage that kills
                 bool gone = !eng.State.Battlefield.Contains(about);
                 here = e.Effect == CardEffect.AddCounters && e.CounterKind is not (null or "p1p1") ? news.OfType<CounterChangedEvent>().Any(c => c.ObjectId == about) ? "countered" : null
-                    : gone && e.Effect is not (CardEffect.DestroyTargetCreature or CardEffect.MoveZoneTo or CardEffect.DamageAny) ? "then it died" : DescribedBoard.Did(was, eng, with, e, about);
+                    : gone && e.Effect is not (CardEffect.DestroyTargetCreature or CardEffect.DestroyGroup or CardEffect.MoveZoneTo or CardEffect.DamageAny) ? "then it died" : DescribedBoard.Did(was, eng, with, e, about);
             }
             if (here == null && !counted) throw new Exception($"{what}: {e.Effect} ({e.Word}) did nothing");
             did.Add(here ?? "counted nothing");
+            foreach (var (at, word, g) in apart) if (e.Word == "group" && e.GroupSelector == g && DescribedBoard.Did(was, eng, with, e, ids[at]) is { } wrong) throw new Exception($"{what}: {looks[at]} was {wrong}, but fails by '{word}'");
         }
         // 119, 120.3a: each player's life, all the effects together
         foreach (int p in new[] { 0, 1 })

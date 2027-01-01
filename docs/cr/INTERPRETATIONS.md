@@ -739,6 +739,8 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-24-modes-cast-choices, 2026-12-24; coded in 0.3.61.
 - **Level.** 1.
 - **Tests.** `ModesTests.Test_Modes_Tarrasque_PreventsCombatDamage` (ablation `LockedShield`), `Test_Modes_Tarrasque_ACreatureYouLostIsNotProtected`, `Test_Modes_Tarrasque_AllMustBlock` (ablation `BlockersLocked`).
+- **Also.** "Creatures ... can't block / can't attack / can't be blocked this turn" on a group: the same rule. Level 2: Cosmotronic Wave (2018-10-05), Seismic Stomp (2016-06-08).
+  D133, 0.3.97: `DescribedGroupTests.Test_GroupRule_HoldsForCreaturesThatArriveLater` (ablation `GroupRules.TestLocked`).
 
 ## INT-62 — Dawn's Truce: the promised opponent leaves the game first
 - **Question.** The opponent who was promised the gift is gone as the spell resolves. Who draws, and do your permanents get indestructible?

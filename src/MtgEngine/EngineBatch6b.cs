@@ -86,10 +86,6 @@ public sealed partial class GameEngine
     /// <summary>701.26b: untap each permanent matching the group's selector now (battlefield order); an untapped one stays so.</summary>
     private void UntapGroupNow(AbilityRun run, AbilityEffect e)
     {
-        var sel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
-        var ctx = new SelectorContext(run.SourceId, run.Controller);
-        foreach (var id in State.Battlefield.ToArray())
-            if (State.Objects.TryGetValue(id, out var o) && o.Tapped && Selectors.Matches(sel, Amounts.PermanentCandidate(o, State, Cards), ctx))
-                Append(new ObjectTappedEvent(0, id, false));
+        foreach (int id in GroupOf(run, e)) if (State.Objects[id].Tapped) Append(new ObjectTappedEvent(0, id, false));
     }
 }

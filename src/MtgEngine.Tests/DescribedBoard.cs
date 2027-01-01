@@ -50,7 +50,7 @@ internal static class DescribedBoard
         "colors" => List(f.Value).All(p.ColorList.Contains), "notColors" => !List(f.Value).Any(p.ColorList.Contains),
         "anyKeywords" => List(f.Value).Any(p.KeywordList.Contains), "notKeywords" => !List(f.Value).Any(p.KeywordList.Contains),
         "controller" => f.Value.GetString() switch { "you" => p.Seat == 0, "opponent" => p.Seat != 0, _ => true },
-        "token" => p.Token == f.Value.GetBoolean(),
+        "token" => p.Token == f.Value.GetBoolean(), "attacking" => p.State == "attacking" == f.Value.GetBoolean(),
         "state" => List(f.Value).All(s => s switch { "attacking" or "blocking" => p.State == s, "tapped" => p.State is "tapped" or "attacking", _ => p.State is "" or "blocking" }),
         "stats" => f.Value.EnumerateArray().All(t => (t.GetProperty("stat").GetString() switch { "manaValue" => p.Cost, "power" => p.Power, _ => p.Toughness }) is var n && (t.GetProperty("stat").GetString() == "manaValue" || p.Creature)
             && t.GetProperty("value").GetInt32() is var v && t.GetProperty("op").GetString() switch { "<=" => n <= v, ">=" => n >= v, _ => n == v }),
@@ -72,7 +72,7 @@ internal static class DescribedBoard
         var colors = Pick(words.Any(w => w.Name is "colors") ? new[] { "", "W", "R" } : new[] { "" }, " ", "colors", "notColors"); var kws = Pick(new[] { "" }, ",", "anyKeywords", "notKeywords");
         List<int> Num(string stat, int usual, int least) => new[] { usual }.Concat(words.Where(w => w.Name == "stats").SelectMany(w => w.Value.EnumerateArray()).Where(t => t.GetProperty("stat").GetString() == stat)
             .Select(t => t.GetProperty("value").GetInt32()).SelectMany(v => new[] { v, v + 1, v - 1 })).Where(n => n >= least).Distinct().ToList();
-        var states = new[] { "" }.Concat(Of("state").SelectMany(l => l).Select(s => s == "untapped" ? "tapped" : s)).Distinct().ToList();
+        var states = new[] { "" }.Concat(words.Any(w => w.Name == "attacking") ? new[] { "attacking" } : Array.Empty<string>()).Concat(Of("state").SelectMany(l => l).Select(s => s == "untapped" ? "tapped" : s)).Distinct().ToList();
         return (from st in states from seat in new[] { 1, 0 } from tk in words.Any(w => w.Name == "token") ? new[] { false, true } : new[] { false } from ty in types from su in subs from sp in supers from c in colors from k in kws
                 from p in Num("power", 2, 0) from t in Num("toughness", 2, 1) from mv in ty == "Land" ? new List<int> { 0 } : Num("manaValue", Math.Max(2, c.Split(' ').Length), 0)
                 let l = new Look(ty, su, sp, c, k, p, t, mv, seat, tk, st) where l.Possible select l).ToList();
@@ -191,14 +191,14 @@ internal static class DescribedBoard
         Zone? To() => eng.Log.OfType<ObjectMovedZoneEvent>().LastOrDefault(m => m.OldObjectId == id)?.NewObject.Zone;
         switch (e.Effect)
         {
-            case CardEffect.DestroyTargetCreature: return !there && To() == Zone.Graveyard ? "destroyed" : null;
+            case CardEffect.DestroyTargetCreature or CardEffect.DestroyGroup: return !there && To() == Zone.Graveyard ? "destroyed" : null;
             case CardEffect.MoveZoneTo: return !there && (To() == e.Destination || b.IsToken) ? e.Destination == Zone.Hand ? "returned" : "exiled" : null;
             case CardEffect.DamageAny: return !there && To() == Zone.Graveyard || there && o!.Damage > b.Damage || there && o!.Counters != b.Counters ? "damaged" : null;
             case CardEffect.TapTarget: return there && o!.Tapped && !b.Tapped ? "tapped" : null;
-            case CardEffect.UntapTarget: return there && !o!.Tapped && b.Tapped ? "untapped" : null;
+            case CardEffect.UntapTarget or CardEffect.UntapGroup: return there && !o!.Tapped && b.Tapped ? "untapped" : null;
             case CardEffect.AddCounters: return there && o!.PlusOneCounters > b.PlusOneCounters ? "countered" : null;
             case CardEffect.Pump: return !there && To() == Zone.Graveyard || there && (EffectHooks.FullPower(o!, s, db), EffectHooks.FullToughness(o!, s, db)) != (EffectHooks.FullPower(b, was, db), EffectHooks.FullToughness(b, was, db)) ? "pumped" : null;
-            case CardEffect.GrantKeyword: return there && (e.Keywords ?? ImmutableArray.Create(e.Keyword!)).All(k => EffectHooks.HasKeyword(o!, k, s, db)) ? "granted" : null;
+            case CardEffect.GrantKeyword: return there && (e.Keywords ?? ImmutableArray.Create(e.Keyword!)).All(k => EffectHooks.HasKeyword(o!, k, s, db) || GroupRules.Holds(o!, k, s, db)) ? "granted" : null;
             default: throw new NotShown(e.Effect.ToString());
         }
     }

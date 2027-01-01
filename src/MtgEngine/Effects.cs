@@ -78,6 +78,7 @@ public static partial class EffectHooks
         "definePT" => 71,
         "setPT" => 72,
         "pump" or "modifyPT" => 73,
+        GroupRules.Node => 0, // D133: a rule about the game (613.11), no layer's
         _ => 73,
     };
 
