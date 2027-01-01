@@ -1767,19 +1767,22 @@ public static partial class FuzzTests
         return eng.Log.Count;
     }
     /// <summary>One effect on a described permanent (D127): the shape files "described-" are only in these games (seed % 64 == 62, beside the shape groups), 40 life. The first two players begin with those of the cards
-    /// that have an ability to use, and with two of each basic land. Draws from no random stream. Returns the log's length.</summary>
+    /// that have an ability to use, and with three of each basic land, and have five others in hand. Draws from no random stream. Returns the log's length.</summary>
     private const string DescribedShapes = ShapePrefix + "described-";
     private static readonly string[] Basics = { "plains", "island", "swamp", "mountain", "forest" };
     private static readonly string[] DescribedBegins = { "chronomaton", "herald-of-the-sun", "viridian-scout", "cathar-commando", "stonehorn-chanter", "air-marshal", "aether-spellbomb", "beacon-hawk", "infantry-veteran", "icy-manipulator", "horseshoe-crab",
         "arbor-elf", "dogged-hunter", "pegasus-courser", "midnight-guard" };
-    private static string[] DescribedDeck => ShapeIds.Where(x => x.StartsWith(DescribedShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 3)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
+    private static string[] DescribedDeck => ShapeIds.Where(x => x.StartsWith(DescribedShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, DescribedBegins.Contains(x[DescribedShapes.Length..]) ? 1 : 5)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 7))).ToArray();
     private static bool DescribedGame(ulong seed) => seed % 64 == 62 && !TestExcludeShapes;
     private static int SetUpDescribed(GameEngine eng)
     {
         TestHelpers.KeepAllMulligans(eng);
         foreach (int p in new[] { 0, 1 })
-            foreach (var id in DescribedBegins.Where((_, i) => i % 2 == p).Select(x => DescribedShapes + x).Concat(Basics).Concat(Basics))
-                eng.TestMoveObject(eng.State.Players[p].Library.First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+            foreach (var id in DescribedBegins.Where((_, i) => i % 2 == p).Select(x => DescribedShapes + x).Concat(Basics).Concat(Basics).Concat(Basics))
+                eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+        foreach (int p in new[] { 0, 1 })
+            foreach (string id in new[] { "acidic-slime", "righteousness", "assassinate", "elite-javelineer", "hyrax-tower-scout" }.Select(x => DescribedShapes + x)) // the rarest in hand
+                if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(eng.State.Players[p].Library.First(x => eng.State.Objects[x].DefinitionId == id), Zone.Hand);
         return eng.Log.Count;
     }
     /// <summary>Chaos Dragon and "attacks each combat if able" (D117): the shape files "attackduty-" are only in these games (seed % 64 == 38, beside the shape groups), 40 life. The first two players begin with both creatures, lands and the

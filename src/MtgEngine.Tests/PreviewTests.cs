@@ -821,6 +821,8 @@ public static class PreviewTests
             "QueuedBehind", "PublicChoicesAfter", "TestLog" /* a writer, test-only */,
             // 0.3.90 (D126): a loop. SubmitOne, LoopPasses and EndLoop log or count; the others read the round in the log, and a round with chance or a hidden card in it isn't offered
             "SubmitOne", "LoopPasses", "EndLoop", "RoundSince", "TryRound", "ChangeBetween", "MustActNow", "Find",
+            // 0.3.91: AskLoopAnswer keeps where the run began; ChanceIn reads the run's own rounds (a die, coin, shuffle, random choice or look into a library that wasn't in the recorded one); neither runs in a preview of a decision
+            "AskLoopAnswer", "ChanceIn",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();
