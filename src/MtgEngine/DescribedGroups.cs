@@ -34,7 +34,7 @@ internal static class DescribedGroups
     internal static SortedDictionary<string, object> Manifest() => new(StringComparer.Ordinal)
     {
         ["anyOfMemberFields"] = DescribedTargets.MemberFields, ["controllers"] = Controllers, ["counterKinds"] = new[] { "p1p1" }, ["durations"] = new[] { "untilEndOfTurn" },
-        ["effects"] = Of(Table), ["fields"] = Fields, ["maxEffects"] = 1, ["mode"] = "each", ["notAmounts"] = new[] { "eventAmount" }, ["notKeywords"] = new[] { "protection" }, ["of"] = "permanent",
+        ["effects"] = Of(Table), ["fields"] = Fields, ["maxEffects"] = 1, ["mode"] = "each", ["notAmounts"] = new[] { "eventAmount" }, ["notKeywords"] = new[] { "protection" }, ["otherIn"] = new[] { "activated", "triggered" }, ["of"] = "permanent",
         ["places"] = Of(Places), ["readLive"] = GroupRules.Words, ["since"] = Since, ["states"] = DescribedTargets.States, ["zones"] = new[] { "battlefield", "hand" },
     };
     private static SortedDictionary<string, object> Of(Row[] rows) => new(rows.ToDictionary(r => r.Node, r => (object)new SortedDictionary<string, object>(StringComparer.Ordinal) { ["kinds"] = r.Kinds, ["slots"] = r.Slots }), StringComparer.Ordinal);
@@ -52,6 +52,7 @@ internal static class DescribedGroups
         if (Table.FirstOrDefault(r => r.Node == node) is { } row && aimed && IsGroup(t))
         {
             if (t.EnumerateObject().Any(p => !Fields.Contains(p.Name)) || !DescribedTargets.Plain(t) || Str(t, "controller") is { } c && !Controllers.Contains(c)) return null;
+            if (kind == "spell" && t.TryGetProperty("other", out _)) return null; // "other" is measured from the permanent whose ability it is; a spell's "other creatures" means other than those it named before
             on = Group;
         }
         else if (Places.FirstOrDefault(r => r.Node == node) is { } place && (node == "proliferate" ? !aimed : aimed && ComposedEffects.On(t) == You)) { row = place; on = node == "proliferate" ? None : You; }

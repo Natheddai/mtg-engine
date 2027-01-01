@@ -18,7 +18,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.96"; // what each version brought: src/CHANGELOG.md and its reports
+    public const string Current = "0.3.97"; // what each version brought: src/CHANGELOG.md and its reports
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -2083,7 +2083,7 @@ public static partial class DslLoader
     {
         if (e.TryGetProperty("target", out var t) && t.ValueKind == JsonValueKind.Object
             && (V06Tables.IsDamageEachShape(t) || V06Tables.IsRandomShape(t))) return t.GetRawText();
-        return word is DslVocabulary.EachCreatureOpponentsControl or "eachCreature" ? V06Tables.Default.Shorthands["target"][word] : null;
+        return word is DslVocabulary.EachCreatureOpponentsControl or "eachCreature" or "creaturesYouControl" ? V06Tables.Default.Shorthands["target"][word] : null;
     }
 
     /// <summary>0.3.1 (slice B1): a non-mana activated ability. Costs: each kind at most once; sacrifice/discard selectors are

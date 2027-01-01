@@ -54,7 +54,7 @@ internal static class ComposedEffects
     {
         ["activatedManaNeeds"] = WithMana, ["chosen"] = Chosen, ["destinations"] = DescribedTargets.Destinations, ["durations"] = new[] { "untilEndOfTurn" }, ["eachAlone"] = true,
         ["effects"] = new SortedDictionary<string, object>(Table.ToDictionary(r => r.Node, r => (object)new SortedDictionary<string, object>(StringComparer.Ordinal) { ["kinds"] = r.Kinds ?? new[] { "activated", "spell", "triggered" }, ["on"] = r.On, ["onSince"] = (r.Later ?? Array.Empty<string>()).ToDictionary(w => w, _ => DescribedGroups.Since), ["slots"] = r.Slots, ["targetSlot"] = r.Target }), StringComparer.Ordinal),
-        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["onlyInList"] = OnlyInList, ["sameTarget"] = true, ["since"] = Since,
+        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["onlyInList"] = OnlyInList, ["otherBesideTarget"] = false, ["sameGroupApart"] = false, ["sameTarget"] = true, ["since"] = Since,
         ["triggerWithout"] = new[] { "delayUntil", "partner" },
     };
 
@@ -79,7 +79,7 @@ internal static class ComposedEffects
         apart = null;
         if (effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() < least || effects.GetArrayLength() > MaxEffects) return false;
         if (kind == "triggered" && (owner.TryGetProperty("delayUntil", out _) || owner.TryGetProperty("trigger", out var tr) && tr.ValueKind == JsonValueKind.Object && tr.TryGetProperty("partner", out _))) return false;
-        bool mana = false, library = false; JsonNode? target = null; bool two = false; var groups = new List<string>();
+        bool mana = false, library = false; JsonNode? target = null; bool two = false, others = false; var groups = new List<string>();
         foreach (var e in effects.EnumerateArray())
         {
             if (e.ValueKind != JsonValueKind.Object || Str(e, "node") is not { } node || RowOf(node) is not { } row || row.Kinds?.Contains(kind) == false) return false;
@@ -90,11 +90,12 @@ internal static class ComposedEffects
             if (node == "moveZone" && !DescribedTargets.Destinations.Contains(Str(e, "destination"))) return false;
             if (node == "attach" && !(e.TryGetProperty("attachment", out var at) && On(at) == Self)) return false;
             mana |= node == "addMana"; library |= node == WithMana;
-            if (on != Group) groups.Add(""); else { string g = e.GetProperty("target").GetRawText(); if (groups.Count > 0 && groups[^1] != g && groups.Contains(g)) return false; groups.Add(g); } // the same group again after something else: one sentence or two? Not guessed
+            if (on != Group) groups.Add(""); else { string g = e.GetProperty("target").GetRawText(); if (groups.Count > 0 && groups[^1] != g && groups.Contains(g)) return false; groups.Add(g); others |= e.GetProperty("target").TryGetProperty("other", out _); } // the same group again after something else: one sentence or two? Not guessed
             if (!Chosen.Contains(on)) continue;
             var said = JsonNode.Parse(e.GetProperty(row.Target).GetRawText())!;
             two |= target != null && !JsonNode.DeepEquals(target, said); target ??= said;
         }
+        if (others && target != null && On(JsonSerializer.SerializeToElement(target)) == Permanent) return false; // "target creature ... Other creatures you control ...": other than the target, or than the source? Not guessed
         if (mana && !library && kind == "activated") return false;
         if (kind == "spell" && target == null && Str(owner, "targets") is not (null or "none")) return false;
         apart = two ? TwoTargets : null;
