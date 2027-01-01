@@ -1790,7 +1790,8 @@ public static partial class FuzzTests
     /// and have the spells in hand. Draws from no random stream. Returns the log's length.</summary>
     private const string ComposedShapes = ShapePrefix + "composed-";
     private static readonly string[] ComposedBegins = { "enslaved-dwarf", "looter", "darkwater-egg", "leonin-vanguard", "aethershield-artificer", "badgey", "surrak-and-goreclaw" };
-    private static string[] ComposedDeck => ShapeIds.Where(x => x.StartsWith(ComposedShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
+    private static string[] ComposedDeck => ShapeIds.Where(x => x.StartsWith(ComposedShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Enumerable.Repeat(ComposedBlade, 2)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
+    private const string ComposedBlade = ShapePrefix + "e8b-orcrist"; // used nowhere else in the 1,000 games: these seeds had its one use
     private static bool ComposedGame(ulong seed) => seed % 64 == 54 && !TestExcludeShapes;
     private static int SetUpComposed(GameEngine eng)
     {
@@ -1798,7 +1799,7 @@ public static partial class FuzzTests
         foreach (int p in new[] { 0, 1 })
         {
             int Find(string id) => eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id);
-            foreach (var id in ComposedBegins.Select(x => ComposedShapes + x).Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
+            foreach (var id in ComposedBegins.Select(x => ComposedShapes + x).Append(ComposedBlade).Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
             foreach (var id in new[] { "appetite-for-the-unnatural", "magic-damper", "sovereigns-bite", "jayas-greeting", "absorb", "deadly-riposte", "makeshift-binding", "galadhrim-bow" }.Select(x => ComposedShapes + x))
                 if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(Find(id), Zone.Hand);
         }
