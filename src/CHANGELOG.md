@@ -3,6 +3,9 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
+## [Unreleased] — 0.3.97: effects on every permanent a card describes; "can't block" on a group as a rule; proliferate and scry everywhere (DSL v0.52)
+- D133: `reports/2027-01-01-0000000.md`.
+
 ## [Unreleased] — 0.3.96: two or three effects in one ability; the supertype Snow (DSL v0.51)
 - D132: `reports/2027-01-01-e6ad6d0.md`.
 
