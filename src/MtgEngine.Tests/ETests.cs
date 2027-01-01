@@ -121,6 +121,18 @@ public static class ETests
         return (eng, token, life, at);
     }
 
+    /// <summary>0.3.95: a check looks for a token off the battlefield only among the objects made since the last check that found nothing. Ablation, from one id too high: the dead token stays.</summary>
+    [MtgTest]
+    public static void Test_SliceE_Ablation_MadeTooHigh_ADeadTokenStays()
+    {
+        foreach (bool high in new[] { false, true })
+        {
+            var (eng, token, _, at) = TokenDiesUnderWatcher(high ? GameEngine.SbaAblation.MadeTooHigh : GameEngine.SbaAblation.None);
+            var dead = eng.Log.Skip(at).OfType<ObjectMovedZoneEvent>().Single(m => m.OldObjectId == token);
+            Assert.Equal(high, eng.State.Objects.ContainsKey(dead.NewObject.Id), "704.5d: the token in the graveyard");
+        }
+    }
+
     [MtgTest]
     public static void Test_SliceE_DyingToken_TriggersDiesWatcher_ThenCeases()
     {

@@ -330,7 +330,7 @@ public sealed partial class GameEngine
     {
         var e = (GameEngine)MemberwiseClone();
         e._log = new List<GameEvent>(_log); e._marks = new List<LoopMark>(_marks);
-        if (state != null) e.State = state;
+        if (state != null) { e.State = state; e._sbaClean = null; } // a state set by hand: nothing in it is checked yet
         return e;
     }
 
