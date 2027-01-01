@@ -180,6 +180,25 @@ public static class ComposedEffectTests
         Assert.Equal(3, O(eng, me).PlusOneCounters); FuzzTests.ValidateState(eng);
     }
 
+    /// <summary>117.1a, 601.2c: every spell and ability of the shape cards is offered by the engine when it can be used: read from the actions a player is given, not from the answer to one tried blindly.</summary>
+    [MtgTest]
+    public static void Test_Composed_EveryOneIsOffered()
+    {
+        int spells = 0, abilities = 0;
+        foreach (var def in FuzzTests.ShapePool().Where(d => d.Id.Contains("composed-", StringComparison.Ordinal)))
+            foreach (var u in CheckComposed.Uses(def).Where(u => u.Place != "triggered"))
+            {
+                var db = new CardDatabase(TestHelpers.Cards().All.Prepend(CheckModes.FuzzPlateau).Concat(FuzzTests.ShapePool()).Concat(Db().All).GroupBy(c => c.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
+                var looks = new List<DescribedBoard.Look>(); if (u.Target != null && JsonDocument.Parse(u.Target).RootElement is var t && t.GetProperty("of").GetString() == "permanent") looks.Add(DescribedBoard.Find(t).Fit);
+                var with = DescribedBoard.With(db, looks); var (eng, me, _) = DescribedBoard.Set(with, looks, def.Id, u.Place == "activated" ? Zone.Battlefield : Zone.Hand, spare: true);
+                if (def.Id.EndsWith("absorb", StringComparison.Ordinal)) { DescribedBoard.Start(eng, "spell", Put(eng, 0, "dt_mob", Zone.Hand), 0, out string? no); Assert.True(no == null, no ?? ""); DescribedBoard.Pay(eng); }
+                var acts = ((PriorityActionRequest)eng.Pending!).Available;
+                Assert.True(acts.Any(a => a.Type == (u.Place == "spell" ? PriorityActionType.CastSpell : PriorityActionType.ActivateAbility) && a.CardObjectId == me && (u.Place == "spell" || a.AbilityIndex == u.Index)), $"{def.Name}: its {u.Place} isn't offered");
+                if (u.Place == "spell") spells++; else abilities++;
+            }
+        Assert.Equal((6, 3), (spells, abilities));
+    }
+
     /// <summary>I12: the loader and the manifest's own reader give the same verdict on thousands of made-up lists, in v0.50 and v0.51.</summary>
     [MtgTest]
     public static void Test_Composed_Grid_TheManifestSaysWhatTheLoaderTakes()

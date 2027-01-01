@@ -43,6 +43,7 @@ internal static class CheckComposed
 
     private static string One(CardDatabase db, CardDefinition def, Use u)
     {
+        if (Describe.ListText(u.Effects, def.Name, db, u.Place == "triggered" ? u.Target : null, null) == null) throw new Exception($"{u.Place}: its list of effects has no text");
         string what = u.Place + " " + string.Join(", ", u.Effects.Where(e => !Link(e)).Select(e => e.Effect));
         var ab = u.Place == "activated" ? def.Activated!.First(a => a.Index == u.Index) : null;
         if (u.Place == "triggered" && def.Subtypes?.Contains("Aura") == true) throw new DescribedBoard.NotShown("an Aura enters on its host");

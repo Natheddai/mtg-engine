@@ -1798,8 +1798,8 @@ public static partial class FuzzTests
         foreach (int p in new[] { 0, 1 })
         {
             int Find(string id) => eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id);
-            foreach (var id in ComposedBegins.Select(x => ComposedShapes + x).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
-            foreach (var id in new[] { "appetite-for-the-unnatural", "magic-damper", "soul-feast", "jayas-greeting", "absorb", "deadly-riposte", "makeshift-binding", "galadhrim-bow" }.Select(x => ComposedShapes + x))
+            foreach (var id in ComposedBegins.Select(x => ComposedShapes + x).Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
+            foreach (var id in new[] { "appetite-for-the-unnatural", "magic-damper", "sovereigns-bite", "jayas-greeting", "absorb", "deadly-riposte", "makeshift-binding", "galadhrim-bow" }.Select(x => ComposedShapes + x))
                 if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(Find(id), Zone.Hand);
         }
         return eng.Log.Count;
