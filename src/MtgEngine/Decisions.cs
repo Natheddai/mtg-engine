@@ -46,6 +46,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(LibraryLookRequest), "libraryLook")]
 [JsonDerivedType(typeof(FreeCastRequest), "freeCast")]
 [JsonDerivedType(typeof(ScryRequest), "scry")]
+[JsonDerivedType(typeof(LoopAnswerRequest), "loopAnswer")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -71,7 +72,7 @@ public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableAr
 public sealed record BottomCardsRequest(int RequestId, int PlayerIndex, int CountToBottom, ImmutableArray<int> HandCardIds)
     : DecisionRequest(RequestId, PlayerIndex, "BottomCards");
 
-public enum PriorityActionType { Pass, PlayLand, CastSpell, ActivateManaAbility, ActivateAbility, CastAdventure } // F: CastAdventure (CR 716.3), appended
+public enum PriorityActionType { Pass, PlayLand, CastSpell, ActivateManaAbility, ActivateAbility, CastAdventure, ProposeLoop } // F: CastAdventure (CR 716.3), appended. D126: ProposeLoop (733.2a), never in Available: see PreviewLoop
 
 /// <summary>One legal priority action. AbilityIndex (0.3.1) names which of the object's activated abilities
 /// (CardDefinition.Activated) an ActivateAbility entry is; serialized only when nonzero, so older logs read unchanged.</summary>
@@ -109,7 +110,11 @@ public sealed record ManaStep(PriorityActionType Type, int ObjectId, int Ability
 }
 
 public sealed record PriorityActionRequest(int RequestId, int PlayerIndex, TurnStep Step, bool CanPlaySorcerySpeed, ImmutableArray<AvailableAction> Available)
-    : DecisionRequest(RequestId, PlayerIndex, "Priority");
+    : DecisionRequest(RequestId, PlayerIndex, "Priority")
+{
+    /// <summary>1.39.0 (D126; 733.2c): this player stopped a proposed loop here, so a pass is refused: something else must be done first. False when there is nothing they could do.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool MustAct { get; init; }
+}
 
 public sealed record TargetSelectionRequest(int RequestId, int PlayerIndex, int HandCardId, string DefinitionId, string TargetType, ImmutableArray<TargetOption> Options)
     : DecisionRequest(RequestId, PlayerIndex, "Targets")
@@ -495,12 +500,18 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(LibraryLookResponse), "libraryLook")]
 [JsonDerivedType(typeof(FreeCastResponse), "freeCast")]
 [JsonDerivedType(typeof(ScryResponse), "scry")]
+[JsonDerivedType(typeof(LoopAnswerResponse), "loopAnswer")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record BottomCardsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardObjectIdsToBottom) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record PriorityActionResponse(int RequestId, int PlayerIndex, PriorityActionType Action, int CardObjectId = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0) : DecisionResponse(RequestId, PlayerIndex);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0) : DecisionResponse(RequestId, PlayerIndex)
+{
+    /// <summary>1.39.0 (D126; 733.2a): for ProposeLoop: LoopOption.Loop of what to repeat, and how many times (1 to GameEngine.MaxLoopTimes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Loop { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Times { get; init; }
+}
 public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);

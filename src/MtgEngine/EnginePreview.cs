@@ -81,6 +81,7 @@ public sealed partial class GameEngine
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
+        ["_marks"] = "fresh", ["_loop"] = "staging", ["_driving"] = "fresh", ["_answering"] = "fresh", ["_mustAct"] = "fresh", // D126: a loop's preview sets the sandbox's own _loop (TryRound)
         ["_myriad"] = "staging", ["_groupAsk"] = "scratch", ["_effectChoice"] = "staging", // 0.3.48 (D83) // 0.3.42: myriad's pending question; a target group asked and recorded in one call
         ["<TestShortPaymentThrows>k__BackingField"] = "test", // 0.3.64 (D98, step 0)
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
@@ -112,6 +113,7 @@ public sealed partial class GameEngine
         if (_sbaMarkRequest != null) return "_sbaMarkRequest";
         if (_czAnswers != null) return "_czAnswers";
         if (_myriad != null) return "_myriad"; // 0.3.42
+        if (_loop != null) return "_loop"; // D126
         return null;
     }
 
@@ -171,7 +173,7 @@ public sealed partial class GameEngine
     /// put on the stack (the TriggerDroppedEvent path), and named in Flags. Returns true when dropped.</summary>
     private bool SandboxDropsTrigger(QueuedTrigger q)
     {
-        if (_preview is not { } p || (TestPreviewAblation & PreviewAblation.NoDrop) != 0) return false;
+        if (_preview is not { } p || _loop != null || (TestPreviewAblation & PreviewAblation.NoDrop) != 0) return false; // D126: a round that reads a hidden card or chance isn't tried at all
         bool hidden = DslVocabulary.ReadsHiddenOrRandom(q.Effect, q.Pump?.Word)
             || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } ql && ql.Any(x => DslVocabulary.ReadsHiddenOrRandom(x.Effect, x.Word))); // 0.3.46 (D81)
         if (!hidden && (TestPreviewAblation & PreviewAblation.DropEveryTrigger) == 0) return false;
@@ -186,7 +188,7 @@ public sealed partial class GameEngine
     /// <summary>In a sandbox, a priority request carries the pass only (nobody acts, so no offer is read; design §3.8).</summary>
     private bool SandboxPriorityRequest(int pi)
     {
-        if (!IsSandbox || (TestPreviewAblation & PreviewAblation.OffersBuilt) != 0) return false;
+        if (!IsSandbox || _loop is { Running: true } || (TestPreviewAblation & PreviewAblation.OffersBuilt) != 0) return false; // D126: in a loop's preview the proposer acts
         Pending = new PriorityActionRequest(NextReq(), pi, State.Step, false, ImmutableArray.Create(new AvailableAction(PriorityActionType.Pass, 0, "")));
         return true;
     }
@@ -243,7 +245,7 @@ public sealed partial class GameEngine
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = true /* E8b: a payment during resolution, the suggested sources */,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false, [typeof(ChooseManaMixRequest)] = true /* D102: all of the first colour */,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
-        [typeof(AssignFoundCardsRequest)] = false, [typeof(MulliganRequest)] = false, [typeof(BottomCardsRequest)] = false,
+        [typeof(AssignFoundCardsRequest)] = false, [typeof(MulliganRequest)] = false, [typeof(BottomCardsRequest)] = false, [typeof(LoopAnswerRequest)] = false,
     };
 
     private static CombatProposal Norm(CombatProposal p) => p with

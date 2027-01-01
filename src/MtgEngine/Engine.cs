@@ -1357,6 +1357,13 @@ public sealed partial class GameEngine
 
     public SubmitResult SubmitDecision(DecisionResponse resp)
     {
+        var r = SubmitOne(resp);
+        if (_loop is { Running: true }) DriveLoop(); // D126: the last answer accepted a loop; its rounds are played now
+        return r;
+    }
+
+    private SubmitResult SubmitOne(DecisionResponse resp)
+    {
         if (State.IsGameOver) return SubmitResult.Fail("Game is over; no decisions accepted.");
         if (Pending == null) return SubmitResult.Fail("No pending decision; engine is not waiting for input.");
         _decisionNote = null; // 0.3.42 (Q3): a note belongs to this answer only
@@ -1366,11 +1373,13 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Decision is for player {resp.PlayerIndex} but pending is for player {Pending.PlayerIndex}.");
 
         var req = Pending;
+        var (asked, log) = (State, _log.Count); // D126
         SubmitResult r = resp is CancelResponse ? SubmitCancel(req) : (req, resp) switch
         {
             (MulliganRequest mr, MulliganResponse mresp) => SubmitMulligan(mr, mresp),
             (BottomCardsRequest br, BottomCardsResponse bresp) => SubmitBottom(br, bresp),
             (PriorityActionRequest pr, PriorityActionResponse presp) => SubmitPriority(pr, presp),
+            (LoopAnswerRequest lar, LoopAnswerResponse laresp) => SubmitLoopAnswer(lar, laresp), // D126 (733.2b)
             (TargetSelectionRequest tr, TargetSelectionResponse tresp) => SubmitTargets(tr, tresp),
             (ChooseCopyTargetsRequest ccr, ChooseCopyTargetsResponse ccresp) => SubmitChooseCopyTargets(ccr, ccresp),
             (ManaPaymentRequest mpr, ManaPaymentResponse mpresp) => SubmitMana(mpr, mpresp),
@@ -1407,7 +1416,8 @@ public sealed partial class GameEngine
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
-        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp) { Note = _decisionNote });
+        if (r.Ok) Append(_answering ? Compact(new DecisionLoggedEvent(0, req, resp) { Note = _decisionNote, ByLoop = true }) : new DecisionLoggedEvent(0, req, resp) { Note = _decisionNote }); // D126: a loop's own answers
+        if (r.Ok && req is PriorityActionRequest mine && resp is PriorityActionResponse did) MarkPriority(mine, did, asked, log);
         _decisionNote = null;
         CheckSbaMark(); // D1 Part C: a resume that pauses again returns without AutoAdvance; the trap holds here too
         return r;
@@ -1483,6 +1493,7 @@ public sealed partial class GameEngine
         if (State.IsGameOver) { ClearStaging(); return; }
         PassMonarchOn(); // D112 (726.4)
         ExileLeftBehind(); // D111 (800.4a)
+        if (_loop is { } proposed) EndLoop(proposed, "A player left the game."); // D126: before it began; who has priority is asked as usual
         bool asksL = asked?.PlayerIndex == L;
         bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
         if (_cast != null)
@@ -1608,7 +1619,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; _effectChoice = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; _effectChoice = null; _loop = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -2403,6 +2414,8 @@ public sealed partial class GameEngine
 
     private SubmitResult SubmitPriority(PriorityActionRequest req, PriorityActionResponse resp)
     {
+        if (resp.Action == PriorityActionType.ProposeLoop) return SubmitProposeLoop(req, resp); // D126 (733.2a)
+        if (req.MustAct && resp.Action == PriorityActionType.Pass) return SubmitResult.Fail(MustActRefusal); // D126 (733.2c)
         if (resp.Action != PriorityActionType.Pass)
         {
             var avail = req.Available.FirstOrDefault(a => a.Type == resp.Action && a.CardObjectId == resp.CardObjectId && a.AbilityIndex == resp.AbilityIndex);
@@ -4167,6 +4180,12 @@ public sealed partial class GameEngine
                 }
             }
 
+            if (_loop is { Running: true }) // D126
+            {
+                if (_answering) return; // DriveLoop goes on once this answer is logged
+                if (LoopPasses()) { guard = 0; continue; } // a pass of the recorded round, made again
+                if (_loop is { } run && AskOnlyAgain(run)) return;
+            }
             EmitPriorityRequest();
             return;
         }
@@ -4193,6 +4212,7 @@ public sealed partial class GameEngine
     private void GoToStep(TurnStep? next)
     {
         if (!next.HasValue) { AdvanceTurn(); return; }
+        if (_marks.Count > 0) _marks.Clear(); // D126: a round stays within one step
         var sev = (StepAdvancedEvent)Append(new StepAdvancedEvent(0, next.Value));
         EndPermissionsAtEndStep(); // D99 (500.4): before anything triggers
         PutTurnLoreCounters(); // D118 (505.4): before anything triggers, so chapters and what this step sets off are put on the stack together
@@ -4590,7 +4610,8 @@ public sealed partial class GameEngine
             if (nm) needsMana.Add(act); // 0.3.32: offered only if a plan of {T}-only mana sources pays it (ruling f6653ff item 3)
         }
         bool canSorcery = CanPlaySorcerySpeed(pi);
-        Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, PriceActions(pi, avail.ToList(), needsMana)); // 0.3.32: Payable/Affordable/ManaPlan
+        var offers = PriceActions(pi, avail.ToList(), needsMana); // 0.3.32: Payable/Affordable/ManaPlan
+        Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, offers) { MustAct = MustActNow(pi, offers) };
     }
 
     private void AdvanceTurn()
