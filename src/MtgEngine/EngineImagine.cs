@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 
 namespace MtgEngine;
 
-// 0.3.92 (PlayerApi 1.41.0, D128, I26; ruling ENGINE-2027-01-01-play-ahead and its walkthrough): a player program takes a copy of the game as its seat may know it, says what the hidden
+// 0.3.92 (PlayerApi 1.41.0, D128, I26; the copy: 0.3.93, D129; ruling ENGINE-2027-01-01-play-ahead and its walkthrough): a player program takes a copy of the game as its seat may know it, says what the hidden
 // cards are, and plays on by the full rules. Nothing of the real game's hidden part goes into the copy: hidden cards are made anew from the guess (new ids too), the random stream is the
 // guess's, the log begins as a public extract, and the definitions are what the seat may know and what the guess hands over. The real game is only read (I24).
 
@@ -88,8 +88,7 @@ public sealed partial class GameEngine
         var known = KnownToSeat(seat);
         var build = new ImaginedBuild(this, seat, seats);
         if (build.WrongLength() is string wrong) return new(null, wrong);
-        if (DefinitionsFor(build.Named(), known, guess.Definitions, out var cards) is string missing)
-            return new(null, $"The guess names \"{missing}\", which is neither in its Definitions nor a card this seat can see."); // the same whether or not the real game has such a card
+        if (DefinitionsFor(build.Named(), known, guess.Definitions, out var cards) is string bad) return new(null, bad);
         return new(new ImaginedGame(new GameEngine(this, seat, cards!, build, guess.Seed)), null);
     }
 
@@ -125,7 +124,9 @@ public sealed partial class GameEngine
         {
             (_real, _seat, _guess, _top) = (real.State, seat, guess, real.TopSeenBy(seat));
             _faceDown = _real.Players.Select(p => _real.Exile.Where(id => HiddenLink(_real, id) != null && _real.Objects.TryGetValue(id, out var o) && o.OwnerIndex == p.Index).ToImmutableArray()).ToArray();
-            Commanders = _real.Objects.Values.Where(o => o.CommanderKey != null).GroupBy(o => o.CommanderKey!.Value).ToImmutableDictionary(g => g.Key, g => (g.First().OwnerIndex, real.CommanderDefId(g.Key)));
+            var first = new Dictionary<int, GameObject>();
+            foreach (var (_, o) in _real.Objects) if (o.CommanderKey is int key && (!first.TryGetValue(key, out var was) || o.Id < was.Id)) first[key] = o; // as CommanderDefId
+            Commanders = first.ToImmutableDictionary(kv => kv.Key, kv => (kv.Value.OwnerIndex, kv.Value.DefinitionId));
         }
 
         /// <summary>Whether the seat sees this card, which is in a library, a hand or face down in exile.</summary>
@@ -156,32 +157,26 @@ public sealed partial class GameEngine
 
         public GameState State(ulong seed, CardDatabase cards)
         {
-            var objects = _real.Objects.ToBuilder(); var renamed = new Dictionary<int, int>(); int next = FirstImaginedId;
-            var made = new List<int>?[_real.Players.Length]; // where a guess has put a commander
+            var renamed = new Dictionary<int, int>(); var made = new List<GameObject>(); int next = FirstImaginedId; var placed = new HashSet<int>();
             foreach (var z in Zones())
-            {
-               
                 for (int i = 0; i < z.Ids.Length; i++)
                 {
                     int id = z.Ids[i]; var was = _real.Objects[id]; bool seen = Seen(id, was);
                     if (seen && was.Zone != Zone.Library) continue; // as it is, its id too
-                    objects.Remove(id);
-                    int nid = Ima(ImagineAblation.RealIds) ? id : next++; renamed[id] = nid;
+                    int nid = renamed[id] = Ima(ImagineAblation.RealIds) ? id : next++;
                     string? said = seen ? was.DefinitionId : z.Said.IsDefault || string.IsNullOrEmpty(z.Said[i]) ? null : z.Said[i];
-                    var o = new GameObject(nid, said != null ? cards.Get(said).Id : HiddenDefinitionId, was.OwnerIndex, was.OwnerIndex, was.Zone, CommanderKey: seen || Ima(ImagineAblation.CommanderInPlace) ? was.CommanderKey : null);
-                    objects.Add(nid, o);
-                    if (said != null && !seen) (made[z.Seat] ??= new()).Add(nid);
+                    int? key = seen || Ima(ImagineAblation.CommanderInPlace) ? was.CommanderKey : null; if (key is int k) placed.Add(k);
+                    made.Add(new GameObject(nid, said != null ? cards.Get(said).Id : HiddenDefinitionId, was.OwnerIndex, was.OwnerIndex, was.Zone, CommanderKey: key));
                 }
-            }
+            // One pass over the real objects: what is public stays, what was made anew is added in place of the hidden cards (a table of its own, never the real one edited card by card).
+            var objects = ImmutableDictionary.CreateBuilder<int, GameObject>();
+            foreach (var (id, o) in _real.Objects) if (!renamed.ContainsKey(id)) { objects.Add(id, o); if (o.CommanderKey is int k) placed.Add(k); }
             // 903.3: who the commanders are is public, where one is in a hidden zone is not: the first card the guess makes of it (hand, library, exile), or none.
             if (!Ima(ImagineAblation.CommanderInPlace))
-            {
-                var placed = objects.Values.Where(o => o.CommanderKey != null).Select(o => o.CommanderKey!.Value).ToHashSet();
                 foreach (var (key, c) in Commanders.OrderBy(kv => kv.Key))
-                    if (!placed.Contains(key) && made[c.Owner] is { } cardsOf)
-                        foreach (int id in cardsOf)
-                            if (objects[id] is { CommanderKey: null } o && string.Equals(o.DefinitionId, c.DefinitionId, StringComparison.OrdinalIgnoreCase)) { objects[id] = o with { CommanderKey = key }; break; }
-            }
+                    if (!placed.Contains(key) && made.FindIndex(o => o.OwnerIndex == c.Owner && o.CommanderKey == null && string.Equals(o.DefinitionId, c.DefinitionId, StringComparison.OrdinalIgnoreCase)) is >= 0 and var at)
+                        made[at] = made[at] with { CommanderKey = key };
+            foreach (var o in made) objects.Add(o.Id, o);
             int New(int id) => renamed.GetValueOrDefault(id, id);
             return _real with
             {
@@ -233,7 +228,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>The imagined game's database: what the seat may know, then what the guess names from its own Definitions. The real game's database is never asked for a name of the guess.
-    /// Returns a name that is in neither.</summary>
+    /// Returns why the guess is refused: a name that is in neither (the same words whether or not the real game has such a card), or a card that the guess's own Definitions give as one the engine
+    /// doesn't support (read there only), which would be offered and then refused at the cast.</summary>
     private string? DefinitionsFor(IEnumerable<string> named, Dictionary<string, CardDefinition> known, CardDatabase handed, out CardDatabase? cards)
     {
         cards = null; var have = new Dictionary<string, CardDefinition>(known, StringComparer.OrdinalIgnoreCase);
@@ -242,7 +238,8 @@ public sealed partial class GameEngine
         {
             if (Ima(ImagineAblation.RealDatabase)) Close(have, new[] { id }, Cards);
             Close(have, new[] { id }, handed);
-            if (!have.ContainsKey(id)) return id;
+            if (!have.ContainsKey(id)) return $"The guess names \"{id}\", which is neither in its Definitions nor a card this seat can see.";
+            if (handed.TryGet(id, out var said) && said is { Supported: false }) return $"The guess names \"{said.Name}\" ({said.Id}), a card the engine doesn't support.";
         }
         cards = new CardDatabase(have.Values.DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase)); cards.WorkOutSwitches();
         return null;
