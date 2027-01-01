@@ -41,7 +41,7 @@ public sealed partial class GameEngine
 
     private bool SneakNow(int player, CardDefinition def) => def.SneakCost != null && !SneakOptions(player).IsEmpty;
     /// <summary>307.1, 702.8, 702.190a: the player may begin to cast this now, by some way.</summary>
-    private bool MayCastNow(int player, CardDefinition def) => CanCastNow(player, def) || SneakNow(player, def);
+    private bool MayCastNow(int player, CardDefinition def) => def.Id != HiddenDefinitionId && (CanCastNow(player, def) || SneakNow(player, def)); // D128: a blank card in an imagined game
 
     /// <summary>The permanents one of which this way of casting spends besides mana (tapped for flashback, returned for sneak), or null when it spends none.</summary>
     private ImmutableArray<int>? WayPermanents(int player, CardDefinition def, string? way)

@@ -253,7 +253,7 @@ public static class TokenGroupTests
                 yield return $"{t.Name}.{p.Name}";
     }
     /// <summary>Every member of the state's records that holds an object id, and what it does to the token it names; and the yes/no facts of an attacker, which the walk reads too.</summary>
-    private static readonly Dictionary<string, string> Ids = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string> Ids = new(StringComparer.Ordinal)
     {
         ["ActivationUse.ObjectId"] = "alone (602.5b)",
         ["AttachmentInfo.Id"] = "what a departed permanent had on it",

@@ -823,6 +823,8 @@ public static class PreviewTests
             "SubmitOne", "LoopPasses", "EndLoop", "RoundSince", "TryRound", "ChangeBetween", "MustActNow", "Find",
             // 0.3.91: AskLoopAnswer keeps where the run began; ChanceIn reads the run's own rounds (a die, coin, shuffle, random choice or look into a library that wasn't in the recorded one); neither runs in a preview of a decision
             "AskLoopAnswer", "ChanceIn",
+            // 0.3.92 (D128): PublicLog reads the real game's log for an imagined game and keeps the public facts only (ImagineTests); nothing of it runs in a preview
+            "PublicLog",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

@@ -651,7 +651,7 @@ public static class Describe
 
     private static string LifeAmount(AbilityEffect e) => e.Amount != null ? "X" : e.Value == 1 ? "1" : NumberWord(e.Value);
     private static string PumpPT(AbilityEffect e)
-        => (e.PowerAmount != null ? "+X" : Signed(e.Power)) + "/" + (e.ToughnessAmount != null ? "+X" : Signed(e.Toughness));
+        => (e.PowerAmount != null ? "+X" : Signed(e.Power, e.Toughness)) + "/" + (e.ToughnessAmount != null ? "+X" : Signed(e.Toughness, e.Power));
     private static string DurationTail(string? d) => d switch { null or "untilEndOfTurn" => " until end of turn", _ => "" };
 
     // ================================================================== library search (walkthrough §6)
@@ -860,7 +860,7 @@ public static class Describe
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "modifyPT" when s.Amounts != null && (s.Power != 0 || s.Toughness != 0) => Marker, // batch 7b: a computed side and a fixed one
             "modifyPT" when s.Amounts != null => StaticAmountSentence(who, V("gets", "get"), s.Amounts, tail), // 0.3.45 (v0.29)
-            "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
+            "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power, s.Toughness)}/{Signed(s.Toughness, s.Power)}{tail}.",
             "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
             "setPT" => $"{who} {V("becomes", "become")} {s.Power}/{s.Toughness}{tail}.",
             "removeKeyword" => $"{who} {V("loses", "lose")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
@@ -968,6 +968,8 @@ public static class Describe
     }
 
     private static string Signed(int n) => n >= 0 ? $"+{n}" : $"{n}";
+    /// <summary>One side of a change to power and toughness: a zero takes the sign of a minus beside it, as cards print it ("-4/-0").</summary>
+    private static string Signed(int n, int beside) => n == 0 && beside < 0 ? "-0" : Signed(n);
 
     private static string KeywordSentence(CardDefinition def, string kw) => kw switch
     {
@@ -1372,7 +1374,7 @@ public static class Describe
             CardEffect.DamageAny => $"{def.Name} deals {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
             CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care; 0.3.35 target creature
                 => $"Target {(def.TargetType == "creature" ? "creature" : "artifact or creature you control")} gains {AndList(gk.Select(KeywordPhrase).ToList())} until end of turn.",
-            CardEffect.Pump => $"Target creature gets {Signed(def.SpellPumpPower)}/{Signed(def.SpellPumpToughness)} until end of turn.", // 0.3.35
+            CardEffect.Pump => $"Target creature gets {Signed(def.SpellPumpPower, def.SpellPumpToughness)}/{Signed(def.SpellPumpToughness, def.SpellPumpPower)} until end of turn.", // 0.3.35
             CardEffect.LoseLife when def.TargetsRequired > 0 => def.TargetType switch
             {
                 "player" => $"Target player loses {life} life.",

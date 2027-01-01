@@ -90,7 +90,7 @@ public sealed partial class GameEngine
 
     private void MarkPriority(PriorityActionRequest req, PriorityActionResponse resp, GameState at, int log)
     {
-        if (IsSandbox || resp.Action == PriorityActionType.ProposeLoop) return;
+        if (IsSandbox || _imagined != null || resp.Action == PriorityActionType.ProposeLoop) return;
         if (_marks.Count > 0 && !SameStep(_marks[^1].State, State)) _marks.Clear();
         if (!SameStep(at, State) || resp.Action == PriorityActionType.Pass && !_marks.Exists(m => m.Player == req.PlayerIndex)) return; // only who has done something can repeat it
         if (_marks.Count == LoopMarksKept) _marks.RemoveAt(0);
@@ -266,6 +266,7 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ the proposal and its answers (733.2a-b)
     private SubmitResult SubmitProposeLoop(PriorityActionRequest req, PriorityActionResponse resp)
     {
+        if (_imagined != null) return SubmitResult.Fail("An imagined game has no loops to propose: it can simply be played on.");
         if (resp.Times is < 1 or > MaxLoopTimes) return SubmitResult.Fail($"A loop is repeated 1 to {MaxLoopTimes} times.");
         if (req.MustAct) return SubmitResult.Fail(MustActRefusal);
         int at = _marks.FindIndex(m => m.At == resp.Loop && m.Player == req.PlayerIndex);

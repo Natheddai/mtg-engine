@@ -852,6 +852,8 @@ public sealed class CardDatabase
     /// <summary>D113: whether any card of the game lets a player cast from their graveyard with a static (asked with every offer).</summary>
     internal bool AnyCastFromGraveyard => _anyCastFromGraveyard ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == GraveyardStatic.Node) == true);
     private bool? _anyCastFromGraveyard;
+    /// <summary>D128: every switch above, worked out now: copies of one imagined game are played on several threads.</summary>
+    internal void WorkOutSwitches() => _ = AnyStoried | AnyExtraTrigger | AnyNoLegendRule | AnyUnblockedTrigger | AnyPlaneswalker | AnyExtraDice | AnyAttacksIfAble | AnySaga | AnyPrepare | AnySeeTop | AnyCastFromTop | AnyCastFromGraveyard;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

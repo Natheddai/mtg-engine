@@ -96,7 +96,7 @@ public sealed partial class GameEngine
     internal IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
-    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32 }
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32, KeptWhenChanged = 64, AlwaysCheck = 128 }
     internal SbaAblation TestSbaAblation { get; set; }
 
     /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
@@ -2261,6 +2261,8 @@ public sealed partial class GameEngine
         { selfProbe = o0; view = _sbaBatch.S0; }
         else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && GroupLookBack(mv.OldObjectId) is { } g0)
         { selfProbe = g0.Objects[mv.OldObjectId]; view = g0; } // E1 (INT-4): one destroyAll is one event, so its members look back to S0 too
+        else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && (TestWatcherAblation & WatcherAblation.LoneLeaverReadAfter) == 0 && (TestSbaAblation & SbaAblation.NoTriggerLookBack) == 0 && LeaverView(mv) is { } last && last.Objects.TryGetValue(mv.OldObjectId, out var lone))
+        { selfProbe = lone; view = last; } // 603.10a: one that leaves alone looks back too: what gave it the ability (Infernal Scarring) no longer does once it has left
         if (mv.NewObject.Zone == Zone.Battlefield
             && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
             && EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) && edef != null)
@@ -4052,7 +4054,8 @@ public sealed partial class GameEngine
             if (ExileUncontrolled()) continue; // D111 (800.4c)
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             RemoveChangedFromCombat(); // D107 (506.4)
-            if (SbaStep()) continue;
+            if (!NothingNewToCheck() && SbaStep()) continue;
+            _sbaClean = State;
 
             // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.
             if ((TestBAblation & BAblation.EarlyNextTurn) != 0 && State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
@@ -4294,6 +4297,13 @@ public sealed partial class GameEngine
         State = State with { Mulligan = null };
         Append(new TurnStartedEvent(0, 1, FirstPlayerIndex()));
     }
+
+    /// <summary>The state in which the last check of state-based actions (704.3) found nothing. The check reads the state and nothing else, so while only priority has
+    /// passed since, it has nothing to find. Engine memory, speed only.</summary>
+    private GameState? _sbaClean;
+    private bool NothingNewToCheck()
+        => _sbaMark == null && _sbaClean is { } clean && (TestSbaAblation & SbaAblation.AlwaysCheck) == 0
+            && (ReferenceEquals(clean, State) || (TestSbaAblation & SbaAblation.KeptWhenChanged) != 0 || (State with { PriorityPlayer = clean.PriorityPlayer, PassCount = clean.PassCount }) == clean);
 
     /// <summary>D1 (INT-1, `docs/cr/INTERPRETATIONS.md`): one SBA step with fixed-point detection. A replaced SBA counts as
     /// performed (704.3), so the check repeats; a pass that acted and left the whole state unchanged would repeat forever with
