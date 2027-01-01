@@ -1,0 +1,2608 @@
+{
+"schemaVersion": "0.49",
+"cards": [
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "R",
+"node": "addMana",
+"orColors": [
+"W"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"amount": 1,
+"node": "damage",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"W"
+],
+"id": "battlefield_forge",
+"name": "Battlefield Forge",
+"oracleId": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
+"text": "{T}: Add {C}.\n{T}: Add {R} or {W}. This land deals 1 damage to you.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"node": "addManaIdentity",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "command_tower",
+"name": "Command Tower",
+"oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+"text": "{T}: Add one mana of any color in your commander's color identity.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "R",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "W",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"W"
+],
+"id": "boros_signet",
+"manaCost": "{2}",
+"name": "Boros Signet",
+"oracleId": "41c84665-1f99-40ab-aaca-1188649eb263",
+"text": "{1}, {T}: Add {R}{W}.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "U",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "B",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"U"
+],
+"id": "dimir_signet",
+"manaCost": "{2}",
+"name": "Dimir Signet",
+"oracleId": "7d881c57-0bd9-4c57-aa4a-b10808b86143",
+"text": "{1}, {T}: Add {U}{B}.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "U",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"U",
+"W"
+],
+"id": "azorius_signet",
+"manaCost": "{2}",
+"name": "Azorius Signet",
+"oracleId": "e018773f-95b3-49a3-9674-6f04ddef2092",
+"text": "{1}, {T}: Add {W}{U}.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "G",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"G"
+],
+"id": "llanowar_elves",
+"manaCost": "{G}",
+"name": "Llanowar Elves",
+"oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+"power": 1,
+"subtypes": [
+"Elf",
+"Druid"
+],
+"text": "{T}: Add {G}.",
+"toughness": 1,
+"types": [
+"Creature"
+]
+},
+{
+"colorIdentity": [
+"W"
+],
+"id": "day_of_judgment",
+"manaCost": "{2}{W}{W}",
+"name": "Day of Judgment",
+"oracleId": "d057289d-5e28-43d5-8ff3-4a1bc723477d",
+"spell": {
+"effects": [
+{
+"node": "destroyAll",
+"target": {
+"mode": "each",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+],
+"targets": "none"
+},
+"text": "Destroy all creatures.",
+"types": [
+"Sorcery"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"couldProduce": {
+"controller": "opponent",
+"of": "permanent",
+"types": [
+"Land"
+]
+},
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "exotic_orchard",
+"name": "Exotic Orchard",
+"oracleId": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
+"text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"node": "addManaIdentity",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "arcane_signet",
+"manaCost": "{2}",
+"name": "Arcane Signet",
+"oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
+"text": "{T}: Add one mana of any color in your commander's color identity.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+},
+{
+"amount": 1,
+"cost": "payLife"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "mana_confluence",
+"name": "Mana Confluence",
+"oracleId": "d0ee5bdc-2b69-4b73-9a20-ffcc18783b29",
+"text": "{T}, Pay 1 life: Add one mana of any color.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+},
+{
+"amount": 1,
+"cost": "payLife"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"G"
+],
+[
+"W"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"count": 1,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"G",
+"W"
+],
+"id": "horizon_canopy",
+"name": "Horizon Canopy",
+"oracleId": "262a5d83-506c-4781-9bc9-1a2b5d83955c",
+"text": "{T}, Pay 1 life: Add {G} or {W}.\n{1}, {T}, Sacrifice this land: Draw a card.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{U/R}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"U",
+"U"
+],
+[
+"U",
+"R"
+],
+[
+"R",
+"R"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"U"
+],
+"id": "cascade_bluffs",
+"name": "Cascade Bluffs",
+"oracleId": "f1603384-4361-49c9-98aa-7785fc3504c4",
+"text": "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{R/W}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"R",
+"R"
+],
+[
+"R",
+"W"
+],
+[
+"W",
+"W"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"W"
+],
+"id": "rugged_prairie",
+"name": "Rugged Prairie",
+"oracleId": "8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8",
+"text": "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{W/B}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"W",
+"W"
+],
+[
+"W",
+"B"
+],
+[
+"B",
+"B"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"W"
+],
+"id": "fetid_heath",
+"name": "Fetid Heath",
+"oracleId": "42bf259d-4bb9-49c3-b4ec-223dca62f4d6",
+"text": "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"spendOnly": {
+"cast": {
+"of": "spell",
+"types": [
+"Creature"
+]
+}
+},
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "ancient_ziggurat",
+"name": "Ancient Ziggurat",
+"oracleId": "0baabe39-72ae-47bd-a095-cbf7eb8a6361",
+"text": "{T}: Add one mana of any color. Spend this mana only to cast a creature spell.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "crystal_vein",
+"name": "Crystal Vein",
+"oracleId": "616d6013-24f4-4999-9bf3-5b0764e52fa6",
+"text": "{T}: Add {C}.\n{T}, Sacrifice this land: Add {C}{C}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "sol_ring",
+"manaCost": "{1}",
+"name": "Sol Ring",
+"oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+"text": "{T}: Add {C}{C}.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 3,
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "gilded_lotus",
+"manaCost": "{5}",
+"name": "Gilded Lotus",
+"oracleId": "9a02a9a7-39d9-4763-85d3-747a0540b60b",
+"text": "{T}: Add three mana of any one color.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"duration": "indefinite",
+"instead": {
+"node": "enterTapped"
+},
+"kind": "replacement",
+"replaces": {
+"event": "entersBattlefield",
+"scope": "self"
+}
+},
+{
+"effects": [
+{
+"destination": "hand",
+"node": "moveZone",
+"target": {
+"controller": "you",
+"mode": "chosen",
+"of": "permanent",
+"types": [
+"Land"
+]
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "R",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "W",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"W"
+],
+"id": "boros_garrison",
+"name": "Boros Garrison",
+"oracleId": "8fa3ac81-3dfe-4565-be99-5554f7597b4b",
+"text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {R}{W}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"spendOnly": {
+"cast": {
+"of": "spell",
+"subtypes": [
+"Dragon"
+],
+"types": [
+"Creature"
+]
+}
+},
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{2}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"destination": "hand",
+"node": "moveZone",
+"target": {
+"anyOf": [
+{
+"subtypes": [
+"Dragon"
+],
+"types": [
+"Creature"
+]
+},
+{
+"subtypes": [
+"Ugin"
+],
+"types": [
+"Planeswalker"
+]
+}
+],
+"controller": "you",
+"mode": "target",
+"of": "card",
+"zone": "graveyard"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "haven_of_the_spirit_dragon",
+"name": "Haven of the Spirit Dragon",
+"oracleId": "acc9c16a-5e72-43bd-87e1-56a16aa892f5",
+"text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Dragon creature spell.\n{2}, {T}, Sacrifice this land: Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"amount": 1,
+"node": "gainLife",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"U"
+],
+[
+"B"
+],
+[
+"R"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"R",
+"U"
+],
+"id": "crypt_of_the_eternals",
+"name": "Crypt of the Eternals",
+"oracleId": "cc78776b-822b-4f11-8982-0805a25a9d36",
+"text": "When this land enters, you gain 1 life.\n{T}: Add {C}.\n{1}, {T}: Add {U}, {B}, or {R}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{2}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "celestial_prism",
+"manaCost": "{3}",
+"name": "Celestial Prism",
+"oracleId": "eb228a6c-bceb-45c3-a258-3f209682e1c6",
+"text": "{2}, {T}: Add one mana of any color.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "implements_of_sacrifice",
+"manaCost": "{2}",
+"name": "Implements of Sacrifice",
+"oracleId": "74558981-4226-4961-be33-0af867d0bdf2",
+"text": "{1}, {T}, Sacrifice this artifact: Add two mana of any one color.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"count": 2,
+"node": "scry",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"R"
+],
+[
+"W"
+],
+[
+"B"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated",
+"limit": "oncePerTurn"
+}
+],
+"colorIdentity": [
+"B",
+"R",
+"W"
+],
+"id": "mardu_devotee",
+"manaCost": "{W}",
+"name": "Mardu Devotee",
+"oracleId": "24ee57b5-a505-4264-97ca-8b8dfb12298e",
+"power": 1,
+"subtypes": [
+"Human",
+"Scout"
+],
+"text": "When this creature enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}: Add {R}, {W}, or {B}. Activate only once each turn.",
+"toughness": 2,
+"types": [
+"Creature"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"count": 1,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+},
+{
+"costs": [
+{
+"amount": "{2}",
+"cost": "mana"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "energy_refractor",
+"manaCost": "{2}",
+"name": "Energy Refractor",
+"oracleId": "fd9dde4c-bacd-48d8-b4c9-a6a04f0b3338",
+"text": "When this artifact enters, draw a card.\n{2}: Add one mana of any color.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "B",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B"
+],
+"id": "blood_vassal",
+"manaCost": "{2}{B}",
+"name": "Blood Vassal",
+"oracleId": "f792f40d-1d37-4854-98da-e4020c6a44d4",
+"power": 2,
+"subtypes": [
+"Thrull"
+],
+"text": "Sacrifice this creature: Add {B}{B}.",
+"toughness": 2,
+"types": [
+"Creature"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"color": "U",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "R",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"R",
+"U"
+],
+"id": "morgue_toad",
+"manaCost": "{2}{B}",
+"name": "Morgue Toad",
+"oracleId": "c615540b-bf85-4e16-8ac2-9d541cba732f",
+"power": 2,
+"subtypes": [
+"Frog"
+],
+"text": "Sacrifice this creature: Add {U}{R}.",
+"toughness": 2,
+"types": [
+"Creature"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"amount": 2,
+"node": "damage",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "ancient_tomb",
+"name": "Ancient Tomb",
+"oracleId": "23467047-6dba-4498-b783-1ebc4f74b8c2",
+"text": "{T}: Add {C}{C}. This land deals 2 damage to you.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"color": "B",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"W"
+],
+"id": "desolate_mire",
+"name": "Desolate Mire",
+"oracleId": "3edf9201-265f-4cd9-b27b-8073bf1a4cf2",
+"text": "{1}, {T}: Add {W}{B}.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"B"
+],
+[
+"G"
+],
+[
+"U"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{B}{G}{U}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"count": 1,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"G",
+"U"
+],
+"id": "sultai_banner",
+"manaCost": "{3}",
+"name": "Sultai Banner",
+"oracleId": "93b139a5-2678-46a5-b8eb-45344ee3290a",
+"text": "{T}: Add {B}, {G}, or {U}.\n{B}{G}{U}, {T}, Sacrifice this artifact: Draw a card.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"activateIf": {
+"condition": "controls",
+"selector": {
+"of": "permanent",
+"subtypes": [
+"Dragon"
+]
+}
+},
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "mox_jasper",
+"manaCost": "{0}",
+"name": "Mox Jasper",
+"oracleId": "d5fca77c-377f-41b4-a9e9-e91a89d351cc",
+"supertypes": [
+"Legendary"
+],
+"text": "{T}: Add one mana of any color. Activate only if you control a Dragon.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "R",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"activateIf": {
+"condition": "controls",
+"selector": {
+"anySubtypes": [
+"Island",
+"Mountain"
+],
+"of": "permanent"
+}
+},
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "U",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R",
+"U"
+],
+"id": "riverpyre_verge",
+"name": "Riverpyre Verge",
+"oracleId": "510a6ac5-f098-4145-ac07-771b1b6f7cdf",
+"text": "{T}: Add {R}.\n{T}: Add {U}. Activate only if you control an Island or a Mountain.",
+"types": [
+"Land"
+]
+},
+{
+"colorIdentity": [
+"R"
+],
+"id": "blazing_volley",
+"manaCost": "{R}",
+"name": "Blazing Volley",
+"oracleId": "3656338d-ca08-465b-b09a-d8d8d1196eec",
+"spell": {
+"effects": [
+{
+"amount": 1,
+"node": "damage",
+"target": {
+"controller": "opponent",
+"mode": "each",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+],
+"targets": "none"
+},
+"text": "Blazing Volley deals 1 damage to each creature your opponents control.",
+"types": [
+"Sorcery"
+]
+},
+{
+"colorIdentity": [
+"W"
+],
+"costModifier": {
+"amount": {
+"mana": "{1}",
+"per": {
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+},
+"direction": "reduce"
+},
+"id": "vanquish_the_horde",
+"manaCost": "{6}{W}{W}",
+"name": "Vanquish the Horde",
+"oracleId": "a332e80a-dc51-4dc6-bc85-e114a1c6fdb8",
+"spell": {
+"effects": [
+{
+"node": "destroyAll",
+"target": {
+"mode": "each",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+],
+"targets": "none"
+},
+"text": "This spell costs {1} less to cast for each creature on the battlefield.\nDestroy all creatures.",
+"types": [
+"Sorcery"
+]
+},
+{
+"colorIdentity": [
+"R"
+],
+"id": "magmaquake",
+"manaCost": "{X}{R}{R}",
+"name": "Magmaquake",
+"oracleId": "a52037df-0be1-4c99-b9eb-b033157af203",
+"spell": {
+"effects": [
+{
+"amount": {
+"kind": "x"
+},
+"node": "damage",
+"target": {
+"anyOf": [
+{
+"notKeywords": [
+"flying"
+],
+"types": [
+"Creature"
+]
+},
+{
+"types": [
+"Planeswalker"
+]
+}
+],
+"mode": "each",
+"of": "permanent"
+}
+}
+],
+"targets": "none"
+},
+"text": "Magmaquake deals X damage to each creature without flying and each planeswalker.",
+"types": [
+"Instant"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"G",
+"R"
+],
+"id": "wild_cantor",
+"manaCost": "{R/G}",
+"name": "Wild Cantor",
+"oracleId": "24472823-d33c-4d96-add1-233116f6f4f7",
+"power": 1,
+"subtypes": [
+"Human",
+"Druid"
+],
+"text": "({R/G} can be paid with either {R} or {G}.)\nSacrifice this creature: Add one mana of any color.",
+"toughness": 1,
+"types": [
+"Creature"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"effects": [
+{
+"count": 1,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "dies",
+"source": {
+"self": true
+}
+}
+}
+],
+"id": "chromatic_star",
+"manaCost": "{1}",
+"name": "Chromatic Star",
+"oracleId": "fedbd40b-e3a5-449c-a8a3-b42e9da191a9",
+"text": "{1}, {T}, Sacrifice this artifact: Add one mana of any color.\nWhen this artifact is put into a graveyard from the battlefield, draw a card.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"colors": [
+"G",
+"W"
+],
+"name": "Citizen",
+"node": "createToken",
+"power": 1,
+"subtypes": [
+"Citizen"
+],
+"target": {
+"controller": "you",
+"of": "player"
+},
+"toughness": 1,
+"types": [
+"Creature"
+]
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+},
+{
+"costs": [
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{W}{U}{B}{R}{G}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"count": 3,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"id": "courier_s_briefcase",
+"manaCost": "{1}{G}",
+"name": "Courier's Briefcase",
+"oracleId": "00cd3bf9-0dd6-4ec0-a841-1839a71604ab",
+"subtypes": [
+"Treasure"
+],
+"text": "When this artifact enters, create a 1/1 green and white Citizen creature token.\n{T}, Sacrifice this artifact: Add one mana of any color.\n{W}{U}{B}{R}{G}, {T}, Sacrifice this artifact: Draw three cards.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"count": 1,
+"kind": "charge",
+"node": "addCounters",
+"target": {
+"self": true
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "attacks",
+"source": {
+"controller": "you",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+},
+{
+"costs": [
+{
+"cost": "removeCounters",
+"count": 1,
+"kind": "charge"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"G"
+],
+"id": "druids_repository",
+"manaCost": "{1}{G}{G}",
+"name": "Druids' Repository",
+"oracleId": "cbbc530f-e51b-423e-b219-23bb580fd834",
+"text": "Whenever a creature you control attacks, put a charge counter on this enchantment.\nRemove a charge counter from this enchantment: Add one mana of any color.",
+"types": [
+"Enchantment"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "G",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"R"
+],
+[
+"W"
+]
+],
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"G",
+"R",
+"W"
+],
+"id": "skyshroud_elf",
+"manaCost": "{1}{G}",
+"name": "Skyshroud Elf",
+"oracleId": "84a666a0-e453-4b34-815c-48dbfc9b4f4b",
+"power": 1,
+"subtypes": [
+"Elf",
+"Druid"
+],
+"text": "{T}: Add {G}.\n{1}: Add {R} or {W}.",
+"toughness": 1,
+"types": [
+"Creature"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"amount": 1,
+"node": "gainLife",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "castSpell",
+"source": {
+"controller": "you",
+"of": "spell",
+"types": [
+"Planeswalker"
+]
+}
+}
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"combinations": [
+[
+"W",
+"U"
+],
+[
+"W",
+"B"
+],
+[
+"W",
+"R"
+],
+[
+"W",
+"G"
+],
+[
+"U",
+"B"
+],
+[
+"U",
+"R"
+],
+[
+"U",
+"G"
+],
+[
+"B",
+"R"
+],
+[
+"B",
+"G"
+],
+[
+"R",
+"G"
+]
+],
+"node": "addMana",
+"spendOnly": {
+"cast": {
+"of": "spell",
+"types": [
+"Planeswalker"
+]
+}
+},
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "interplanar_beacon",
+"name": "Interplanar Beacon",
+"oracleId": "073169f2-da3a-4a93-8c01-b3fd8558d225",
+"text": "Whenever you cast a planeswalker spell, you gain 1 life.\n{T}: Add {C}.\n{1}, {T}: Add two mana of different colors. Spend this mana only to cast planeswalker spells.",
+"types": [
+"Land"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"amount": 1,
+"cost": "payLife"
+}
+],
+"effects": [
+{
+"color": "W",
+"node": "addMana",
+"orColors": [
+"U",
+"B",
+"R",
+"G"
+],
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "standing_stones",
+"manaCost": "{3}",
+"name": "Standing Stones",
+"oracleId": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
+"text": "{1}, {T}, Pay 1 life: Add one mana of any color.",
+"types": [
+"Artifact"
+]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{1}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "sacrifice",
+"selector": {
+"self": true
+}
+}
+],
+"effects": [
+{
+"count": 1,
+"node": "draw",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"id": "mind_stone",
+"manaCost": "{2}",
+"name": "Mind Stone",
+"oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
+"text": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+"types": [
+"Artifact"
+]
+},
+{
+"colorIdentity": [
+"R"
+],
+"id": "chain_reaction",
+"manaCost": "{2}{R}{R}",
+"name": "Chain Reaction",
+"oracleId": "086b2564-9114-4ba2-94fd-b490f98f38a7",
+"spell": {
+"effects": [
+{
+"amount": {
+"kind": "count",
+"of": {
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+},
+"node": "damage",
+"target": {
+"mode": "each",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+],
+"targets": "none"
+},
+"text": "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.",
+"types": [
+"Sorcery"
+]
+},
+{
+"abilities": [
+{
+"effects": [
+{
+"node": "destroy",
+"target": {
+"anyTypes": [
+"Artifact",
+"Enchantment"
+],
+"controller": "opponent",
+"mode": "each",
+"of": "permanent"
+}
+},
+{
+"amount": {
+"kind": "destroyedThisWay"
+},
+"node": "gainLife",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "triggered",
+"trigger": {
+"on": "entersBattlefield",
+"source": {
+"self": true
+}
+}
+}
+],
+"colorIdentity": [
+"W"
+],
+"id": "ori_plate_stacker",
+"manaCost": "{5}{W}{W}",
+"name": "Ori, Plate Stacker",
+"oracleId": "7fc9f7e3-5347-4ea1-9bec-9e04ed78d16a",
+"power": 3,
+"subtypes": [
+"Dwarf",
+"Bard"
+],
+"supertypes": [
+"Legendary"
+],
+"text": "When Ori enters, destroy all artifacts and enchantments your opponents control. You gain 1 life for each permanent destroyed this way.",
+"toughness": 3,
+"types": [
+"Creature"
+]
+},
+{
+"colorIdentity": [
+"B"
+],
+"id": "murder",
+"manaCost": "{1}{B}{B}",
+"name": "Murder",
+"oracleId": "938b4e2c-88d9-4637-bc00-e228920c9a78",
+"spell": {
+"effects": [
+{
+"node": "destroy",
+"target": {
+"mode": "target",
+"of": "permanent",
+"types": [
+"Creature"
+]
+}
+}
+],
+"targets": "targetCreature"
+},
+"text": "Destroy target creature.",
+"types": [
+"Instant"
+]
+},
+{
+"abilities": [
+{
+"duration": "indefinite",
+"instead": {
+"node": "enterTapped"
+},
+"kind": "replacement",
+"replaces": {
+"event": "entersBattlefield",
+"scope": "self"
+},
+"unless": {
+"atLeast": 1,
+"condition": "controls",
+"selector": {
+"of": "permanent",
+"subtypes": [
+"Mountain"
+]
+}
+}
+},
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "R",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+},
+{
+"costs": [
+{
+"amount": "{R}",
+"cost": "mana"
+},
+{
+"cost": "tap"
+},
+{
+"cost": "exert"
+}
+],
+"effects": [
+{
+"amount": 2,
+"color": "R",
+"node": "addMana",
+"rider": {
+"duration": "untilEndOfTurn",
+"grantKeyword": "haste",
+"spentOn": {
+"of": "spell",
+"types": [
+"Creature"
+]
+}
+},
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [
+"R"
+],
+"id": "arena_of_glory",
+"name": "Arena of Glory",
+"oracleId": "63dfe794-5f56-41ec-9883-5523b41cc3e0",
+"text": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)",
+"types": [
+"Land"
+]
+}
+]
+}

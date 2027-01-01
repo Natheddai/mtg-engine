@@ -404,3 +404,9 @@ Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0
 #### Roles and process <!-- budget 400 -->
 - Roles: engine builder (this repo); compiler builder (reads `contract/`); Play builder (reads `dist/engine-player-*` via
   the reviewer's relay); reviewer (reads GitHub). Process: `CLAUDE.md` "How work is done here" and `CONTRIBUTING.md`.
+
+## 2026-12-31 (0.3.89)
+- **O-87** closed (D125): three or more life-gain doublers: the spell never finished resolving (report 2026-12-31).
+- **O-88** Lifelink's life is part of the damage event (`DamageDealt`), so an effect that replaces life gain (Boon Reflection, Rhox Faithmender) doesn't apply to it. 120.3f and 120.4c: results of damage, life gained by lifelink included, are modified by the effects that replace them. Older than 0.3.88; found while testing D125, left as is because the ruling changes no effect's reach.
+- State line moved here: 0.3.85: Crucible's storage mana still isn't counted.
+- **O-88** Lifelink's life is part of the damage event (`DamageDealt`), so an effect that replaces life gain (Boon Reflection, Rhox Faithmender) doesn't apply to it. 702.15b and 119.3 make it a life gain of its own. Older than 0.3.88; found while testing D125, left as is because the ruling changes no effect's reach.

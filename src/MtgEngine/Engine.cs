@@ -864,7 +864,7 @@ public sealed partial class GameEngine
                     ? b.Add(pmv.NewObject.Id) : mlr.Batch);
                 break;
             case DrawListRemainder dlr:
-                ContinueDraws(dlr.DrawPlayer, dlr.DrawsLeft, dlr.Tail);
+                ContinueDraws(dlr.DrawPlayer, dlr.DrawsLeft, dlr.Tail, dlr.ExcludedIds, dlr.Depth);
                 break;
             case MassDestroyRemainder mdr:
                 ContinueMassDestroy(mdr.StackId, mdr.SpellObjectId);
@@ -884,12 +884,22 @@ public sealed partial class GameEngine
             case ActivationRemainder ar:
                 RunActivationSteps(ar.StackId, ar.Steps, ar.Tail, resume: true);
                 break;
-            case InsteadEmissionRemainder ier:
-                // The emission runs tail-less; the wrapped tail/remainder runs after it.
+            case BothRemainders both:
+                ContinueRemainderInner(both.First, main);
+                if (Paused()) _pendingReplacement!.SetRemainder(both.Then); // asked again inside the first: the second still waits
+                else ContinueRemainderInner(both.Then);
+                break;
+            case TailRemainder tr:
+                RunTail(tr.Tail, main);
+                break;
+            case InsteadEmissionRemainder ier when Off(InsteadChainAblation.TailLost):
                 RunEmission(ier.Emission, NoTail.Instance);
                 if (Paused()) return;
-                if (ier.After is ReplacementRemainder after) ContinueRemainderInner(after);
-                else if (!RunTail(ier.Tail, null)) return;
+                if (ier.After is ReplacementRemainder after) ContinueRemainderInner(after); else RunTail(ier.Tail, null);
+                break;
+            case InsteadEmissionRemainder ier:
+                // D125: the rest goes along as the emission's tail (as on the fast path), so it runs once, after the last question.
+                RunEmission(ier.Emission, ier.After is { } rest ? new RemainderTail(rest) : ier.Tail);
                 break;
             default: throw new InvalidOperationException($"bad remainder {rem.GetType().Name}");
         }
@@ -906,6 +916,7 @@ public sealed partial class GameEngine
         switch (tail)
         {
             case NoTail: return true;
+            case RemainderTail rt: ContinueRemainderInner(rt.After); return !Paused();
             case PlayLandTail pl:
                 if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield && AliveCheck(pl.PlayerIndex) && !(mv.FromZone == Zone.Exile && Pfe(PlayFromExileAblation.FreeLand)))
                     Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
@@ -1051,7 +1062,7 @@ public sealed partial class GameEngine
             {
                 if (Paused())
                 {
-                    _pendingReplacement!.SetRemainder(new DrawListRemainder(playerIndex, n - i - 1, tail));
+                    _pendingReplacement!.SetRemainder(Off(InsteadChainAblation.ExclusionsLost) ? new DrawListRemainder(playerIndex, n - i - 1, tail) : new DrawListRemainder(playerIndex, n - i - 1, tail, excluded, depth));
                     return;
                 }
                 continue; // fast-path skip: this draw vanished, keep drawing
@@ -1060,6 +1071,11 @@ public sealed partial class GameEngine
         }
         RunTail(tail, null);
     }
+
+    /// <summary>TEST-ONLY ablations (InsteadChainTests, D125): each brings back one of the three faults of a second 616.1 question. Never set by engine code.</summary>
+    [Flags] internal enum InsteadChainAblation { None = 0, TailLost = 1, ExclusionsLost = 2, InnerRestLost = 4 }
+    internal static InsteadChainAblation TestInsteadChainAblation { get; set; }
+    internal static bool Off(InsteadChainAblation a) => (TestInsteadChainAblation & a) != 0;
 
     /// <summary>Run a list of moves, then the tail. J (ruling a47c668, walkthrough 2026-11-27 §A3a): with a non-null
     /// <paramref name="batch"/> the list is one simultaneous event. Each move's replacements are evaluated on

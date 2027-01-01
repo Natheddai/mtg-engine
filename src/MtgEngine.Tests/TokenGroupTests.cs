@@ -249,16 +249,18 @@ public static class TokenGroupTests
         var asm = typeof(GameState).Assembly;
         static bool Number(Type t) => (Nullable.GetUnderlyingType(t) ?? t) == typeof(int) || t == typeof(Target) || t.IsGenericType && t.GetGenericArguments().Any(Number);
         foreach (var t in InvariantTests.ReachableTypes(typeof(GameState)).Where(t => t.Assembly == asm && !t.IsEnum).OrderBy(t => t.Name, StringComparer.Ordinal))
-            foreach (var p in t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Where(p => p.DeclaringType == t && Number(p.PropertyType)).OrderBy(p => p.Name, StringComparer.Ordinal))
+            foreach (var p in t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Where(p => p.DeclaringType == t && (Number(p.PropertyType) || t == typeof(AttackerDecl) && p.PropertyType == typeof(bool))).OrderBy(p => p.Name, StringComparer.Ordinal))
                 yield return $"{t.Name}.{p.Name}";
     }
-    /// <summary>Every member of the state's records that holds an object id, and what it does to the token it names.</summary>
+    /// <summary>Every member of the state's records that holds an object id, and what it does to the token it names; and the yes/no facts of an attacker, which the walk reads too.</summary>
     private static readonly Dictionary<string, string> Ids = new(StringComparer.Ordinal)
     {
         ["ActivationUse.ObjectId"] = "alone (602.5b)",
         ["AttachmentInfo.Id"] = "what a departed permanent had on it",
         ["AttackerDecl.AttackerId"] = "its place in combat",
         ["AttackerDecl.PlaneswalkerId"] = "alone: the planeswalker attacked",
+        ["AttackerDecl.RemovedFromCombat"] = "its place in combat (506.4)",
+        ["AttackerDecl.WasBlocked"] = "its place in combat (509.1h)",
         ["BlockAllRequirement.AttackerId"] = "alone",
         ["BlockAssignment.AttackerId"] = "alone",
         ["BlockAssignment.BlockerId"] = "alone",

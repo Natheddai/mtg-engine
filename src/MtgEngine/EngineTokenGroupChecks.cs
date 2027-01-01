@@ -20,6 +20,7 @@ public sealed partial class GameEngine
         All("triggers", EffectHooks.EffectiveTriggers(o, s, Cards).Select(t => (object)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(t)));
         All("granted", EffectHooks.GrantedAbilitiesOf(o, s, Cards).Select(g => (object)$"{g.SourceDefId}#{g.Index}")); Say("no abilities", EffectHooks.AbilitiesRemoved(o, s, Cards));
         Say("cost changes", Costs.TestChangesOf(o, s, Cards)); All("rule statics", EffectHooks.EffectiveRuleStatics(o, s, Cards).Select(r => r.Node)); All("mana", ManaAbilitiesOf(o));
+        All("mana facts", ManaSourceOf(new TokenGroup(o, null), true, true)?.Ways.Select(w => (object)$"{w.Mask} {w.Amount} {w.Usable} {w.Cost} {w.Life} {w.Times} {w.Unsure} {w.Restricted}") ?? Array.Empty<object>()); // 0.3.89 (D124)
         Say("legendary", EffectHooks.TryEffectiveDef(o, s, Cards, out var def) ? $"{def!.Name} {def.IsLegendary}" : "?"); Say("storied", PrintsStoried(o)); Say("sick", IsSummoningSick(o));
         Say("loyalty", IsPlaneswalker(o) ? Planeswalkers.LoyaltyOf(o) : null); Say("goaded", o.GoadedBy); Say("deals first", DealsThisStep(o, true)); Say("deals", DealsThisStep(o, false));
         bool may = CanAttackAtAll(o, s.ActivePlayer); Say("may attack", may); Say("fewest blockers", MinimumBlockers(o));
@@ -27,7 +28,7 @@ public sealed partial class GameEngine
         if (s.Combat is { } c)
         {
             if (TokenGroups.AttackerIn(c, id) is { } a && c.InCombat(a)) All("may be blocked by", blockers.Select(b => (object)(b != id && s.Objects.TryGetValue(b, out var bo) && CanBlock(bo, o, a.DefenderPlayerIndex) == null)));
-            All("may block", c.Attackers.Take(40).Select(x => (object)(x.AttackerId != id && s.Objects.TryGetValue(x.AttackerId, out var ao) && CanBlock(o, ao, ctl) == null)));
+            All("may block", c.Attackers.Where(x => s.Objects.TryGetValue(x.AttackerId, out var ao) && Ctl(ao) != ctl).Take(40).Select(x => (object)(CanBlock(o, s.Objects[x.AttackerId], ctl) == null))); // an attacker of its own side is no question (509.1a)
         }
         All("abilities", AbilitiesOffered(ctl, new[] { id }).Select(x => (object)$"{x.Action with { CardObjectId = 0 }} {x.NeedsMana}"));
         Say("candidate", Amounts.FullCandidate(o, s, Cards).View with { Types = null!, Subtypes = null, Supertypes = null, Colors = null, Attached = null });

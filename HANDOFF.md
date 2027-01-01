@@ -4,14 +4,14 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.88, `PlayerApi` 1.37.0, `dist/` at 0.3.88. Last decision: D123.
+- Engine 0.3.89, `PlayerApi` 1.38.0, `dist/` at 0.3.89. Last decision: D125.
 - DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
 - Random-game pool: next free seeds % 64 == 62; a slice adds its files' prefix to `ShapeFilePrefixes`.
 - 0.3.84 asks `SearchLibraryRequest` even with nothing eligible; Play has not been run against it.
-- 0.3.85: Crucible's storage mana still isn't counted.
 - 0.3.86: new sums and products go through `Numbers`.
+- 0.3.89 (§4zg): a new mana cost goes in `WayOf`.
 - 0.3.88: equal tokens share answers (`TokenGroups`, I25). A new field on `GameObject` or loop over permanents: I25 first.
 - 0.3.87 (§4zf of `docs/PLAYER_API.md`): trigger lines, `NoTargets`, `PublicChoices`, `ChosenEffects`. A new public kind of choice
   goes in `ChoiceOf`. Play's next re-pin needs no new answer; its rows on "you may" texts no longer match.
@@ -23,7 +23,7 @@ Walkthrough and go-ahead before code:
 - **O-14** damage-emitting edge. **O-15** counter-amount modifiers. **O-17** self-entry order after a redirect.
 - **O-18** clone `plusCounters` arrive after entry (122.6).
 - **O-2** old damage-assignment order (510.1c-d). **O-7** layer 2/4 recheck after 613.8a. **O-34** 704.5h kept until cleanup.
-- **O-87** three or more life-gain doublers: the spell never finishes resolving (report 2026-12-31).
+- **O-88** life from lifelink is part of the damage event, so life-gain replacements don't see it (119.10, 120.4c).
 Gaps and limits:
 - **O-21** search another player's library. **O-27** computed amounts left. **O-28** multi-block and graveyard triggers.
 - **O-29** `sacrifice` effects. **O-30** two triggered targets. **O-32** dice. **O-33** shared static condition gate.

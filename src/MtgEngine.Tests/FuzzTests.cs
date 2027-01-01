@@ -1014,6 +1014,7 @@ public static partial class FuzzTests
                 RandomDecision(eng, pend, rng, seed, seen);
                 if (steps % 200 == 0) ValidateState(eng);
                 PlayerFactsHold(eng);
+                if (steps % 10 == 0 && eng.Pending is PriorityActionRequest asked) ManaViewTests.FactsHold(eng, asked); // D124
             }
             ValidateState(eng);
             if (reach != null) foreach (var e in eng.Log) if (e is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield or Zone.Stack } zm && zm.NewObject.DefinitionId.StartsWith(ShapePrefix, StringComparison.Ordinal))
