@@ -42,6 +42,8 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
+/// <summary>D132 (701.6a): a list's countered spell has left its place on the stack for another zone; it leaves the stack, and the list goes on.</summary>
+internal sealed record CounteredTail(int StackId, ReplacementTail Then) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
 /// <summary>Ability damage to a fixed player set from a gone source (LKI keywords), one player per step.</summary>
 internal sealed record DamagePlayersTail(int SourceId, int Controller, int Amount, int Cause, LastKnownInfo Lki, ImmutableArray<int> Players, ReplacementTail Next) : ReplacementTail;
@@ -665,6 +667,8 @@ public sealed partial class GameEngine
             run = run with { Target = new Target(TargetType.Permanent, src) }; e = e with { TargetsRequired = 1 };
         }
         var tgt = e.TargetsRequired > 0 ? run.Target : null;
+        if (ComposedEffects.TestChecksAgain && tgt is { Type: TargetType.Permanent } && e.TargetQuality is { } again // TEST-ONLY ablation (608.2b)
+            && !(State.Objects.TryGetValue(tgt.Id, out var ao) && Selectors.Matches(EffectHooks.ParseSelectorCached(again), Amounts.FullCandidate(ao, State, Cards), new SelectorContext(src, ctl)))) return RunTail(next, null);
         // 608.2h: a source that left keeps its last-known information (used for damage keywords).
         var lki = State.Objects.TryGetValue(src, out var so) && so.Zone is Zone.Battlefield or Zone.Hand ? null : run.SourceLki;
         // §B4a (ruling 8e30398 C1; INT-11): the rest of an ability's list can run after its controller left. Effects for that
@@ -749,6 +753,16 @@ public sealed partial class GameEngine
                     int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value, AddedToRoll(run, e), run.DefId, run.SourceId);
                     return RunTail(AfterRoll(run, e, rseq, next), null); // 0.3.51 (v0.35, D86): "the result" and a results table
                 }
+            case CardEffect.CounterTargetSpell: // D132 (701.6a): in a list; a spell that can't be countered stays, and the rest of the list happens
+                {
+                    var item = State.Stack.FirstOrDefault(it => it.StackId == tgt?.Id && it.Kind == StackItemKind.Spell);
+                    if (item == null || SpellCantBeCountered(item)) return RunTail(next, null);
+                    MoveSpellToGraveyardOrCeasePausable(item.SourceObjectId, run.StackId, "countered", new CounteredTail(item.StackId, next));
+                    return !Paused();
+                }
+            case CardEffect.UntapTarget when e.Word == "triggerObject": // D132: "untap it"
+                if (run.TriggerObject is int uo && State.Objects.TryGetValue(uo, out var uto) && uto.Zone == Zone.Battlefield && uto.Tapped) Append(new ObjectTappedEvent(0, uo, false));
+                return RunTail(next, null);
             case CardEffect.UntapTarget: // D127 (701.26b)
                 if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var ut) && ut.Zone == Zone.Battlefield && ut.Tapped) Append(new ObjectTappedEvent(0, tgt.Id, false));
                 return RunTail(next, null);

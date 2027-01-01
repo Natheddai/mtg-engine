@@ -145,14 +145,14 @@ public static class CheckCard
                 detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
             }
             else if (def.IsCreature) detail = SmokeCreature(db, def, expectRaw);
-            else if (def.IsSpell) detail = CheckDescribed.Spell(def) && expectRaw == null ? "smoke scenario completed (its stage below); state valid" : SmokeSpell(db, def, expectRaw); // D127
+            else if (def.IsSpell) detail = (CheckDescribed.Spell(def) || CheckComposed.Spell(def)) && expectRaw == null ? "smoke scenario completed (its stage below); state valid" : SmokeSpell(db, def, expectRaw); // D127
             else if (def.IsArtifact || def.IsEnchantment || def.IsPlaneswalker) // D107: a planeswalker uses every loyalty ability, one a turn
             {
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckStatTarget.Run(db, def) + CheckDescribed.Run(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckStatTarget.Run(db, def) + CheckDescribed.Run(db, def) + CheckComposed.Run(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def) + CheckCastWays.Run(db, def)); // D97, D99, D100
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
@@ -550,14 +550,15 @@ public static class CheckCard
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
-        if (acts.Count == 0 || CheckStatTarget.Applies(acts[0]) || !def.IsPlaneswalker && CheckDescribed.Applies(acts[0])) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me); // 0.3.90: that ability has a stage of its own
+        if (acts.Count == 0 || CheckStatTarget.Applies(acts[0]) || !def.IsPlaneswalker && (CheckDescribed.Applies(acts[0]) || CheckComposed.Applies(acts[0]))) return "smoke scenario completed (cast); state valid" + entry + SmokeChapters(eng, def, me); // 0.3.90: that ability has a stage of its own
         var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.
         bool creatureTarget = !equip && (def.IsPlaneswalker ? acts : acts.Take(1)).Any(a => a.TargetsRequired > 0 && a.Primary.TargetType is "creature" or "any");
         int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
+        if (acts[0].Costs.SacrificeSelector?.Contains("\"Creature\"", StringComparison.Ordinal) == true) TestHelpers.SetupCreature(eng, 0, helper); // 118.3: something to sacrifice for its cost
         if (acts[0].Zone == "hand") return "smoke scenario completed (cast); state valid" + entry + SmokeFromHand(db, def, acts[0]); // 0.3.91: Steel Wrecking Ball
-        var order = equip ? equips : def.IsPlaneswalker ? acts.Where(a => !CheckDescribed.Applies(a)).Select(a => a.Index).ToList() : new List<int> { 0 };
+        var order = equip ? equips : def.IsPlaneswalker ? acts.Where(a => !CheckDescribed.Applies(a) && !CheckComposed.Applies(a)).Select(a => a.Index).ToList() : new List<int> { 0 };
         var metGates = new HashSet<int>();
         foreach (var g in gates.Where(x => order.Contains(x.a.Index)))
         {
@@ -900,7 +901,7 @@ public static class CheckCard
     /// then CheckDescribed's to try, so a card that stage doesn't try counts none.</summary>
     private static int Untargeted(GameEngine eng, CardDefinition def)
     {
-        if (!CheckDescribed.Uses(def).Any(u => u.Place == "triggered")) return 0;
+        if (!CheckDescribed.Uses(def).Any(u => u.Place == "triggered") && !CheckComposed.Uses(def).Any(u => u.Place == "triggered")) return 0;
         var mine = eng.Log.OfType<TriggerQueuedEvent>().Where(q => q.Trigger.DefinitionId == def.Id).Select(q => q.Trigger.TriggerId).ToHashSet();
         return eng.Log.OfType<TriggerDroppedEvent>().Count(d => mine.Contains(d.TriggerId) && d.Reason.StartsWith("no legal target", StringComparison.Ordinal));
     }
@@ -2224,8 +2225,8 @@ public static class CheckCard
         // No P/T statics at all (e.g. after retirement/gate-close): baseline P/T.
         if (!statics.Any(s => s.Node is "pump" or "modifyPT" or "definePT" or "setPT"))
         {
-            if (EffectHooks.FullPower(bo, eng.State, db) != (bdef.Power ?? 0)
-                || EffectHooks.FullToughness(bo, eng.State, db) != (bdef.Toughness ?? 0))
+            if (EffectHooks.FullPower(bo, eng.State, db) != (bdef.Power ?? 0) + bo.PlusOneCounters // the card's own trigger may have put a counter on it
+                || EffectHooks.FullToughness(bo, eng.State, db) != (bdef.Toughness ?? 0) + bo.PlusOneCounters)
                 throw new Exception($"{phase}: buddy P/T not back at baseline");
         }
         // Spot checks per node kind.

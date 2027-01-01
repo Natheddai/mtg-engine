@@ -18,14 +18,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.95"; // what each version brought: src/CHANGELOG.md and its reports
+    public const string Current = "0.3.96"; // what each version brought: src/CHANGELOG.md and its reports
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 50; // what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
+    public const int SupportedMinor = 51; // 0.3.96: v0.51 = v0.50 as 0.3.91 to 0.3.95 shipped it (frozen) + D132 and the supertype Snow (Batch19Since). what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -33,7 +33,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50", "0.51" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -364,6 +364,9 @@ public static class DslVocabulary
     public const string CastForManaValue = "castForManaValue";
     public const string Batch13Since = "0.45";          // 0.3.69: mana in any combination of colours (D102), {X} payments, Equipment for some creatures, counted entry counters (D103); token copies (D104)
     public const string Batch14Since = "0.46";          // 0.3.71: goad, "isn't blocked", "assigns no combat damage", "when you do" after a token (D105); 0.3.72: changeling, riot, cantBeCountered, Sensei Golden-Tail (D106)
+    public const string Batch19Since = "0.51";          // 0.3.96: two or three effects that each work alone (D132); the supertype Snow (205.4g)
+    /// <summary>205.4a, 205.4g: supertypes a card may have and no selector asks for, by the MINOR they came with (manifest `v06.cardSupertypesSince`).</summary>
+    public static readonly SortedDictionary<string, string> CardSupertypesSince = new(StringComparer.Ordinal) { ["Snow"] = Batch19Since };
     public const string Batch18Since = "0.50";          // 0.3.91: one effect on any permanent a card can describe (D127)
     public const string Batch17Since = "0.49";          // 0.3.80: "attacks each combat if able", a roll of every player that bars attacks (D117); 0.3.81: Sagas (D118); 0.3.82: prepare spells (D119)
     public const string Batch16Since = "0.48";          // 0.3.79: copies of anything on the stack, new targets, a number added to a roll (D116)
@@ -1023,10 +1026,11 @@ public static partial class DslLoader
         bool isSpellCard = types.Any(t => DslVocabulary.AloneCardTypes.Contains(t, StringComparer.OrdinalIgnoreCase));
 
         var supertypes = StrList(c, "supertypes");
-        bool legendary = false, basic = false;
+        bool legendary = false, basic = false, snow = false;
         foreach (var s in supertypes)
         {
-            if (!DslVocabulary.Supertypes.Contains(s, StringComparer.OrdinalIgnoreCase))
+            if (v06Words && DslVocabulary.CardSupertypesSince.TryGetValue(s, out var sups) && dslMinor >= DslVocabulary.MinorOf(sups)) snow = true; // 205.4g
+            else if (!DslVocabulary.Supertypes.Contains(s, StringComparer.OrdinalIgnoreCase))
                 bad ??= $"supertype '{s}' not implemented in Phase 2";
             else if (s.Equals("Legendary", StringComparison.OrdinalIgnoreCase)) legendary = true;
             else basic = true;
@@ -1243,6 +1247,14 @@ public static partial class DslLoader
                     || (eEl.GetArrayLength() != DslVocabulary.EffectsFor("spell") && !(v06Words && dslMinor >= DslVocabulary.Batch5bMinor
                         && eEl.GetArrayLength() >= 2 && eEl.GetArrayLength() <= DslVocabulary.EffectListMaxAt(dslMinor)))) // 0.3.51: lists of 3 from v0.35
                     bad = "spell needs exactly 1 effect in Phase 2";
+                else if (v06Words && ComposedEffects.Marked(eEl))
+                { // D132 (608.2c, 601.2c): effects that each work alone, about one target chosen once
+                    spellList = ComposedEffects.Lower(eEl, id, oracleId, extra, out string? cwhy);
+                    if (spellList is not { } cl) bad = cwhy;
+                    else if (ComposedEffects.TargetOf(eEl, cl) is not { } ct) { effect = CardEffect.EffectList; targetsRequired = 0; targetType = ""; }
+                    else if (ct.Effect.TargetType == ComposedEffects.Permanent) { effect = CardEffect.EffectList; targetsRequired = 1; targetType = "permanent"; spellTargetWord = "targetPermanent"; describedTarget = ct.Said; }
+                    else { effect = ct.Effect.TargetType == ComposedEffects.Any ? CardEffect.DamageAny : ct.Effect.Effect; targetsRequired = 1; targetType = ct.Effect.TargetType; } // a player, any target or a spell: chosen as for that effect alone
+                }
                 else if (v06Words && DescribedTargets.MarkedList(eEl))
                 { // D127 (115.1, 601.2c): any permanent, as its one effect's target describes it
                     spellList = DescribedTargets.Lower(eEl[0], out string? dwhy);
@@ -1404,7 +1416,7 @@ public static partial class DslLoader
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, FreeWithCommander: freeCmd, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
             SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector, SpellEffects: spellList,
-            RuleStatics: ruleStatics) { PrepareId = prepareId, SneakCost = bad == null ? sneak : null, SpellDiscardCount = spellDiscard, Loyalty = bad == null && isPlaneswalker ? IntProp(c, Planeswalkers.Field) : null, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget ?? describedTarget, EnchantSelector = enchant,
+            RuleStatics: ruleStatics) { IsSnow = snow, PrepareId = prepareId, SneakCost = bad == null ? sneak : null, SpellDiscardCount = spellDiscard, Loyalty = bad == null && isPlaneswalker ? IntProp(c, Planeswalkers.Field) : null, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget ?? describedTarget, EnchantSelector = enchant,
                 AttachOnlyTo = v06Words && dslMinor >= DslVocabulary.MinorOf(EquipmentRules.Since) && c.TryGetProperty(EquipmentRules.Field, out var aoEl) ? aoEl.GetRawText() : null }; // D103
     }
 
@@ -1775,6 +1787,7 @@ public static partial class DslLoader
                 if (p.Name == "expect") continue;
                 if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
                 if (p.Name == "target" && DescribedTargets.Marked(el)) continue; // D127: judged by its table
+                if (p.Name is "target" or "to" or "attachment" && el.TryGetProperty(ComposedEffects.Mark, out _)) continue; // D132: judged by its table and alone
                 if (p.Name == "target" && E8bLists.IsPutBack(el)) continue; // E8b: judged whole
                 if (p.Name == "effects" && (V06Tables.IsCounterThenExileShape(p.Value) || AbilityShapes.Any(p.Value, mode: true))) continue; // E9b, E10: judged whole
                 if (p.Name == "rider") continue; // D97: checked whole (manifest addMana, riderEffects)
@@ -2129,11 +2142,13 @@ public static partial class DslLoader
         }
         if (k.PayLife < 0 || k.RemoveP1P1 < 0 || k.DiscardCount < 0) { why = "negative cost amount"; return null; }
         int maxEff = DslVocabulary.EffectsFor("activated");
-        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() < 1 || ef.GetArrayLength() > maxEff && !(v06Words && AbilityShapes.Of("activated", ef) != null)) // D106: a listed shape may be longer
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() < 1 || ef.GetArrayLength() > maxEff && !(v06Words && (ComposedEffects.Marked(ef) || AbilityShapes.Of("activated", ef) != null))) // D106: a listed shape may be longer
         { why = $"activated ability needs 1 to {maxEff} effects"; return null; }
         var effs = new List<AbilityEffect>();
         var whole = v06Words ? AbilityShapes.Of("activated", ef) : null; // E10: judged and lowered whole
-        if (whole != null) effs.AddRange(AbilityShapes.Lower(whole, ef));
+        bool composed = v06Words && ComposedEffects.Marked(ef); // D132
+        if (composed) { if (ComposedEffects.Lower(ef, cardId, oracleId, extra, out why) is not { } cl) return null; effs.AddRange(cl); }
+        else if (whole != null) effs.AddRange(AbilityShapes.Lower(whole, ef));
         else foreach (var e in ef.EnumerateArray())
         {
             var ae = TryAbilityEffect(e, cardId, oracleId, extra, out string? ewhy, v06Words);
@@ -2144,7 +2159,7 @@ public static partial class DslLoader
             ae = ae with { Optional = EffectFlag(e, "optional"), IfYouDid = EffectFlag(e, "ifYouDid"), IfYouDidNot = EffectFlag(e, "ifYouDidNot") }; // 0.3.29 (v0.22): "you may", "if you do"
             effs.Add(ae);
         }
-        if (whole?.SharesTarget != true && effs.Count(x => x.TargetsRequired > 0) > DslVocabulary.ActivatedMaxTargetedEffects) // D106: its effects are about one target
+        if (whole?.SharesTarget != true && !composed && effs.Count(x => x.TargetsRequired > 0) > DslVocabulary.ActivatedMaxTargetedEffects) // D106: its effects are about one target
         { why = $"an activated ability with more than {DslVocabulary.ActivatedMaxTargetedEffects} targeted effect not implemented"; return null; }
         string Str(string f, string dflt) => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : dflt;
         string timing = Str("timing", "instant"), zone = Str("zone", "battlefield");
@@ -2322,7 +2337,16 @@ public static partial class DslLoader
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
         TriggerDef? td0;
-        if (v06Words && DescribedTargets.MarkedList(ef))
+        if (v06Words && ComposedEffects.Marked(ef))
+        {
+            // D132 (603.3d, 608.2c): effects that each work alone, about one chosen target, run by the one effect runner.
+            if (ComposedEffects.Lower(ef, cardId, oracleId, extra, out why) is not { } cl) return null;
+            bool of = ListUsesTriggerObject(cl);
+            if (of && watch == null) { why = "an effect on the trigger object needs a watcher"; return null; }
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                TargetSpec: ComposedEffects.TargetOf(ef, cl)?.Said, Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, of ? "triggerObject" : "", List: cl));
+        }
+        else if (v06Words && DescribedTargets.MarkedList(ef))
         {
             // D127 (603.3d): one effect on a described target, or on this permanent: a list of one, run by the one effect runner.
             if (DescribedTargets.Lower(ef[0], out why) is not { } said) return null;
@@ -2507,7 +2531,7 @@ public static partial class DslLoader
         // 0.3.36: a trigger object exists only for a watcher (of a permanent event) or a partnered block trigger. 0.3.37: any watcher
         // event but castSpell (its object is a spell); also for a damage `source`.
         if ((td0?.Pump?.Word == "triggerObject" || td0?.Pump?.DamageSource == "triggerObject")
-            && !(partner != null || (watch != null && ev == TriggerEvent.Attacks) || (watch != null && AbilityShapes.Of("triggered", ef) != null)
+            && !(partner != null || ComposedEffects.Marked(ef) || (watch != null && ev == TriggerEvent.Attacks) || (watch != null && AbilityShapes.Of("triggered", ef) != null)
                  || (watch != null && ev == TriggerEvent.Dies && td0.Pump.List is { Length: 1 } dl && dl[0].Effect == CardEffect.MoveZoneTo) // E8a row 4
                  || (watch != null && ev is not (TriggerEvent.CastSpell or TriggerEvent.LeavesGraveyard) && IsB2TriggerObjectEffect(td0.Pump))))
         { why = "an effect on the trigger object needs a watcher of 'attacks' or a 'partner'"; return null; }
@@ -3116,7 +3140,7 @@ public static partial class DslLoader
         && (body || e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "createToken")
         && e.TryGetProperty("types", out var t) && t.ValueKind == JsonValueKind.Array && t.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString()!.Trim() == "Artifact");
 
-    private static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
+    internal static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
         List<CardDefinition> extra, out string? tokenId, out string? why)
     {
         tokenId = null; why = null;

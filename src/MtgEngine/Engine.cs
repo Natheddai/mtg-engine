@@ -936,6 +936,9 @@ public sealed partial class GameEngine
                 if (ct.Then is { } made && !Cfa(CastFreeAblation.PriorityAfter)) return RunTail(AfterFreeCast(made, true), null); // D100 (608.2g, 117.3c): nobody gets priority here
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
+            case CounteredTail ct: // D132
+                if (StackHas(ct.StackId)) Append(new SpellResolvedEvent(0, ct.StackId, SpellOutcome.Counter, null, null));
+                return RunTail(ct.Then, null);
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
                 return RunTail(rs with { SpellObjectIdToMove = null, MoveCauseStack = null }, main); // §B4b: the card left the game (800.4a)
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue:
