@@ -13,8 +13,8 @@ internal sealed record SpellPartsTail(ImmutableArray<AbilityRun> Rest, Replaceme
 public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (ModesTests): a copy forgets the choices; only the first chosen mode is run; the targets of every mode are judged
-    /// by the first mode's rule; the gift is given after the other effects; the protected group is locked as the spell resolves.</summary>
-    [Flags] internal enum ModesAblation { None = 0, CopyForgets = 1, FirstModeOnly = 2, OneRuleForAll = 4, GiftLast = 8, LockedShield = 16, BlockersLocked = 32 }
+    /// by the first mode's rule; the gift is given after the other effects; the protected group is locked as the spell resolves; one lost target stops the whole spell.</summary>
+    [Flags] internal enum ModesAblation { None = 0, CopyForgets = 1, FirstModeOnly = 2, OneRuleForAll = 4, GiftLast = 8, LockedShield = 16, BlockersLocked = 32, OneGoneStopsAll = 64 }
     internal ModesAblation TestModesAblation { get; set; }
 
     /// <summary>One chosen mode (or the whole of a spell without modes): the definition its targets and effects are read from, and its targets.</summary>
@@ -174,7 +174,8 @@ public sealed partial class GameEngine
         var parts = PartsOf(def, top.Targets, top.Choices);
         var rule = (TestModesAblation & ModesAblation.OneRuleForAll) != 0 ? parts[0].View : null; // TEST-ONLY
         var legal = parts.Select(p => p.Targets.Where(t => IsTargetLegal(t, rule ?? p.View, top.ControllerIndex)).ToImmutableArray()).ToList();
-        if (parts.Any(p => !p.Targets.IsEmpty) && legal.All(l => l.IsEmpty)) { FizzleSpell(top); return; }
+        if (parts.Any(p => !p.Targets.IsEmpty) && legal.All(l => l.IsEmpty)
+            || (TestModesAblation & ModesAblation.OneGoneStopsAll) != 0 && parts.Where((p, i) => !p.Targets.IsEmpty && legal[i].IsEmpty).Any()) { FizzleSpell(top); return; } // the second line: TEST-ONLY
         if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
         var runs = ImmutableArray.CreateBuilder<AbilityRun>();
         for (int i = 0; i < parts.Length; i++)

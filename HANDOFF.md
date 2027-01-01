@@ -4,11 +4,11 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.97, `PlayerApi` 1.44.0, `dist/` at 0.3.97. Last decision: D133.
-- DSL v0.52 is open until the compiler pins it; v0.51 is frozen. PR 78 is repaired.
-- **Groups, proliferate, scry are built** (D133), 227 cards; the ruling's last part (modes, 56 cards) isn't. Next: `REVIEWER_STATUS.md`.
+- Engine 0.3.98, `PlayerApi` 1.44.0, `dist/` at 0.3.98. Last decision: D134.
+- DSL v0.53 is open until the compiler pins it; v0.52 is frozen.
+- **Modes are built** (D134), 79 cards; left of their ruling: the five small shapes (46) and a chosen player (98). Next: `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
-- Random games: next free seeds % 64 == 4, 6 or 22; add a slice's file prefix to `ShapeFilePrefixes`.
+- Random games: next free seeds % 64 == 4 or 6; add a slice's file prefix to `ShapeFilePrefixes`.
 - A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
 - An effect on a described permanent is a row in `DescribedTargets.cs` (D127), on a group in `DescribedGroups.cs` (D133), in lists in `ComposedEffects.cs` (D132).
 - 0.3.90: a new request kind also goes in `LoopAnswers`.
@@ -38,3 +38,4 @@ Gaps and limits:
 - **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast).
 - **O-92** stack preview: the limits in D131 (what it doesn't tell; damage from different sources).
 - **O-93** composed effects: the limits in D132. **O-94** described groups: the limits in D133.
+- **O-95** modes: the limits in D134 (spells only).

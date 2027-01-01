@@ -46,6 +46,9 @@ public sealed record CastChoices(
 internal static class ModesShape
 {
     internal const string Since = DslVocabulary.Batch11Since;
+    /// <summary>D134: from this version on a mode takes what a spell takes: one effect on a described permanent or group (D127, D133), and two or three effects that each work alone (D132). Asked last, so a mode of an older file keeps its shape (I13).</summary>
+    internal const string EffectsSince = DslVocabulary.Batch21Since;
+    internal static readonly string[] EffectKinds = { "spell" }; // not a modal activated ability, nor another ability of a card with a modal spell
     internal static readonly string[] Fields = { "least", "list", "most", "mostIf" }, SpellModeFields = { "effects", "name", "targets" }, AbilityModeFields = { "effects", "name" }, Beside = { "additionalCosts", "gift", "modes" };
     /// <summary>Modal wordings refused by name: the field that would say them, and what it is.</summary>
     internal static readonly SortedDictionary<string, string> Refused = new(StringComparer.Ordinal)
@@ -147,6 +150,6 @@ internal static class ModesShape
     internal static object Manifest => new Dictionary<string, object>
     {
         ["since"] = Since, ["kinds"] = new[] { "activated", "spell" }, ["fields"] = Fields, ["spellModeFields"] = SpellModeFields, ["activatedModeFields"] = AbilityModeFields, ["besideSpellModes"] = Beside,
-        ["activatedLeastMost"] = 1, ["mostIfConditions"] = new[] { "controlsCommander" }, ["perCard"] = 1, ["refused"] = Refused, ["gifts"] = new[] { "card" }, ["giftCondition"] = GiftPromised,
+        ["activatedLeastMost"] = 1, ["mostIfConditions"] = new[] { "controlsCommander" }, ["perCard"] = 1, ["refused"] = Refused, ["gifts"] = new[] { "card" }, ["giftCondition"] = GiftPromised, ["effectsSince"] = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["composedEffects"] = EffectsSince, ["describedGroups"] = EffectsSince, ["describedTargets"] = EffectsSince }, ["effectsKinds"] = EffectKinds,
     };
 }
