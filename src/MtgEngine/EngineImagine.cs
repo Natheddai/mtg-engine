@@ -37,6 +37,9 @@ public sealed class ImaginedGame
     public bool IsOver => _engine.State.IsGameOver;
     /// <summary>The seat that won; null while it goes on and after a draw.</summary>
     public int? Winner => _engine.State.Winner;
+    /// <summary>A second game that stands where this one does, at any question, in the middle of a cast too. The two go on apart: the same answers bring the same in both (chance too), and nothing
+    /// done in one shows in the other.</summary>
+    public ImaginedGame Copy() => new(_engine.CopyImagined());
 }
 
 public sealed partial class GameEngine
@@ -62,6 +65,45 @@ public sealed partial class GameEngine
         "_mustAct" => "copied", // (733.2c) as the question says it
         _ => kv.Value,
     }, StringComparer.Ordinal);
+
+    // ------------------------------------------------------------------ the copy
+    /// <summary>TEST-ONLY ablations (each shown failing in ImagineCopyTests): something that changes in place is shared by the two copies. Never set by engine code.</summary>
+    [Flags] internal enum CopyAblation { None = 0, Log = 1, Slot = 2, Departed = 4, Group = 8 }
+    internal static CopyAblation TestCopyAblation { get; set; }
+    private static bool Shares(CopyAblation a) => (TestCopyAblation & a) != 0;
+
+    /// <summary>Every instance field of GameEngine, by name, and what <see cref="CopyImagined"/> does with it (a test lists the fields by reflection and fails on one that isn't here; another looks through
+    /// everything a shared field can hold for something that changes in place). shared: the same value or the same reference to something that never changes; cloned: it changes in place, so the copy has its
+    /// own, lists too; fresh: kept answers, worked out again when asked; never: empty in every imagined game (no loops are proposed there, no marks kept); test: a TEST-ONLY seam, as the original has it.</summary>
+    internal static IReadOnlyDictionary<string, string> CopiedFieldTable => new Dictionary<string, string[]>
+    {
+        ["shared"] = new[] { "<State>k__BackingField", "<Cards>k__BackingField", "<Pending>k__BackingField", "_imagined", "_seq", "_nextRequestId", "_damageDealtFor", "_preMove", "_sbaClean", "_mustAct",
+            "_cast", "_castMove", "_castReversed", "_paying", "_pendingCopyChoice", "_decisionNote", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted", "_search", "_triggerTargets",
+            "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad", "_groupAsk", "_effectChoice", "_asIfUnprotected" },
+        ["cloned"] = new[] { "_log", "_pendingReplacement", "_sbaBatch", "_group", "_carriedDamage" },
+        ["fresh"] = new[] { "_known", "_noTargets", "_boardMana" },
+        ["never"] = new[] { "_preview", "_loop", "_marks", "_driving", "_answering" },
+        ["test"] = SandboxFieldTable.Where(kv => kv.Value == "test").Select(kv => kv.Key).ToArray(),
+    }.SelectMany(kv => kv.Value.Select(f => (f, kv.Key))).ToDictionary(x => x.f, x => x.Key, StringComparer.Ordinal);
+
+    /// <summary>D129: an imagined game's twin, by <see cref="CopiedFieldTable"/>. It only reads this engine.</summary>
+    internal GameEngine CopyImagined()
+    {
+        if (_imagined == null) throw new InvalidOperationException("Only an imagined game is copied.");
+        var c = (GameEngine)MemberwiseClone();
+        if (!Shares(CopyAblation.Log)) { c._log = new List<GameEvent>(_log.Count + 256); c._log.AddRange(_log); } // with room to go on
+        if (_pendingReplacement != null && !Shares(CopyAblation.Slot)) c._pendingReplacement = new PendingReplacementSlot(_pendingReplacement.Resume);
+        if (_sbaBatch != null && !Shares(CopyAblation.Departed)) { c._sbaBatch = new SbaBatch { S0 = _sbaBatch.S0, Members = _sbaBatch.Members }; c._sbaBatch.Departed.AddRange(_sbaBatch.Departed); }
+        if (_group is { } g && !Shares(CopyAblation.Group))
+        {
+            c._group = new TriggerGroup { Kind = g.Kind, S0 = g.S0, LookBack = g.LookBack, DealingId = g.DealingId };
+            c._group.Moves.AddRange(g.Moves); c._group.Created.AddRange(g.Created); c._group.Damage.AddRange(g.Damage); c._group.Queued.AddRange(g.Queued);
+        }
+        if (_carriedDamage != null) c._carriedDamage = new List<DamageDealtEvent>(_carriedDamage);
+        c._known = null; c._noTargets = null; c._boardMana = null;
+        c._marks = new List<LoopMark>();
+        return c;
+    }
 
     private string? ImagineNotAllowed(int seat)
     {

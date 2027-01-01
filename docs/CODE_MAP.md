@@ -108,7 +108,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 
 ## cost loyalty
 - load: Dsl.cs: ActivatedCostKinds 205; DslV06Tables.cs: CardFields 963-964
-- rules: EngineActivated.cs: RunActivationPay 518-549, WhyCannotActivate 174-231, AbilitiesOffered 287-306, CommitActivation 482-513; EnginePaymentReversal.cs: ActivationStillPayable 37-44, ReverseActivation 48-53; PlayerApi.cs: CardFactsFor 435-453
+- rules: EngineActivated.cs: RunActivationPay 518-549, WhyCannotActivate 174-231, AbilitiesOffered 287-306, CommitActivation 482-513; EnginePaymentReversal.cs: ActivationStillPayable 37-44, ReverseActivation 48-53; PlayerApi.cs: CardFactsFor 438-456
 - describe: Describe.cs: CostParts 237-256
 - tests: CheckCard.cs: SmokeArtifact 580-583, 591-594; MonarchTests.cs: Extra 15-23; PlaneswalkerTests.cs: Test_Planeswalker_NearMisses_Refused 85-110, L 19; +3
 
@@ -475,7 +475,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 
 ## instead enterTapped
 - load: Dsl.cs: EntryReplacements 797-830, DefinedInsteadNodes 570, EntryNodes 587, InsteadNodes 569, InsteadPairings 623-637, TryEntryReplacement 3710-3713; DslV06Tables.cs: Build 583-586
-- rules: Effects.cs: Describe 1529-1532, SelfEntries 1436-1454, TryApplyOne 1907-1910; PlayerApi.cs: AlwaysEntersTapped 456-459
+- rules: Effects.cs: Describe 1529-1532, SelfEntries 1436-1454, TryApplyOne 1907-1910; PlayerApi.cs: AlwaysEntersTapped 459-462
 - describe: Describe.cs: ReplacementSentence 1014-1017
 - tests: AuraTests.cs: Build 32-73; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413, FuzzLoad 421-432; CheckCard.cs: ValidateEntryReplacements 1264-1299; +28
 

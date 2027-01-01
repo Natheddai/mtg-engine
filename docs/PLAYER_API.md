@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.41.0)
+# Player surface (`PlayerApi` 1.42.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -798,10 +798,12 @@ For a bot that tries things out. `PlayerSeat.Imagine(Guess)` → `ImagineResult(
 - **`Guess(Definitions, Seed, Seats)`.** `Definitions`: a `CardDatabase` in which the names are looked up. `Seed`: what shuffles, dice and coins bring. `Seats`: a `SeatGuess(Seat, Hand, Library, FaceDownExile)` for each seat it says something of: definition ids, the library's top card first, one entry for every card of the zone (`SeatView.HandSize`, `LibrarySize`; for a card face down in exile **`CardView.Owner`** is new), or the list left out (`default`).
   A null entry is a blank card: it can be drawn, held and discarded, and nobody can play it. An entry for a card the seat sees already changes nothing.
   **Guess your own library too:** you know which cards are left in it, not their order. A card you have put on top or on the bottom is yours to put in its place.
-- **Refused** with a sentence: not your question, a list of the wrong length, a seat named twice, a name that is neither in `Definitions` nor a card you can see (the same sentence whether or not the real game has such a card).
+- **Refused** with a sentence: not your question, a list of the wrong length, a seat named twice, a name that is neither in `Definitions` nor a card you can see (the same sentence whether or not the real game has such a card), or a card that your `Definitions` hold as one the engine doesn't support (1.42.0; leave it blank).
 - **`ImaginedGame`:** `Pending` (any seat's question: you answer for everybody), `Submit`, `View(seat)`, `CardFacts(id)`, `IsOver`, `Winner`. Every kind of request can come up; answer each as in a real game. Your hand and everything public keep their ids, hidden cards have new ones. No log, and no loops to propose (§4zh).
 - A hidden commander is the first card of that name in its owner's guess (hand, then library), or nowhere. Who the commanders are stays known (903.3).
-- The same position, guess and answers give the same game. `ImaginedGame.Copy()` comes in the next version; until then imagine again. It takes about 2 ms.
+- The same position, guess and answers give the same game. Imagining takes about 0.3 ms.
+- **`ImaginedGame.Copy()`** (1.42.0; D129): a second game that stands where this one does, **at any question**, in the middle of a cast or a resolution too. Imagine once for a guess, then copy for every line you try: a copy takes a few microseconds. The two go on apart: the same answers bring the same in both, shuffles and dice too, and nothing done in one shows in the other. To try other luck, imagine again with another `Seed`.
+  One game, its copies included, on **one thread** for now: several threads at once come in the next version, with the measured speed.
 
 ## 5. Runner checks without `State`
 ```csharp

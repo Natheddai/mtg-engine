@@ -265,5 +265,6 @@ itself silently.
   hidden is where the guess puts it; the random stream is the guess's; the log begins as `PublicLog`, a public extract by event type; the definitions are
   what the seat may know and what the guess hands over, and the real game's database is never asked for a name of the guess, not even to refuse it.
   A new engine field goes in `SandboxFieldTable`, a new event type in `ImaginedLogTable`, a new member that names a definition in `DefinitionMembers`.
-  The real game is only read (I24). Pinned by `Test_Inv26_TwoGamesTheSeatCantTellApart_GiveTheSameImaginedGame` (two real games the seat can't tell apart, one
+  A copy of it (D129, `CopyImagined`) shares only what never changes: a new engine field goes in `CopiedFieldTable` too, and what changes in place is cloned (`ImagineCopyTests`).
+  The real game is only read (I24). Pinned by `Test_Inv26_NoHiddenCardsName_IsAnywhereInTheImaginedGame`, `Test_Inv26_TwoGamesTheSeatCantTellApart_GiveTheSameImaginedGame` (two real games the seat can't tell apart, one
   guess, the same answers: the same questions, views, state and log), its five ablations, and `Test_Imagine_WithTheRealCards_GoesAsTheRealGame`.
