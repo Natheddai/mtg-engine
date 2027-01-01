@@ -249,6 +249,9 @@ public static class LoopTests
     }
 
     /// <summary>A player who leaves while the loop is proposed: it is off, and the proposer has priority again.</summary>
+    /// <summary>For the leave test: player 1 is asked about a proposed loop.</summary>
+    internal static GameEngine LeaveSetup() { var eng = Board("lp_well", "lp_echo"); Once("lp_well")(eng); Ok(Propose(eng, Loop(eng).Loop, 5)); return eng; }
+
     [MtgTest] public static void Test_Loop_LeaveWhileAsked()
     {
         foreach (int who in new[] { 1, 2, 0 })

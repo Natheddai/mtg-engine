@@ -676,7 +676,7 @@ public static class PreviewTests
         var table = GameEngine.SandboxFieldTable.Keys.ToHashSet();
         Assert.True(names.SetEquals(table), "the table names every field; unnamed: " + string.Join(", ", names.Except(table)) + "; stale: " + string.Join(", ", table.Except(names)));
         var want = new[] { "_cast", "_pendingReplacement", "_pendingCopyChoice", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted",
-            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad", "_effectChoice" }; // 0.3.48: _effectChoice (D83)
+            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad", "_effectChoice" /* 0.3.48 (D83) */, "_loop" /* D126 */ };
         Assert.True(Staging.OrderBy(x => x).SequenceEqual(want.OrderBy(x => x)), "the staging fields, by name: " + string.Join(", ", Staging));
     }
 
@@ -819,6 +819,8 @@ public static class PreviewTests
             "MayName", "EventAt" /* 0.3.69: TriggerCause and RiderOf read through it */, "TriggerCause", "EntryById",
             // 0.3.87 (D121): the queued trigger behind an item of the stack, public; in a preview it words that preview's own question, with no cause (as D102). The other two answer the real game's players only
             "QueuedBehind", "PublicChoicesAfter", "TestLog" /* a writer, test-only */,
+            // 0.3.90 (D126): a loop. SubmitOne, LoopPasses and EndLoop log or count; the others read the round in the log, and a round with chance or a hidden card in it isn't offered
+            "SubmitOne", "LoopPasses", "EndLoop", "RoundSince", "TryRound", "ChangeBetween", "MustActNow", "Find",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();
