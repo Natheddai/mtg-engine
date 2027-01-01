@@ -2603,6 +2603,46 @@
 "types": [
 "Land"
 ]
+},
+{
+"abilities": [
+{
+"costs": [
+{
+"cost": "tap"
+}
+],
+"effects": [
+{
+"amount": 1,
+"color": "C",
+"node": "addMana",
+"target": {
+"controller": "you",
+"of": "player"
+}
+},
+{
+"amount": 1,
+"node": "gainLife",
+"target": {
+"controller": "you",
+"of": "player"
+}
+}
+],
+"kind": "activated"
+}
+],
+"colorIdentity": [],
+"id": "pristine_talisman",
+"name": "Pristine Talisman",
+"manaCost": "{3}",
+"oracleId": "pristine_talisman",
+"text": "{T}: Add {C}. You gain 1 life.",
+"types": [
+"Artifact"
+]
 }
 ]
 }

@@ -82,6 +82,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
+[JsonDerivedType(typeof(LoopProposedEvent), "loopProposed")]
+[JsonDerivedType(typeof(LoopEndedEvent), "loopEnded")]
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(BlockAllRequirementCreatedEvent), "blockAllRequirement")]
 [JsonDerivedType(typeof(PlayerHexproofEvent), "playerHexproof")]
@@ -393,7 +395,14 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
     /// <summary>0.3.42 (ruling dc162a4 review Q3): a note on how the engine judged the answer, e.g. that the 509.1c maximum was found by
     /// the bounded greedy search (a declared approximation). Null almost always; never serialized when null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
+    /// <summary>1.39.0 (D126): the running loop gave this answer, as it was given in the recorded round. A replay that feeds answers to a new game leaves these out: the accepted proposal makes them again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ByLoop { get; init; }
 }
+/// <summary>D126 (733.2a): a player proposes to repeat what they did since log entry <paramref name="From"/>, <paramref name="Times"/> times. No state change; the players' answers follow as decisions.</summary>
+public sealed record LoopProposedEvent(int Seq, int PlayerIndex, int From, int Times) : GameEvent(Seq);
+/// <summary>D126 (733.2c): the proposer's loop is over after this many whole rounds, and why; <paramref name="StoppedBy"/>: who had named this place. No state change.</summary>
+public sealed record LoopEndedEvent(int Seq, int PlayerIndex, int Rounds, string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StoppedBy = null) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook): a requirement that
 /// <paramref name="BlockerId"/> block <paramref name="AttackerId"/> this turn. Folded into GameState.BlockRequirements; cleared at turn start.</summary>
 /// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
@@ -531,6 +540,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            LoopProposedEvent or LoopEndedEvent => s, // D126: what happens in between is logged as always
             BlockAllRequirementCreatedEvent e => s with { BlockAllRequirements = (s.BlockAllRequirements ?? ImmutableList<BlockAllRequirement>.Empty).Add(new BlockAllRequirement(e.AttackerId, e.Player)) },
             PlayerHexproofEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HexproofThisTurn = e.On }) },
             AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = Numbers.Add(s.Players[e.PlayerIndex].ExtraLandsThisTurn, e.Count) }) },

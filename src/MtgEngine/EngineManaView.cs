@@ -11,7 +11,7 @@ namespace MtgEngine;
 public sealed record PermanentManaView(ImmutableArray<ManaColor> Colors, bool Usable);
 
 /// <summary>1.38.0 (D124): how much more mana a player's permanents could make now, on top of the pool. Total: the most the player could end up with beyond the pool, mana paid into a cost taken
-/// off. Each colour by itself: a source that makes one of several colours counts once under each of them, so the colours add up to more than Total. Read from the board, life totals and
+/// off. Each colour by itself: a source that makes one of several colours counts once under each of them, so the colours add up to more than Total. A colour is "up to": a source that must be paid for with another's mana can leave fewer. Read from the board, life totals and
 /// numbers of cards in hand alone, so it is the same for every seat.</summary>
 public sealed record MoreManaView(int Total, int White, int Blue, int Black, int Red, int Green, int Colorless)
 {
@@ -43,6 +43,7 @@ public sealed partial class GameEngine
         public int[] Most = new int[6];     // the most of each colour one use can make
         public int Mask;                    // the colours it can make at all
         public List<int> Units = new();     // its mana, each by the colours it may be; 0: which colour it can be isn't known
+        public bool Gains, LastLife;        // it gives its controller life; only the life it costs rules it out (704.5a)
         public bool Restricted, Unsure;     // 106.6; some of what it makes depends on more than the board
         public bool Usable, Paid;           // everything but mana is there and it would make some; its mana is there too
         public bool Open;                   // everything but mana is there, whatever it makes
@@ -103,7 +104,8 @@ public sealed partial class GameEngine
             Usable = all || WhyCannotActivate(p, o.Id, ab.Index, ignoreMana: true) == null, Unsure = k.Untap || k.Mana is { X: > 0 },
         };
         foreach (var e in ab.Effects) if (e.Effect == CardEffect.DamageAny && e.TargetPlayer is "you" or "eachPlayer") w.Life = Numbers.Add(w.Life, e.Value);
-        if (w.Life > 0 && w.Life >= State.Players[p].Life) w.Usable = false; // 704.5a: nobody uses the mana they lost the game for
+        w.Gains = ab.Effects.Any(e => e.Effect == CardEffect.GainLife);
+        if (w.Life > 0 && w.Life >= State.Players[p].Life) { w.LastLife = !o.Tapped; w.Usable = false; } // 704.5a: nobody uses the mana they lost the game for
         if (k.Mana != null && TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, p) is { IsZero: false } cost && (TestManaViewAblation & ManaViewAblation.CostIgnored) == 0) w.Cost = cost;
         if (!w.Once && !ab.OncePerTurn)
         {
@@ -173,7 +175,7 @@ public sealed partial class GameEngine
             }
             if (ManaSourceOf(g, byType, byAbility) is not { } s) continue;
             bool only = true; int can = 0;
-            foreach (var w in s.Ways) { only &= w is { Cost: null, Life: 0, Cards: 0, Sacrifices: null, Taps: true, Leaves: false, Unsure: false, Restricted: false } && w.Amount == 1; if (w.Usable) can |= w.Mask; }
+            foreach (var w in s.Ways) { only &= w is { Cost: null, Life: 0, Cards: 0, Sacrifices: null, Taps: true, Leaves: false, Unsure: false, Restricted: false, Gains: false } && w.Amount == 1; if (w.Usable) can |= w.Mask; }
             if (!only) { (by[s.Controller] ??= new()).Add(s); continue; }
             var its = plain[s.Controller] ??= new();
             if (can != 0) { its.Of[can] += s.Count; its.Any = true; }
@@ -203,6 +205,7 @@ public sealed partial class GameEngine
         bool unsure = false, colorsUnsure = false; long total = 0;
         int life = Math.Max(0, pl.Life - 1), cards = pl.Hand.Length;
         long dear = 0; foreach (var s in mine) dear += (long)s.Count * s.Ways.Where(w => w.Usable && w.Once).Select(w => w.Life).DefaultIfEmpty().Max();
+        if (mine.Any(s => s.Ways.Any(w => w.Usable && w.Gains)) && (dear > life || mine.Any(s => s.Ways.Any(w => w.LastLife || w.Usable && !w.Once && w.Life > 0)))) unsure = colorsUnsure = true; // 0.3.90: the life Pristine Talisman gives could pay for another
         if (dear <= life) { life -= (int)dear; foreach (var s in mine) foreach (var w in s.Ways) if (w.Once) w.Life = 0; } // life enough for all of them: it decides nothing
         // ---- no mana paid: once for each permanent, tapping and leaving together or one after the other
         var have = new long[64]; // unrestricted mana that can pay for something, by the colours it may be

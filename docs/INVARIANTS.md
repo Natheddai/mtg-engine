@@ -74,7 +74,8 @@ itself silently.
 ### I8 — Every decision and every shuffle result is logged
 - I8. Every decision (request and answer) and every shuffle result is logged:
   answers as `DecisionLoggedEvent`, shuffles as `LibraryShuffledEvent` (full
-  resulting order + resulting RNG state).
+  resulting order + resulting RNG state). The choices of a repeated loop (D126) are logged the same way,
+  marked `ByLoop`; of a list of options the request keeps only those chosen.
 
 ### I9 — No per-card code
 - I9. No per-card code. Cards are DSL data only. Unknown or unimplemented
@@ -235,8 +236,8 @@ itself silently.
   `ControllerSweepTests` (`EffectHooks.TestStoredController`).
 
 ### I24 — A preview never changes the game
-- I24. A preview never changes the game. `PreviewCombat` and `PreviewBlocks` (PlayerApi
-  1.5.0, D67) run on a sandbox `GameEngine` built by its own constructor: a new state
+- I24. A preview never changes the game. `PreviewCombat`, `PreviewBlocks` (PlayerApi
+  1.5.0, D67) and `PreviewLoop` (1.39.0, D126) run on a sandbox `GameEngine` built by its own constructor: a new state
   (the real one with every card the asking seat may not see replaced by a placeholder,
   and a fixed random stream), a copy of the log, fresh engine memory, and the staging
   fields null (a preview is refused while any is set). The real engine is only read:

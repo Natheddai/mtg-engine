@@ -176,6 +176,15 @@ public static class ManaViewTests
         Assert.Equal("4: W1 U1 B1 R1 G1 C4+", More(eng)); Assert.True(eng.ViewFor(0).Seats[0].MoreMana is { AtLeast: false, ColorsAtLeast: true }, "the total is sure: it never makes more than it takes");
     }
 
+    /// <summary>0.3.90: at 1 life Horizon Canopy counts for nothing, but the life Pristine Talisman gives first pays for it: "at least". With life enough, or without the Talisman, the number is sure.</summary>
+    [MtgTest] public static void Test_ManaView_LifeFromMana()
+    {
+        var eng = Board("pristine_talisman", "horizon_canopy"); Assert.Equal("2: W1 G1 C1", More(eng), "life enough");
+        eng.TestSetLife(0, 1); PassTo(eng, 0); Assert.Equal("1+: C1+", More(eng), "one for certain, and the Talisman's life pays for the other"); Assert.True(eng.ViewFor(1).Seats[0].MoreMana is { AtLeast: true, ColorsAtLeast: true });
+        int canopy = One(eng, "horizon_canopy", 0); eng.TestFact(new ObjectTappedEvent(0, canopy, true)); PassTo(eng, 0); Assert.Equal("1: C1", More(eng), "a tapped one pays for nothing");
+        var alone = Board("horizon_canopy", "sol_ring"); alone.TestSetLife(0, 1); PassTo(alone, 0); Assert.Equal("2: C2", More(alone), "no life to come");
+    }
+
     /// <summary>106.4a: every seat's floating mana is public, by colour, with the restricted mana marked; what a payment leaves stays there.</summary>
     [MtgTest] public static void Test_ManaView_FloatingMana()
     {

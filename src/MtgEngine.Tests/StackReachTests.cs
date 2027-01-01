@@ -85,7 +85,7 @@ public static class StackReachTests
         Assert.Equal(None, As(CardEffect.DestroyGroup, "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"token\":true}"), "creature tokens");
         Assert.Equal("creatures 1,2; permanents -", As(CardEffect.DestroyGroup, "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"other\":true}"), "all other creatures: its controller keeps one");
         Assert.Equal("creatures 0; permanents -", As(CardEffect.Sacrifice, "{\"mode\":\"each\",\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}"), "sacrifice all creatures you control");
-        Assert.Equal("creatures 0,1,2; permanents -", As(CardEffect.Pump, creatures, -2, -2), "all creatures get -2/-2"); Assert.Equal(None, As(CardEffect.Pump, creatures, 2, 2), "and +2/+2");
+        Assert.Equal("creatures 0,1,2; permanents -", As(CardEffect.Pump, creatures, -2, -2), "all creatures get -2/-2"); Assert.Equal(None, As(CardEffect.Pump, creatures, -2, 0), "-2/-0 (0.3.90): nobody loses a creature"); Assert.Equal(None, As(CardEffect.Pump, creatures, 2, 2), "and +2/+2");
         Assert.Equal("creatures 0,1,2; permanents -", As(CardEffect.AddCounters, creatures, counter: "m1m1")); Assert.Equal(None, As(CardEffect.AddCounters, creatures, counter: "p1p1"));
         Assert.Equal(None, As(CardEffect.UntapGroup, creatures)); Assert.Equal(None, As(CardEffect.GrantKeyword, creatures));
     }

@@ -117,6 +117,7 @@ public static class LeaveTests
             ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, FuzzTests.AnyObjects(co, rng))),
             FreeCastRequest fq => eng.SubmitDecision(CastFreeTests.AnyFree(fq, rng)), // D100
             ScryRequest sq => eng.SubmitDecision(new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards.Take(1).ToImmutableArray(), sq.Cards.Skip(1).ToImmutableArray())), // 0.3.50
+            LoopAnswerRequest lq => eng.SubmitDecision(new LoopAnswerResponse(lq.RequestId, lq.PlayerIndex)), // D126: accepted
             _ => throw new Exception("leave test: unknown request " + pend.GetType().Name),
         };
         if (!r.Ok) throw new Exception($"answer to {pend.GetType().Name} rejected: {r.Rejection?.Reason}");

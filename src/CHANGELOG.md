@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.89: mana on the board and spells that hit everything, for the screen; chains of "instead" (no schema change)
+## [Unreleased] — 0.3.90: do something again, N times; an ability can target by power, toughness or mana value (no schema change)
+- `PlayerApi` 1.39.0 (D126): `reports/2026-12-31-2a141a9.md`.
+
+## 0.3.89: mana on the board and spells that hit everything, for the screen; chains of "instead" (no schema change)
 - `PlayerApi` 1.38.0 (D124, D125): `reports/2026-12-31-d2c6c81.md`.
 
 ## 0.3.88: identical tokens as one group (no schema change)

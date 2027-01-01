@@ -141,6 +141,7 @@ internal static class LeaveForced
 
     private static readonly (string Kind, Func<GameEngine> Build)[] Scripts =
     {
+        ("LoopAnswerRequest", LoopTests.LeaveSetup), // D126 (733.2b): the next player is asked about a proposed loop
         ("CommanderZoneChoiceRequest", CommandZoneTests.LeaveSetup704_6d), // CZ (0.3.23): leave case (c), 704.6d pending
         ("CommanderZoneChoiceRequest (903.9b)", CommandZoneTests.LeaveSetup903_9b), // CZ part B (0.3.24): leave cases (d), (e)
         ("AbilityTargetsRequest (trigger, 603.3d)", TriggeredTargetTests.LeaveSetup), // 0.3.28: a trigger's target, placement recomputed

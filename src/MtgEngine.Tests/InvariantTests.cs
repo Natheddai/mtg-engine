@@ -1313,19 +1313,20 @@ public static class InvariantTests
     public static void Test_Inv24_PreviewNeverChangesTheGame()
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
-        var writers = new HashSet<string> { "set_State", "set_Pending", "Append", "CommitLogged", "SubmitDecision", "AutoAdvance", "EmitPriorityRequest" };
+        var writers = new HashSet<string> { "set_State", "set_Pending", "Append", "CommitLogged", "SubmitDecision", "SubmitOne", "DriveLoop", "AutoAdvance", "EmitPriorityRequest" };
         IEnumerable<string> Writes(MethodBase m) => IlOps(m).Where(x =>
             ((x.Op == OpCodes.Stfld || x.Op == OpCodes.Stsfld) && x.Member is FieldInfo f && f.DeclaringType == typeof(GameEngine))
             || (x.Op == OpCodes.Call || x.Op == OpCodes.Callvirt) && x.Member is MethodInfo mi && mi.DeclaringType == typeof(GameEngine) && writers.Contains(mi.Name))
             .Select(x => x.Member.Name);
         MethodBase M(string n) => typeof(GameEngine).GetMethods(all).Single(x => x.Name == n);
-        foreach (var n in new[] { "PreviewCombatFor", "PreviewBlocksFor", "PreviewNotAllowed", "OpenStaging", "Refused", "Norm" })
+        foreach (var n in new[] { "PreviewCombatFor", "PreviewBlocksFor", "PreviewLoopFor", "RoundSince", "ChangeBetween", "PreviewNotAllowed", "OpenStaging", "Refused", "Norm" })
         {
             var w = Writes(M(n)).ToList();
             Assert.True(w.Count == 0, $"I24: {n} writes {string.Join(", ", w)}");
         }
         foreach (var n in new[] { "SandboxFor", "EndRun" })
             Assert.True(Writes(M(n)).All(x => x == "_preview"), $"I24: {n} writes only _preview: {string.Join(", ", Writes(M(n)))}");
+        Assert.Equal("DriveLoop, _loop, set_Pending", string.Join(", ", Writes(M("TryRound")).Order(StringComparer.Ordinal)), "I24 (D126): TryRound sets up and drives the sandbox it has just made, and nothing else"); // LoopTests.Loop checks the real game
         Assert.True(Writes(M("SubmitDecision")).Any(), "control: SubmitDecision writes (the scan is not blind)");
         PreviewTests.Test_PS15_Preview_RealGameUntouched(); // the behavioural half
     }
