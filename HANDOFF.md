@@ -5,7 +5,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 
 ## State <!-- budget 1100 -->
 - Engine 0.3.97, `PlayerApi` 1.44.0, `dist/` at 0.3.97. Last decision: D133.
-- DSL v0.52 is open until the compiler pins it; v0.51 is frozen.
+- DSL v0.52 is open until the compiler pins it; v0.51 is frozen. PR 78 is repaired.
 - **Groups, proliferate, scry are built** (D133), 227 cards; the ruling's last part (modes, 56 cards) isn't. Next: `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 4, 6 or 22; add a slice's file prefix to `ShapeFilePrefixes`.
