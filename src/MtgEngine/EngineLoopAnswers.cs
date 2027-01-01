@@ -74,7 +74,7 @@ public sealed partial class GameEngine
         {
             int by = EffectHooks.DerivedController(was, at, eng.Cards);
             foreach (int x in open.Order())
-                if (eng.State.Objects.TryGetValue(x, out var o) && o.DefinitionId == was.DefinitionId && o.Zone == was.Zone && o.Tapped == was.Tapped && o.PlusOneCounters == was.PlusOneCounters && o.IsToken == was.IsToken
+                if (eng.State.Objects.TryGetValue(x, out var o) && o.DefinitionId == was.DefinitionId && o.Zone == was.Zone && (o.Tapped == was.Tapped || (TestLoopAblation & LoopAblation.LikeMayBeTapped) != 0) && o.PlusOneCounters == was.PlusOneCounters && o.IsToken == was.IsToken
                     && (o.Counters ?? ImmutableArray<NamedCounter>.Empty).SequenceEqual(was.Counters ?? ImmutableArray<NamedCounter>.Empty) && EffectHooks.DerivedController(o, eng.State, eng.Cards) == by) return x;
             return null;
         }

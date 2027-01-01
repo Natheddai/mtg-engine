@@ -110,4 +110,27 @@ public static class ManyManaSourcesTests
         }
         Assert.True(yes > 3000 && no > 3000 && closeNo > 1000, $"both answers met ({yes} yes, {no} no, {closeNo} of them for want of a colour)");
     }
+
+    /// <summary>0.3.91: the suggested sources found by halving are those the written rule finds (leave out one at a time, from the last): random costs, pools and up to fourteen sources, of one kind of mana, of several, and some that can be tapped to pay.</summary>
+    [MtgTest]
+    public static void Test_ManyManaSources_PlanByHalving_SameAsOneByOne()
+    {
+        string[] syms = { "{W}", "{U}", "{B}", "{R}", "{R}", "{G}", "{C}", "{1}", "{2}", "{3}", "{R/W}", "{2/U}", "{G/P}" };
+        var rng = new Random(91); var eng = BoardOn(Db(), 1, new[] { 5, 5, 5, 5 }, Array.Empty<(int, string)>(), Array.Empty<string>());
+        ManaPool Mana(int most) { var p = ManaPool.Empty; for (int n = 1 + rng.Next(most); n > 0; n--) p = p.Add((ManaColor)rng.Next(6)); return p; }
+        int plans = 0, left = 0;
+        for (int n = 0; n < 15000; n++)
+        {
+            var cost = ManaCost.Parse(string.Concat(Enumerable.Range(0, 1 + rng.Next(6)).Select(_ => syms[rng.Next(syms.Length)])));
+            var pool = rng.Next(3) > 0 ? ManaPool.Empty : Mana(3); int most = rng.Next(3) == 0 ? 1 : 3;
+            var sources = Enumerable.Range(0, 1 + rng.Next(14)).Select(_ => (Taps: most > 1 && rng.Next(4) == 0 ? rng.Next(32) : (int?)null,
+                Makes: Enumerable.Range(0, 1 + rng.Next(3)).Select(_ => Mana(most)).ToImmutableArray())).ToList();
+            int life = rng.Next(4); string? now = eng.TestPlan(pool, cost, sources, life), before;
+            GameEngine.TestLeaveOutOneByOne = true;
+            try { before = eng.TestPlan(pool, cost, sources, life); } finally { GameEngine.TestLeaveOutOneByOne = false; }
+            Assert.Equal(before ?? "none", now ?? "none", $"{cost} from {pool}, {life} life, sources {string.Join(" / ", sources.Select(s => s.Taps + ":" + string.Join(" or ", s.Makes)))}");
+            if (now != null) { plans++; if (now.Split("Step {").Length - 1 + now.Split("Option {").Length - 1 < sources.Count) left++; }
+        }
+        Assert.True(plans > 5000 && left > 3000, $"{plans} plans, {left} that leave a source out");
+    }
 }

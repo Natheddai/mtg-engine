@@ -246,11 +246,13 @@ public sealed partial class GameEngine
         if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted);
         if (!Feasible(pool, cost, sources, life)) return null;
         sources = ManaBeforeTaps(sources, s => Feasible(pool, cost, s, life));
-        var keep = sources.ToList();
-        for (int i = sources.Count - 1; i >= 0; i--)
+        var keep = TestLeaveOutOneByOne ? LeaveOutOneByOne(pool, cost, sources, life) : new List<PlanSource>();
+        // The same as leaving out one source at a time, from the last back to the first: more sources never pay less, so the next one that must stay is found by halving (0.3.91: 1,000 Treasures).
+        for (int open = sources.Count; !Feasible(pool, cost, keep, life);)
         {
-            var without = keep.Where(s => s.ObjectId != sources[i].ObjectId).ToList();
-            if (Feasible(pool, cost, without, life)) keep = without;
+            int no = 0, yes = open; // the first `yes` sources, with those kept, pay; the first `no` don't
+            while (yes - no > 1) { int mid = (no + yes) / 2; if (Feasible(pool, cost, sources.Take(mid).Concat(keep).ToList(), life)) yes = mid; else no = mid; }
+            keep.Insert(0, sources[yes - 1]); open = yes - 1;
         }
         var steps = ImmutableArray.CreateBuilder<ManaStep>(); var taps = ImmutableArray.CreateBuilder<ConvokeOption>();
         var p = pool;
@@ -271,6 +273,23 @@ public sealed partial class GameEngine
         if ((TestViewAblation & ViewAblation.PlanDropsStep) != 0 && plan.Length > 0) plan = plan.RemoveAt(plan.Length - 1);
         return new PaymentPlan(plan, taps.ToImmutable());
     }
+
+    /// <summary>TEST-ONLY (0.3.91): the rule as it is written, one source at a time, to compare with.</summary>
+    [ThreadStatic] internal static bool TestLeaveOutOneByOne;
+    private static List<PlanSource> LeaveOutOneByOne(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life)
+    {
+        var keep = sources.ToList();
+        for (int i = sources.Count - 1; i >= 0; i--)
+        {
+            var without = keep.Where(s => s.ObjectId != sources[i].ObjectId).ToList();
+            if (Feasible(pool, cost, without, life)) keep = without;
+        }
+        return keep;
+    }
+    /// <summary>TEST-ONLY: the plan of sources given as in <see cref="TestFeasible"/>, in their order; null when they don't pay.</summary>
+    internal string? TestPlan(ManaPool pool, ManaCost cost, IEnumerable<(int? Taps, ImmutableArray<ManaPool> Makes)> sources, int life)
+        => WholePlan(pool, cost, sources.Select((s, i) => new PlanSource(State.Objects.Keys.Order().ElementAt(i), s.Makes.Select(m => new PlanVariant(PriorityActionType.ActivateAbility, 0, m, null)).ToImmutableArray()) { Taps = s.Taps }).ToList(), life) is { } p
+            ? string.Join(",", p.Mana.Select(x => x.ToString())) + "|" + string.Join(",", p.Taps.Select(x => x.ToString())) : null;
 
     /// <summary>TEST-ONLY ablation (0.3.67): the payer's whole life may be planned, as before 0.3.67 (as few sources as possible, the rest as life).</summary>
     internal static bool TestLifeBeforeMana { get; set; }

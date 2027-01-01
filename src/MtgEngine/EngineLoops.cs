@@ -19,9 +19,11 @@ public sealed record LoopPermanentChange(string Name, int Number, int Counters, 
 /// <summary>1.39.0 (D126): what one round changes for a player. CardsDrawn is a number only: nobody knows the cards. Mana: what is left over in the pool.</summary>
 public sealed record LoopSeatChange(int Seat, int Life, int CardsDrawn, int Poison, int Mana, ImmutableArray<LoopPermanentChange> Permanents);
 /// <summary>1.39.0 (D126; 733.2a): something this player has just done that leads back to the same place. Loop: its number, for ProposeLoop. Steps: what happens in one round, as sentences. PerRound:
-/// what one round changes, for each player it changes something for. Steady: the next three rounds change the same by the same amounts. WhyNot: why it can't be repeated; null: it can.</summary>
+/// what one round changes, for each player it changes something for. Steady: the next three rounds change the same by the same amounts. WhyNot: why it can't be repeated; null: it can.
+/// 1.40.0: Most: it can be repeated only this often (1 or 2), and MostWhy says why; null: as often as <see cref="GameEngine.MaxLoopTimes"/>.</summary>
 public sealed record LoopOption(int Loop, ImmutableArray<string> Steps, ImmutableArray<LoopSeatChange> PerRound, bool Steady,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhyNot = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhyNot = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Most = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MostWhy = null);
 /// <summary>1.39.0 (D126): the answer to PreviewLoop: those that can be repeated first. WhyNone: why there is nothing at all.</summary>
 public sealed record LoopsPreview(ImmutableArray<LoopOption> Loops, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhyNone = null);
 
@@ -38,8 +40,9 @@ public sealed partial class GameEngine
     public const int MaxLoopTimes = 10000;
     private const int LoopTries = 3, LoopCandidates = 20, LoopMarksKept = 64;
 
-    /// <summary>TEST-ONLY ablations (LoopTests): a place that differs is played on; the named place is passed by; the player who stopped may pass; what the engine suggests is taken for a payment.</summary>
-    [Flags] internal enum LoopAblation { None = 0, IgnoreDifference = 1, IgnorePlace = 2, MayPass = 4, NoRenaming = 8 }
+    /// <summary>TEST-ONLY ablations (LoopTests): a place that differs is played on; the named place is passed by; the player who stopped may pass; what the engine suggests is taken for a payment;
+    /// one just like it may be tapped where it was untapped; chance that starts in a later round goes unseen.</summary>
+    [Flags] internal enum LoopAblation { None = 0, IgnoreDifference = 1, IgnorePlace = 2, MayPass = 4, NoRenaming = 8, LikeMayBeTapped = 16, IgnoreChance = 32 }
     internal static LoopAblation TestLoopAblation { get; set; }
 
     /// <summary>A player's priority that they used for something: where the log and the state stood at the question. Engine memory for finding a round; kept while the step lasts.</summary>
@@ -79,6 +82,7 @@ public sealed partial class GameEngine
         public GameState? Base;             // this round's start: what it makes is counted from here
         public PriorityActionRequest? Passed; // a pass whose consequences aren't over: it is logged after them, as by hand
         public readonly Dictionary<int, int> Became = new(); public int Scanned; // 400.7: an object's next id
+        public int Looked;                  // how far the log has been looked through for chance
         public List<(GameState State, int Log)>? Ends; // a preview keeps the state after each round
         public bool Narrow;                 // Pending lists the one ability to use again, not all there is
         public string? Why;
@@ -220,11 +224,12 @@ public sealed partial class GameEngine
         LoopOption Option(ImmutableArray<LoopSeatChange> per, bool steady, string? why) => new(r.From, r.Lines.ToImmutableArray(), per, steady, why);
         if (r.WhyNot != null) return Option(ImmutableArray<LoopSeatChange>.Empty, false, r.WhyNot);
         var sb = new GameEngine(this, r.Player) { Pending = null };
-        var run = new LoopRun { Round = r, Times = LoopTries, Alive = sb.State.AliveCount, Running = true, Scanned = r.From, Ends = new() { (sb.State, sb._log.Count) } };
+        var run = new LoopRun { Round = r, Times = LoopTries, Alive = sb.State.AliveCount, Running = true, Scanned = r.From, Looked = sb._log.Count, Ends = new() { (sb.State, sb._log.Count) } };
         sb._loop = run; sb.DriveLoop();
         var per = Enumerable.Range(0, run.Ends.Count - 1).Select(i => sb.ChangeBetween(run.Ends[i], run.Ends[i + 1])).ToList();
-        string? whyNot = run.Done == LoopTries ? null : run.Done == 0 ? $"It can't be done again: {run.Why}" : $"It can be done only {(run.Done == 1 ? "once" : "twice")} more: {run.Why}";
-        return Option(per.Count == 0 ? ImmutableArray<LoopSeatChange>.Empty : per[0], per.Count == LoopTries && per.TrueForAll(p => SameChange(p, per[0])), whyNot);
+        string? whyNot = run.Done == 0 ? $"It can't be done again: {run.Why}" : null;
+        var option = Option(per.Count == 0 ? ImmutableArray<LoopSeatChange>.Empty : per[0], per.Count == LoopTries && per.TrueForAll(p => SameChange(p, per[0])), whyNot);
+        return run.Done is 0 or LoopTries ? option : option with { Most = run.Done, MostWhy = $"It can be done only {(run.Done == 1 ? "once" : "twice")} more: {run.Why}" };
     }
 
     private ImmutableArray<LoopSeatChange> ChangeBetween((GameState State, int Log) a, (GameState State, int Log) b)
@@ -267,6 +272,7 @@ public sealed partial class GameEngine
         if (at < 0 || !SamePlace(_marks[at].State, State) || RoundSince(_marks[at]) is not { } round) return SubmitResult.Fail("You have done nothing in this step under that number that leads back to where you are now (733.2a).");
         var option = TryRound(round);
         if (option.WhyNot is { } why) return SubmitResult.Fail(why);
+        if (resp.Times > option.Most) return SubmitResult.Fail(option.MostWhy!);
         Append(new LoopProposedEvent(0, req.PlayerIndex, resp.Loop, resp.Times));
         _loop = new LoopRun { Round = round, Times = resp.Times, Alive = State.AliveCount, PerRound = option.PerRound, Scanned = round.From };
         for (int p = State.NextAliveAfter(req.PlayerIndex); p != req.PlayerIndex; p = State.NextAliveAfter(p)) _loop.ToAsk.Enqueue(p);
@@ -278,7 +284,7 @@ public sealed partial class GameEngine
     {
         Pending = null;
         if (run.ToAsk.TryDequeue(out int p)) Pending = new LoopAnswerRequest(NextReq(), p, run.Round.Player, run.Times, run.Round.Lines.ToImmutableArray(), run.PerRound, PlacesOf(run.Round, p), run.End);
-        else run.Running = true; // SubmitDecision drives it, once this last answer is logged
+        else { run.Running = true; run.Looked = _log.Count; } // SubmitDecision drives it, once this last answer is logged
     }
 
     private SubmitResult SubmitLoopAnswer(LoopAnswerRequest req, LoopAnswerResponse resp)
@@ -304,6 +310,7 @@ public sealed partial class GameEngine
         var run = _loop!; var round = run.Round;
         LogPass(run);
         if (State.AliveCount != run.Alive) return EndLoop(run, "A player left the game.");
+        if (ChanceIn(run) is { } chance) return EndLoop(run, chance);
         if (run.Index == round.Steps.Count)
         {
             if (!Here(round.Start)) return EndLoop(run, Differs);
@@ -319,6 +326,13 @@ public sealed partial class GameEngine
         Append(new PriorityPassedEvent(0, State.PriorityPlayer));
         return true;
         bool Here(GameState then) => SamePlace(then, State) || (TestLoopAblation & LoopAblation.IgnoreDifference) != 0 && then.PriorityPlayer == State.PriorityPlayer;
+    }
+    /// <summary>733.2a: what can't be foretold and wasn't in the recorded round: the run goes no further than the round it happens in.</summary>
+    private string? ChanceIn(LoopRun run)
+    {
+        string? why = null;
+        for (; run.Looked < _log.Count; run.Looked++) why ??= WhyNotAgain(_log[run.Looked]);
+        return (TestLoopAblation & LoopAblation.IgnoreChance) != 0 ? null : why;
     }
     private const string Differs = "Something happened that didn't happen in the first round.";
     private const string MustActRefusal = "You stopped the loop here, so you can't pass now: do something (733.2c).";
@@ -359,6 +373,7 @@ public sealed partial class GameEngine
                 if (Pending == null) { AutoAdvance(); if (!ReferenceEquals(_loop, run)) break; } // passes, and then a request or the end
                 if (Pending == null || State.IsGameOver) { EndLoop(run, "The game ended."); break; }
                 LogPass(run);
+                if (ChanceIn(run) is { } chance) { EndLoop(run, chance); break; }
                 if (run.Index == run.Round.Steps.Count) { EndLoop(run, Differs); break; }
                 var (resp, why) = AnswerAgain(run, run.Round.Steps[run.Index], Pending);
                 if (resp == null) { EndLoop(run, why!); break; }
