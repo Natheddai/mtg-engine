@@ -21,8 +21,7 @@ public static class StackPreviewTests
         if (_db != null) return _db;
         var all = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase); var bad = new List<string>();
         foreach (string json in Files.Select(AuraTests.Shape).Append(AuraTests.File43(
-            "{\"id\":\"real_warden\",\"oracleId\":\"real_warden\",\"name\":\"Soul Warden\",\"manaCost\":\"{W}\",\"types\":[\"Creature\"],\"subtypes\":[\"Human\",\"Cleric\"],\"colorIdentity\":[\"W\"],\"power\":1,\"toughness\":1,\"text\":\"Whenever another creature enters, you gain 1 life.\","
-                + "\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"other\":true}},\"effects\":[" + Gain + "]}]}",
+            "{\"id\":\"real_warden\",\"oracleId\":\"real_warden\",\"name\":\"Soul Warden\",\"manaCost\":\"{W}\",\"types\":[\"Creature\"],\"subtypes\":[\"Human\",\"Cleric\"],\"colorIdentity\":[\"W\"],\"power\":1,\"toughness\":1,\"text\":\"Whenever another creature enters, you gain 1 life.\",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"other\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}]}",
             AuraTests.C("sp_two", "Enchantment", "", On("entersBattlefield", Gain) + "," + On("dies", Gain)),                          // two abilities that do the same
             AuraTests.C("sp_dwarf", "Creature", ",\"subtypes\":[\"Dwarf\"],\"power\":4,\"toughness\":4"),
             AuraTests.C("sp_lord", "Creature", ",\"supertypes\":[\"Legendary\"],\"power\":1,\"toughness\":1"))))

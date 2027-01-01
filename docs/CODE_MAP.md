@@ -328,7 +328,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryReplacement 3514-3517, 3525-3528, 3534-3537, 3664-3667, TryEffectList 1538-1541, 1578-1581, TrySpellEffect 2942-2946, ActivatedEffectNodes 85, BuildSpellTriples 525-551, DefinedEffectNodes 225-226, DefinedInsteadNodes 570; DslV06Tables.cs: Build 585-588, 650-655; +9
 - rules: Engine.cs: ResolveTop 4844-4847, 5080-5083; EngineActivated.cs: RunAbilityEffect 686-689, 698-701, 712-715, 763-766; EngineConvoke.cs: Of 218-224; EngineLists.cs: TryRunListEffect 110-113; EngineManaView.cs: WayOf 97-137; EngineStackPreview.cs: NoSourceRead 72-73; EngineUpToOne.cs: Lower 35-51
 - describe: Describe.cs: EffectClause 438-442, ReplacementSentence 1051-1054, SpellSentence 1363-1366, TriggerWhat 1259-1311
-- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1508-1550; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +121
+- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1508-1550; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +122
 
 ## effect grantKeyword
 - load: Dsl.cs: TryStatic 3272-3279, 3348-3354, TryAbilityEffect 1971-1974, 2034-2042, TryEffectList 1583-1588, BuildSpellTriples 525-551, TrySpellEffect 3040-3043, 3049-3052, TryTrigger 2309-2312, 2496-2499, TryTriggerEffect 2731-2734, 2741-2744; DslV06Tables.cs: Build 503-506, 514-517, 610-613, 650-655, 693-698 (+1); +26
@@ -495,7 +495,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryReplacement 3514-3517, 3525-3528, 3534-3537, 3664-3667, TryEffectList 1538-1541, 1578-1581, ActivatedEffectNodes 85, BuildSpellTriples 525-551, DefinedEffectNodes 225-226, DefinedInsteadNodes 570, InsteadNodes 569; DslV06Tables.cs: Build 585-588, 650-655; +7
 - rules: Effects.cs: TryApplyOne 1992-2001, 2073-2076, 2080-2086, CandidatesFor 1757-1760, 1766-1769; Engine.cs: RunEmission 821-840; EngineClassLevels.cs: BarTemplate 18; EngineConvoke.cs: CountOf 194, Of 218-224; EngineUpToOne.cs: Shapes 23-32
 - describe: Describe.cs: ReplacementSentence 1051-1054
-- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1508-1550; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +116
+- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1508-1550; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +117
 
 ## instead lifeFloor
 - load: Dsl.cs: TryReplacement 3573-3576, 3664-3668, DefinedInsteadNodes 570, InsteadNodes 569, InsteadNodesSince 574, InsteadPairings 623-637
