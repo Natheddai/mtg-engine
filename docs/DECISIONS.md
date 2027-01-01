@@ -1504,4 +1504,4 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (3) A mode is always a list, so the table of D132 takes one effect there (`minEffectsInMode`): "counter target spell", "3 damage to each player".
   (4) Two things new in any list of D132, from v0.53 on: `search` of your own library in a spell (row `since`), and a token's own `abilities` (`slotsSince`): a Clue or a Food as the compiler writes it.
   (5) No rule of play changed: each mode already had its own targets, its own check (608.2b) and its own run, and state-based actions wait for the whole spell. "One sentence, one set" (D133 (3)) is made per mode.
-  Limits (O-95): spells only (`effectsKinds`): not a mode of an activated ability, nor another ability of a card whose spell is modal; no modal triggers; `search` beside a target's effect isn't tried apart by `check-card`.
+  Limits (O-95): spells only (`effectsKinds`): not a mode of an activated ability, nor another ability of a card whose spell is modal; no modal triggers.

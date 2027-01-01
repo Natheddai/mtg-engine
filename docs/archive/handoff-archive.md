@@ -427,3 +427,8 @@ Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0
 ## 2027-01-01 (0.3.97)
 - **O-94** Effects on a described group (D133), what they leave out: "other" in a spell or beside a target (it means other than the one named before; Exhilarating Elocution and In Oketra's Name are compiled that way today); counters of other kinds on a group; "you may"; a modal spell's modes; returning or exiling a group; a rule on a group goes on until the turn ends when its player has left the game.
 - **O-93** "Can't block" on a group is built (D133 (1)). **O-90**: an activated ability that deals damage to each creature you control now loads, as the manifest says.
+
+## 2027-01-01 (0.3.98)
+- **O-95** Modes that take what a spell takes (D134), what they leave out: a mode of an activated ability and another ability of a card whose spell is modal (`v06.modes.effectsKinds`), modal triggers (603.3c); a search in a list of a triggered or activated ability.
+- **O-94** A modal spell's modes take described groups now (D134).
+- From `HANDOFF.md` "State": DSL v0.52 is frozen; PR 78 is repaired. Groups, proliferate and scry were built in 0.3.97 (D133), 227 cards.

@@ -1829,7 +1829,8 @@ public static partial class FuzzTests
     /// <summary>Modes that take what a spell takes (D134): the shape files "choose-" are only in these games (seed % 64 == 22), 40 life. The first two players begin with lands, two creatures to aim at,
     /// and each has half of the spells in hand. Draws from no random stream. Returns the log's length.</summary>
     private const string ChooseShapes = ShapePrefix + "choose-";
-    private static string[] ChooseDeck => ShapeIds.Where(x => x.StartsWith(ChooseShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
+    private const string ChooseSpoils = ShapePrefix + "b6a2-seize-the-spoils"; // cast nowhere else in the 1,000 games: these seeds had it
+    private static string[] ChooseDeck => ShapeIds.Where(x => x.StartsWith(ChooseShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, 4)).Concat(Enumerable.Repeat(ChooseSpoils, 3)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 6))).ToArray();
     private static bool ChooseGame(ulong seed) => seed % 64 == 22 && !TestExcludeShapes;
     private static int SetUpChoose(GameEngine eng)
     {
@@ -1838,7 +1839,7 @@ public static partial class FuzzTests
         {
             int Find(string id) => eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id);
             foreach (var id in new[] { ChooseShapes + "callous-inspector", ChooseShapes + "callous-inspector" }.Concat(Basics).Concat(Basics).Concat(Basics)) eng.TestMoveObject(Find(id), Zone.Battlefield);
-            foreach (var id in ShapeIds.Where(x => x.StartsWith(ChooseShapes, StringComparison.Ordinal) && !x.EndsWith("callous-inspector", StringComparison.Ordinal)).Where((_, i) => i % 2 == p))
+            foreach (var id in ShapeIds.Where(x => x.StartsWith(ChooseShapes, StringComparison.Ordinal) && !x.EndsWith("callous-inspector", StringComparison.Ordinal)).Where((_, i) => i % 2 == p).Append(ChooseSpoils))
                 if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(Find(id), Zone.Hand);
         }
         return eng.Log.Count;
