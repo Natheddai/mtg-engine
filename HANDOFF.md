@@ -6,7 +6,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 ## State <!-- budget 1100 -->
 - Engine 0.3.94, `PlayerApi` 1.43.0, `dist/` at 0.3.94. Last decision: D130.
 - DSL v0.50 is open: the next slice adds to it until the compiler takes it. v0.49 is frozen.
-- **Play-ahead is built.** Its speed just misses the goal (21.5 µs an answer on 4 threads, goal 20): the review rules the speed slice; the report of 0.3.94 has the profile. Then `REVIEWER_STATUS.md`.
+- **Play-ahead is built.** Its speed misses the goal (21.5 µs an answer on 4 threads, goal 20): the review rules the speed slice; the report of 0.3.94 has the profile. Then `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 54, then 30; add a slice's file prefix to `ShapeFilePrefixes`.
 - A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
