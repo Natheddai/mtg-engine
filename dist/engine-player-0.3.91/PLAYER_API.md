@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.39.0)
+# Player surface (`PlayerApi` 1.40.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -777,7 +777,7 @@ Engine 0.3.90, ruling ENGINE-2026-12-31-repeat-a-loop (733.2). A player does som
 - `Loop`: its number, for the proposal. `Steps`: what one round does, as sentences. `WhyNot`: null, or why it can't be repeated (shown; proposing it is refused with the same words). Those that can come first, the shortest first.
 - `PerRound`: a `LoopSeatChange` for each player that one round changes something for: `Life`, `CardsDrawn` (a number, nobody knows the cards), `Poison`, `Mana` (left over) and `Permanents` by name (`Number`, `Counters`, `Power`, `Toughness`, each as a change in all). `Steady`: the next three rounds do the same by the same amounts.
 
-Something can be repeated when it began and ended at the same place: the same step, the same player with priority, the same things on the stack. Not when a die, a coin, a shuffle, a random choice or a look into a library is in it, or a choice by another player; nor when three more rounds aren't possible.
+Something can be repeated when it began and ended at the same place: the same step, the same player with priority, the same things on the stack. Not when a die, a coin, a shuffle, a random choice or a look into a library is in it, or a choice by another player; nor when not even one more round is possible. **1.40.0:** with room for only one or two more, `Most` is 1 or 2 and `MostWhy` says why (shown; proposing more is refused with the same words); `Most` null: up to 10,000.
 
 **2. Propose.** `PriorityActionResponse(…, PriorityActionType.ProposeLoop) { Loop = …, Times = 1 to 10,000 }` (`GameEngine.MaxLoopTimes`). Never in `Available`, so no bot picks it.
 
@@ -785,7 +785,7 @@ Something can be repeated when it began and ended at the same place: the same st
 `End` (where a player asked before stopped it, or null). `LoopAnswerResponse` with neither `Round` nor `Place` accepts, **which is always legal and what a bot answers**. With both, the loop goes to that place in that round (from 1) and no further; it must be earlier than `End`. The player needn't say what they will do. Not cancelable.
 
 **4. It runs** inside the submit of the last answer: each choice is made again through the ordinary paths, so the log, the view and `PublicChoices` are as if it was done by hand. 1,000 rounds on a small board take about a second; 1,000 that each use up a Treasure, with 1,000 in play, minutes. Show that it is working.
-It ends after `Times` rounds, at the named place, or at the first thing that differs: another question, something else on the stack, a choice that can't be made again, a player who left. The log says so in a `LoopEndedEvent` (`Rounds` done whole, `Reason`, `StoppedBy`); `LoopProposedEvent` marks its start.
+It ends after `Times` rounds, at the named place, or at the first thing that differs: another question, something else on the stack, a choice that can't be made again, a player who left, or (1.40.0) a die, coin, shuffle, random choice or look into a library that wasn't in the recorded round. The log says so in a `LoopEndedEvent` (`Rounds` done whole, `Reason`, `StoppedBy`); `LoopProposedEvent` marks its start.
 
 **5. Who stopped it must act** (733.2c): their `PriorityActionRequest` has `MustAct`, and a pass is refused until they have done something. A cast they take back doesn't count. It isn't set when they could do nothing. A bot that stops loops must look at it.
 
