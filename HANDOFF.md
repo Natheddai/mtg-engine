@@ -4,18 +4,17 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.90, `PlayerApi` 1.39.0, `dist/` at 0.3.90. Last decision: D126.
-- DSL v0.49 is open: the next slice adds to it until the compiler takes it. v0.48 is frozen.
+- Engine 0.3.91, `PlayerApi` 1.40.0, `dist/` at 0.3.91. Last decision: D127.
+- DSL v0.50 is open: the next slice adds to it until the compiler takes it. v0.49 is frozen.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Next slice: `mtg-reviewer` `REVIEWER_STATUS.md`.
-- Random games: next free seeds % 64 == 62; add a slice's file prefix to `ShapeFilePrefixes`.
+- Random games: next free seeds % 64 == 54, then 30; add a slice's file prefix to `ShapeFilePrefixes`.
+- 0.3.91 (D127): an effect on a permanent the card describes is a row in `DescribedTargets.cs`.
 - 0.3.90 (§4zh): a new request kind also goes in `LoopAnswers`; Play answers `LoopAnswerRequest` (bots accept).
 - New sums and products go through `Numbers`.
 - 0.3.89 (§4zg): a new mana cost goes in `WayOf`.
 - 0.3.88: equal tokens share answers (`TokenGroups`, I25). A new field on `GameObject` or loop over permanents: I25 first.
-- 0.3.87 (§4zf of `docs/PLAYER_API.md`): trigger lines, `NoTargets`, `PublicChoices`, `ChosenEffects`. A new public kind of choice
-  goes in `ChoiceOf`. Play's rows on "you may" texts no longer match.
-- Finding: 128 previews per bot decision miss the 1 s p95 target.
+- 0.3.87 (§4zf of `docs/PLAYER_API.md`): a new public kind of choice goes in `ChoiceOf`.
 
 ## Open items <!-- budget 2800 -->
 Walkthrough and go-ahead before code:
@@ -36,3 +35,4 @@ Gaps and limits:
 - **O-56** to **O-68** and **O-70** to **O-86**: the limits of one built mechanic each (D88 to D119); **O-77** planeswalkers
   (no battles, "−X", emblems), **O-75** shape cards' tokens not in random games, **O-86** prepared. O-84's 508.1d part closed (D123).
 - **O-69** closed (D115). **O-89** loops: the limits in D126 (733.3, 733.4, extra combats).
+- **O-90** described targets: the limits in D127, and four things the manifest allows and the loader refuses.

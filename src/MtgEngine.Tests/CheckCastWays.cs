@@ -19,14 +19,22 @@ internal static class CheckCastWays
         string way = def.OverloadCost != null ? Ways.Overload : def.Flashback != null ? Ways.Flashback : permits ? Ways.ManaValue : "";
         if (way == "" || def.FrontFaceOf != null) return "";
         var with = new CardDatabase(db.All.Concat(DslLoader.LoadFromJson(Helpers).All).Prepend(CheckModes.FuzzPlateau).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
+        var (said, beside) = DescribedBoard.Beside(new CardDatabase(DslLoader.LoadFromJson(CheckModes.Helpers).All.Concat(with.All)), def); with = said; // D127: what its target describes
         var both = "WUBRG".SelectMany(c => new[] { (0, "cw_" + c), (1, "cw_" + c) });
-        var eng = WardTests.BoardOn(with, 9950, new[] { 1, 1 }, both.ToArray(), new[] { def.Id, "cw_sam" });
+        var eng = WardTests.BoardOn(with, 9950, new[] { 1, 1 }, both.Concat(new[] { (1, "cm_rock"), (1, "cm_shrine") }).Concat(beside).ToArray(), new[] { def.Id, "cw_sam" });
         int card = WardTests.Put(eng, 0, permits ? "cw_sam" : def.Id, way == Ways.Flashback ? Zone.Graveyard : Zone.Hand);
         if (permits) WardTests.Put(eng, 0, def.Id, Zone.Battlefield);
         WardTests.PassTo(eng, 0);
         foreach (var c in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, 0, c, 6));
         CastWaysTests.Pay = way;
-        try { ModesTests.Say(eng, ModesTests.Start(eng, 0, card, -1), null, null); } finally { CastWaysTests.Pay = null; }
+        int on = -1;
+        if (def.Effect == CardEffect.CounterTargetSpell)
+        { // 0.3.91 (Fervent Denial): a spell of player 1's to counter
+            int theirs = WardTests.Put(eng, 1, "cw_sam", Zone.Hand); ActivatedAbilityTests.NextMain(eng, 1); eng.TestFact(new ManaAddedEvent(0, 1, ManaColor.White, 3)); WardTests.PassTo(eng, 1);
+            TestHelpers.Cast(eng, 1, theirs); foreach (var c in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, 0, c, 6));
+            WardTests.PassTo(eng, 0); on = eng.State.Stack.Last().StackId;
+        }
+        try { if (on >= 0) ModesTests.Say(eng, ModesTests.Start(eng, 0, card, -1), null, null, on); else ModesTests.Say(eng, ModesTests.Start(eng, 0, card, -1), null, null); } finally { CastWaysTests.Pay = null; }
         var cast = eng.Log.OfType<SpellCastEvent>().LastOrDefault();
         if (cast?.DefinitionId != (permits ? "cw_sam" : def.Id)) throw new Exception($"{way}: not cast");
         if (!permits && cast.Choices?.Way != way) throw new Exception($"{way}: cast another way");

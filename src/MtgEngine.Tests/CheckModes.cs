@@ -23,7 +23,7 @@ internal static class CheckModes
             Power = X(e.PowerAmount) ? Amounts.OfX(e.PowerAmount!, 2) : e.Power, PowerAmount = X(e.PowerAmount) ? null : e.PowerAmount, Toughness = X(e.ToughnessAmount) ? Amounts.OfX(e.ToughnessAmount!, 2) : e.Toughness, ToughnessAmount = X(e.ToughnessAmount) ? null : e.ToughnessAmount }).ToList() };
     }
 
-    private const string Helpers = "{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"cm_rock\",\"oracleId\":\"cm_rock\",\"name\":\"cm_rock\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]},"
+    internal const string Helpers = "{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"cm_rock\",\"oracleId\":\"cm_rock\",\"name\":\"cm_rock\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]},"
         + "{\"id\":\"cm_shrine\",\"oracleId\":\"cm_shrine\",\"name\":\"cm_shrine\",\"manaCost\":\"{0}\",\"types\":[\"Enchantment\"]},"
         + "{\"id\":\"cm_bear\",\"oracleId\":\"cm_bear\",\"name\":\"cm_bear\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":3,\"toughness\":3}]}";
 
@@ -82,13 +82,15 @@ internal static class CheckModes
         string Helper(int i) => "{\"id\":\"cv_" + i + "\",\"oracleId\":\"cv_" + i + "\",\"name\":\"cv_" + i + "\",\"manaCost\":\"" + (rule.ForColour && i < 5 ? "{" + C5[i] + "}" : "{0}") + "\",\"types\":[\"Artifact\",\"Creature\"],\"power\":1,\"toughness\":1}";
         var with = new CardDatabase(DslLoader.LoadFromJson(Helpers).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[" + string.Join(",", Enumerable.Range(0, 6).Select(Helper)) + "]}").All).Append(FuzzPlateau).Concat(db.All)
             .GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
+        var (said, beside) = DescribedBoard.Beside(with, def); with = said; // D127
+        if (CheckDescribed.Spell(def) && beside.Length == 0) return "; convoke not tried (its target is in combat or a token)";
         int most = 0;
         foreach (bool taps in new[] { false, true })
         {
             ModesTests.SayX = 2; ManaSourcesBot.MostTaps = taps;
             try
             {
-                var eng = WardTests.BoardOn(with, 9310, new[] { 1, 1 }, Enumerable.Range(0, 24).Select(i => (0, "cv_" + i % 6)).Concat(new[] { (1, "cm_bear"), (1, "cm_rock"), (1, "cm_shrine") }).ToArray(), new[] { def.Id, "cm_bear" });
+                var eng = WardTests.BoardOn(with, 9310, new[] { 1, 1 }, Enumerable.Range(0, 24).Select(i => (0, "cv_" + i % 6)).Concat(new[] { (1, "cm_bear"), (1, "cm_rock"), (1, "cm_shrine") }).Concat(beside).ToArray(), new[] { def.Id, "cm_bear" });
                 int src = WardTests.Put(eng, 0, def.Id, Zone.Hand);
                 WardTests.PassTo(eng, 0);
                 foreach (var c in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, 0, c, 12));

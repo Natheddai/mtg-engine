@@ -71,6 +71,8 @@ public sealed record Selector(
 {
     /// <summary>D110 (105.2c): true: a spell with no colours. Read for spells only (position spellSpent, and a member of its `anyOf`).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? Colorless { get; init; }
+    /// <summary>D127 (105.2c): has none of these colours ("nonblack"); a colourless permanent has none of any.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public ImmutableArray<string> NotColors { get; init; }
     /// <summary>D103: "that share a color / a creature type with equipped creature": "color" or "creatureType". The caller, which sees the host, puts its colours or creature
     /// types in this field's place (EquipmentRules.BindHost, I21); read unbound it matches nothing.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? SharesWithHost { get; init; }
@@ -88,7 +90,7 @@ public static class Selectors
 
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn", "historic", "colorless" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "notColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn", "historic", "colorless" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -153,6 +155,7 @@ public static class Selectors
             combatState ? List("state") : default,
             Str("sharesTypeWith") == "commander"); // D97: decided beside Matches, which sees no game object (GameEngine.SpellMatches)
         if (e.TryGetProperty("colorless", out var cl) && cl.ValueKind is JsonValueKind.True or JsonValueKind.False) sel = sel with { Colorless = cl.GetBoolean() }; // D110
+        if (e.TryGetProperty("notColors", out _)) sel = sel with { NotColors = List("notColors") }; // D127
         return Str("sharesWithHost") is { } sh ? sel with { SharesWithHost = sh } : sel; // D103
     }
 
@@ -214,6 +217,7 @@ public static class Selectors
         var cols = c.View.Colors ?? Array.Empty<string>(); // 0.3.21: a player and a permanent view carry none (costAffected only)
         if (!s.Colors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.Colors.All(x => cols.Contains(x)))) return false;
         if (!s.AnyColors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyColors.Any(x => cols.Contains(x)))) return false;
+        if (!s.NotColors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || c.View.Colors == null || s.NotColors.Any(x => cols.Contains(x)))) return false; // D127: a view without colours is never guessed
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (!s.NotSupertypes.IsDefaultOrEmpty && c.Kind != CandidateKind.Player && s.NotSupertypes.Any(t => sups.Contains(t))) return false; // 0.3.36

@@ -25,6 +25,9 @@ public static class LoopTests
     private static string Pump(int p, int t) => "{\"node\":\"pump\",\"power\":" + p + ",\"toughness\":" + t + ",\"duration\":\"untilEndOfTurn\"," + Self + "}";
     private const string Goblin = "{\"node\":\"createToken\",\"name\":\"Goblin\",\"types\":[\"Creature\"],\"subtypes\":[\"Goblin\"],\"colors\":[\"R\"],\"power\":1,\"toughness\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}";
     private const string Counter = "{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":{\"kind\":\"fixed\",\"n\":1},\"target\":{\"self\":true}}";
+    /// <summary>Gains 1 life for each creature that enters, and rolls a die as well once you control this many.</summary>
+    private static string Gambler(int from) => Body("lp_gambler" + from, When("entersBattlefield", "{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}", Gain() + ",{\"node\":\"rollDice\",\"sides\":6," + You
+        + ",\"if\":{\"condition\":\"compare\",\"left\":{\"kind\":\"count\",\"of\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}},\"op\":\"atLeast\",\"right\":" + from + "}}"));
     private static string Give(string sub) => "{\"cost\":\"sacrifice\",\"selector\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"" + sub + "\"]}}";
     internal static readonly string[] Made =
     {
@@ -34,6 +37,7 @@ public static class LoopTests
         Body("lp_horde", When("entersBattlefield", "{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}", Gain(), ",\"interveningIf\":{\"condition\":\"controls\",\"selector\":{\"of\":\"permanent\",\"types\":[\"Creature\"]},\"atLeast\":10}")),
         Sized("lp_bird", 1, 1, ",\"subtypes\":[\"Bird\"]"),
         Body("lp_altar", Act(Give("Bird"), Gain()), When("dies", "{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Bird\"],\"other\":true}", "{\"node\":\"moveZone\",\"destination\":\"hand\",\"target\":{\"of\":\"permanent\",\"ref\":\"triggerObject\"}}")),
+        Body("lp_pit", Act(Give("Goblin"), Gain())), Gambler(6), Gambler(7),
         Body("lp_tome", Act(Mana("{0}"), "{\"node\":\"draw\",\"count\":1," + You + "}")),
         Body("lp_drain", Act(Mana("{0}"), "{\"node\":\"loseLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"opponent\",\"mode\":\"each\"}}")),
         Card("lp_ring", "\"Artifact\"", ",\"abilities\":[" + Act("{\"cost\":\"tap\"}", "{\"node\":\"addMana\",\"color\":\"C\",\"amount\":1," + You + "}") + "]"),
@@ -187,7 +191,36 @@ public static class LoopTests
         var e = Board("lp_well"); Once("lp_well")(e); var w = Loop(e);
         foreach (int times in new[] { 0, -1, GameEngine.MaxLoopTimes + 1 }) Assert.True(!Propose(e, w.Loop, times).Ok, $"{times} times");
         Assert.True(!Propose(e, w.Loop + 1, 5).Ok && !Propose(e, 0, 5).Ok, "not a round"); Assert.True(!Prio(e).Available.Any(a => a.Type == PriorityActionType.ProposeLoop), "never on offer, so no bot picks it");
-        var two = Board("lp_hellion"); Once("lp_hellion")(two); Once("lp_hellion")(two); var h = Loop(two); Assert.True(h.WhyNot != null, "it dies of the second more"); 
+        var two = Board("lp_hellion"); foreach (int _ in new int[2]) Once("lp_hellion")(two); var h = Loop(two); Assert.True(h is { WhyNot: null, Most: 2 }, "it dies of the second more: " + h); 
+    }
+
+    /// <summary>733.2a: with mana for two more, two are allowed and three aren't; the option says so beforehand.</summary>
+    [MtgTest] public static void Test_Loop_OnlyTwoMore()
+    {
+        foreach (int more in new[] { 1, 2 })
+        {
+            var eng = Board(Enumerable.Repeat("lp_ring", more + 1).Append("lp_pump").ToArray()); Once("lp_pump")(eng); var o = Loop(eng);
+            Assert.True(o.WhyNot == null && o.Most == more && o.MostWhy!.StartsWith($"It can be done only {(more == 1 ? "once" : "twice")} more: "), o.ToString());
+            var no = Propose(eng, o.Loop, more + 1); Assert.True(!no.Ok && no.Rejection!.Reason == o.MostWhy, "one too many"); var end = Repeat(eng, more); Assert.Equal(more, end.Rounds, end.Reason); End(eng);
+        }
+        var any = Board("lp_well"); Once("lp_well")(any); Assert.True(Loop(any) is { Most: null, MostWhy: null }, "no limit");
+    }
+
+    /// <summary>733.2a: the trigger rolls a die once you control six (or seven) creatures; there are three after the round by hand. The run ends in the round that rolls, and what came before stands.</summary>
+    [MtgTest] public static void Test_Loop_ChanceThatStartsLater()
+    {
+        var eng = Board("lp_maker", "lp_gambler6"); Once("lp_maker")(eng); var o = Loop(eng); Assert.True(o is { WhyNot: null, Most: 2 } && o.MostWhy!.EndsWith("A die is rolled in it."), o.ToString());
+        eng = Board("lp_maker", "lp_gambler7"); Once("lp_maker")(eng); var end = Repeat(eng, 20);
+        Assert.True(end.Rounds == 3 && end.Reason == "A die is rolled in it.", end.ToString()); Assert.Equal(1, eng.Log.Count(e => e is DiceRolledEvent), "one roll"); Assert.Equal(7, eng.State.Battlefield.Count(i => O(eng, i).ControllerIndex == 0), "seven creatures"); End(eng);
+    }
+
+    /// <summary>"One just like it": an untapped Goblin is given up each round, never a tapped one; with only tapped ones left the run ends.</summary>
+    [MtgTest] public static void Test_Loop_LikeIsUntappedToo()
+    {
+        var eng = Board("lp_maker", "lp_pit"); foreach (int _ in new int[6]) { Use(eng, "lp_maker"); Settle(eng); } ActivatedAbilityTests.NextMain(eng, 0);
+        var goblins = eng.State.Battlefield.Where(i => O(eng, i).IsToken).ToList(); Assert.Equal(6, goblins.Count); foreach (int id in goblins.Take(2)) eng.TestFact(new ObjectTappedEvent(0, id, true)); PassTo(eng, 0);
+        _last = true; try { Use(eng, "lp_pit"); } finally { _last = false; } Settle(eng); var end = Repeat(eng, 5); Assert.Equal(3, end.Rounds, end.Reason);
+        Assert.Equal(string.Join(",", goblins.Take(2)), string.Join(",", eng.State.Battlefield.Where(i => O(eng, i).IsToken)), "the two tapped ones stay"); End(eng);
     }
 
     // ------------------------------------------------------------------ opponents (733.2b-c)
@@ -322,9 +355,9 @@ public static class LoopTests
                     step++; if (e.Pending is not PriorityActionRequest { PlayerIndex: var p } || e.State.IsGameOver) return;
                     var all = e.Seat(p).PreviewLoop(); if (all.Loops.IsEmpty) return;
                     looked++; var o = all.Loops[0]; if (o.WhyNot != null) { whys[o.WhyNot] = whys.GetValueOrDefault(o.WhyNot) + 1; return; }
-                    var f = e.TestFork(); Ok(f.SubmitDecision(new PriorityActionResponse(f.Pending!.RequestId, p, PriorityActionType.ProposeLoop) { Loop = o.Loop, Times = 4 })); run++; bool named = false;
-                    while (f.Pending is LoopAnswerRequest q) { bool stop = !named && step % 2 == 0 && q.Places.Length > 0; named |= stop; Ok(f.SubmitDecision(stop ? new LoopAnswerResponse(q.RequestId, q.PlayerIndex, 1 + step % 4, q.Places[step % q.Places.Length].Place) : new LoopAnswerResponse(q.RequestId, q.PlayerIndex))); }
-                    var end = Last(f); rounds += end.Rounds; if (end.Rounds == 4) full++; if (end.StoppedBy != null) stopped++; if (end.Rounds < 3 && end.StoppedBy == null && !named) throw new Exception($"{string.Join(" ", o.Steps)}: the preview did three, the game {end.Rounds}: {end.Reason}");
+                    int times = o.Most ?? 4; var f = e.TestFork(); Ok(f.SubmitDecision(new PriorityActionResponse(f.Pending!.RequestId, p, PriorityActionType.ProposeLoop) { Loop = o.Loop, Times = times })); run++; bool named = false;
+                    while (f.Pending is LoopAnswerRequest q) { bool stop = !named && step % 2 == 0 && q.Places.Length > 0; named |= stop; Ok(f.SubmitDecision(stop ? new LoopAnswerResponse(q.RequestId, q.PlayerIndex, 1 + step % times, q.Places[step % q.Places.Length].Place) : new LoopAnswerResponse(q.RequestId, q.PlayerIndex))); }
+                    var end = Last(f); rounds += end.Rounds; if (end.Rounds == times) full++; if (end.StoppedBy != null) stopped++; if (end.Rounds < Math.Min(3, times) && end.StoppedBy == null && !named) throw new Exception($"{string.Join(" ", o.Steps)}: the preview did {Math.Min(3, times)}, the game {end.Rounds}: {end.Reason}");
                     FuzzTests.ValidateState(f); if (!f.VerifyReplay().Equal) throw new Exception("replay");
                 };
                 try { FuzzTests.RunOneManaAwareSeed(seed); } finally { FuzzTests.OnStep = null; }
@@ -345,7 +378,7 @@ public static class LoopTests
     /// <summary>Each of these fails a scenario above by name when its part is missing.</summary>
     [MtgTest] public static void Test_Loop_Ablations()
     {
-        foreach (var (off, test) in new (Abl, Action)[] { (Abl.IgnoreDifference, Test_Loop_StopsByItself), (Abl.IgnorePlace, Test_Loop_Interrupt), (Abl.MayPass, Test_Loop_Interrupt), (Abl.NoRenaming, Test_Loop_AsByHand_TokenEachRound) })
+        foreach (var (off, test) in new (Abl, Action)[] { (Abl.IgnoreDifference, Test_Loop_StopsByItself), (Abl.IgnorePlace, Test_Loop_Interrupt), (Abl.MayPass, Test_Loop_Interrupt), (Abl.NoRenaming, Test_Loop_AsByHand_TokenEachRound), (Abl.LikeMayBeTapped, Test_Loop_LikeIsUntappedToo), (Abl.IgnoreChance, Test_Loop_ChanceThatStartsLater) })
         {
             GameEngine.TestLoopAblation = off; bool failed = false;
             try { test(); } catch (Exception) { failed = true; } finally { GameEngine.TestLoopAblation = Abl.None; }

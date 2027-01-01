@@ -182,6 +182,8 @@ public enum CardEffect
     TaxAttacks,
     /// <summary>D119 (723.3a): the source becomes prepared.</summary>
     BecomePrepared,
+    /// <summary>D127 (701.26b): untap the target, or (Word "self") the ability's own permanent.</summary>
+    UntapTarget,
 }
 
 public enum TriggerEvent

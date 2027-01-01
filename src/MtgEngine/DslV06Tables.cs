@@ -235,6 +235,7 @@ public sealed record V06Tables(
             // 0.3.21 (v0.16): a spell's colours, read from its mana cost (105.2, 202.2a). Cost modifiers only.
             ["colors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected, "target" }, Since: "0.16", PositionsSince: new() { ["target"] = DslVocabulary.Batch8bSince }),
             ["anyColors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected }, Since: "0.16"),
+            ["notColors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { "target" }, Since: DescribedTargets.Since), // D127 (105.2c): "nonblack"
             ["name"] = new("string", null, new[] { "search" }, Since: "0.15"),
             // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
             ["attacking"] = new("bool", null, new[] { "effectCount" }, Since: "0.17"),
@@ -306,6 +307,7 @@ public sealed record V06Tables(
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
+        JoinSince(DescribedTargets.Since, "target", "token"); JoinSince(DescribedTargets.Since, "anyOfMember", DescribedTargets.MemberFields); // D127
         JoinSince(b3, "conditionObject", "anySubtypes");
         JoinSince(Prepared.Since, "conditionObject", "anyTypes"); // D119: "artifact and/or creature cards"
         JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
@@ -930,7 +932,8 @@ public sealed record V06Tables(
             // G1 (0.3.14): `keywords` (several) is Concerted Care's spell shape; activated grantKeyword keeps one `keyword`. Found in
             // verification: without this the tables over-promised it (the loader rejects it).
             new("grantKeywordsNotActivated", "ability", "forbids",
-                new[] { M("kind", "eq", "\"activated\""), M("effects[*].node", "eq", "\"grantKeyword\""), M("effects[*].keywords", "present") }, Array.Empty<Match>()),
+                new[] { M("kind", "eq", "\"activated\""), M("effects[*].node", "eq", "\"grantKeyword\""), M("effects[*].keywords", "present") }, Array.Empty<Match>(),
+                ExceptSince: DescribedTargets.Since, Except: new[] { M("kind", "eq", "\"activated\"") }), // D127: several keywords as the ability's one effect
             // G1: Glóin's triggered addMana is one color; a choice of color stays activated-only (the trigger has no decision).
             new("triggeredAddManaOneColor", "ability", "forbids",
                 new[] { M("kind", "eq", "\"triggered\""), M("effects[*].node", "eq", "\"addMana\""), M("effects[*].orColors", "present") }, Array.Empty<Match>()),
@@ -1262,6 +1265,7 @@ public sealed record V06Tables(
             ["listCounterKinds"] = new[] { "p1p1" }, ["listDurations"] = new[] { "untilEndOfTurn" }, ["listDamageSource"] = false, ["listEventAmount"] = false },
         ["attachTriggerObject"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["kinds"] = new[] { "triggered" }, ["slots"] = new[] { "attachment", "to" },
             ["with"] = new Dictionary<string, object> { ["attachment"] = "to is a chosen target permanent (triggerTargetAny)", ["to"] = "attachment is self" } },
+        ["describedTargets"] = DescribedTargets.Manifest(), // D127
         ["qualifiedTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["kinds"] = new[] { "activated" }, ["nodes"] = QualifiedTargetNodes, ["of"] = "permanent", ["mode"] = "target",
             ["types"] = new[] { "Creature" }, ["fields"] = QualifiedTargetFields },
         ["activatedGroups"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["nodes"] = ActivatedGroupNodes, ["of"] = "permanent", ["mode"] = "each", ["fields"] = TriggerGroupFields },

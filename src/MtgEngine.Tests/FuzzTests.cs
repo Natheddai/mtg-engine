@@ -969,6 +969,7 @@ public static partial class FuzzTests
                 if (MonarchGame(seed)) d.AddRange(MonarchDeck); // D112 to D114
                 if (StackCopyGame(seed)) d.AddRange(StackCopyDeck); // D116
                 if (AttackDutyGame(seed)) d.AddRange(AttackDutyDeck); // D117
+                if (DescribedGame(seed)) d.AddRange(DescribedDeck); // D127
                 if (SagaGame(seed)) d.AddRange(SagaDeck); // D118
                 if (PrepareGame(seed)) d.AddRange(PrepareDeck); // D119
                 if (WalkerGame(seed)) d.AddRange(seed % 64 == 44 ? WalkerCards : WalkerDeck); // D107, D108
@@ -991,12 +992,12 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed) || BannerGame(seed) || CopyTokenGame(seed) || CombatGame(seed) || ClassGame(seed) || HiddenGame(seed) || MonarchGame(seed) || TypesGame(seed) || WalkerGame(seed) || StackCopyGame(seed) || AttackDutyGame(seed) || SagaGame(seed) || PrepareGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed) || BannerGame(seed) || CopyTokenGame(seed) || CombatGame(seed) || ClassGame(seed) || HiddenGame(seed) || MonarchGame(seed) || TypesGame(seed) || WalkerGame(seed) || StackCopyGame(seed) || AttackDutyGame(seed) || SagaGame(seed) || PrepareGame(seed) || DescribedGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else if (ConvokeGame(seed, players)) // D97
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40, CommandZone = decks.Select(_ => new List<string> { ConvokeShapes + "the-wandering-rescuer" }).ToList() });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
-            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : BannerGame(seed) ? SetUpBanner(eng) : CopyTokenGame(seed) ? SetUpCopyToken(eng) : CombatGame(seed) ? SetUpCombat(eng) : ClassGame(seed) ? SetUpClass(eng) : HiddenGame(seed) ? SetUpHidden(eng) : MonarchGame(seed) ? SetUpMonarch(eng) : TypesGame(seed) ? SetUpTypes(eng) : WalkerGame(seed) ? SetUpWalkers(eng, seed % 64 == 44) : StackCopyGame(seed) ? SetUpStackCopy(eng) : AttackDutyGame(seed) ? SetUpAttackDuty(eng) : SagaGame(seed) ? SetUpSaga(eng) : PrepareGame(seed) ? SetUpPrepare(eng) : 0; // the log index where the random play starts
+            int steps = 0, played = players != null ? 0 : DescribedGame(seed) ? SetUpDescribed(eng) : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : BannerGame(seed) ? SetUpBanner(eng) : CopyTokenGame(seed) ? SetUpCopyToken(eng) : CombatGame(seed) ? SetUpCombat(eng) : ClassGame(seed) ? SetUpClass(eng) : HiddenGame(seed) ? SetUpHidden(eng) : MonarchGame(seed) ? SetUpMonarch(eng) : TypesGame(seed) ? SetUpTypes(eng) : WalkerGame(seed) ? SetUpWalkers(eng, seed % 64 == 44) : StackCopyGame(seed) ? SetUpStackCopy(eng) : AttackDutyGame(seed) ? SetUpAttackDuty(eng) : SagaGame(seed) ? SetUpSaga(eng) : PrepareGame(seed) ? SetUpPrepare(eng) : 0; // the log index where the random play starts
             bool crowded = false;
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
@@ -1556,7 +1557,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-", "mix-", "payx-", "banner-", "copytoken-", "combat-", "types-", "walker-", "class-", "rift-", "hidden-", "monarch-", "sneak-", "stackcopy-", "attackduty-", "saga-", "prepare-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-", "mix-", "payx-", "banner-", "copytoken-", "combat-", "types-", "walker-", "class-", "rift-", "hidden-", "monarch-", "sneak-", "stackcopy-", "attackduty-", "described-", "saga-", "prepare-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
@@ -1763,6 +1764,25 @@ public static partial class FuzzTests
             Put(p, Zone.Battlefield, new[] { StackCopyShapes + "strionic-resonator", "fz_strong", "fz_warded" }.Concat(Enumerable.Repeat("plateau", 7)).ToArray());
             Put(p, Zone.Hand, StackCopyShapes + "wylls-reversal", "fz_zapper", "fz_shot");
         }
+        return eng.Log.Count;
+    }
+    /// <summary>One effect on a described permanent (D127): the shape files "described-" are only in these games (seed % 64 == 62, beside the shape groups), 40 life. The first two players begin with those of the cards
+    /// that have an ability to use, and with three of each basic land, and have five others in hand. Draws from no random stream. Returns the log's length.</summary>
+    private const string DescribedShapes = ShapePrefix + "described-";
+    private static readonly string[] Basics = { "plains", "island", "swamp", "mountain", "forest" };
+    private static readonly string[] DescribedBegins = { "chronomaton", "herald-of-the-sun", "viridian-scout", "cathar-commando", "stonehorn-chanter", "air-marshal", "aether-spellbomb", "beacon-hawk", "infantry-veteran", "icy-manipulator", "horseshoe-crab",
+        "arbor-elf", "dogged-hunter", "pegasus-courser", "midnight-guard" };
+    private static string[] DescribedDeck => ShapeIds.Where(x => x.StartsWith(DescribedShapes, StringComparison.Ordinal)).SelectMany(x => Enumerable.Repeat(x, DescribedBegins.Contains(x[DescribedShapes.Length..]) ? 1 : 5)).Concat(Basics.SelectMany(x => Enumerable.Repeat(x, 7))).ToArray();
+    private static bool DescribedGame(ulong seed) => seed % 64 == 62 && !TestExcludeShapes;
+    private static int SetUpDescribed(GameEngine eng)
+    {
+        TestHelpers.KeepAllMulligans(eng);
+        foreach (int p in new[] { 0, 1 })
+            foreach (var id in DescribedBegins.Where((_, i) => i % 2 == p).Select(x => DescribedShapes + x).Concat(Basics).Concat(Basics).Concat(Basics))
+                eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+        foreach (int p in new[] { 0, 1 })
+            foreach (string id in new[] { "acidic-slime", "righteousness", "assassinate", "elite-javelineer", "hyrax-tower-scout" }.Select(x => DescribedShapes + x)) // the rarest in hand
+                if (!eng.State.Players[p].Hand.Any(x => eng.State.Objects[x].DefinitionId == id)) eng.TestMoveObject(eng.State.Players[p].Library.First(x => eng.State.Objects[x].DefinitionId == id), Zone.Hand);
         return eng.Log.Count;
     }
     /// <summary>Chaos Dragon and "attacks each combat if able" (D117): the shape files "attackduty-" are only in these games (seed % 64 == 38, beside the shape groups), 40 life. The first two players begin with both creatures, lands and the
@@ -2035,7 +2055,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(HiddenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MonarchShapes, StringComparison.Ordinal) && !d.Id.StartsWith(SneakShapes, StringComparison.Ordinal) && !d.Id.StartsWith(StackCopyShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AttackDutyShapes, StringComparison.Ordinal) && !d.Id.StartsWith(SagaShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PrepareShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ClassShapes, StringComparison.Ordinal) && !d.Id.StartsWith(RiftShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WalkerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MixShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PayXShapes, StringComparison.Ordinal) && !d.Id.StartsWith(BannerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CopyTokenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CombatShapes, StringComparison.Ordinal) && !d.Id.StartsWith(TypesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(HiddenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MonarchShapes, StringComparison.Ordinal) && !d.Id.StartsWith(SneakShapes, StringComparison.Ordinal) && !d.Id.StartsWith(StackCopyShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AttackDutyShapes, StringComparison.Ordinal) && !d.Id.StartsWith(DescribedShapes, StringComparison.Ordinal) && !d.Id.StartsWith(SagaShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PrepareShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ClassShapes, StringComparison.Ordinal) && !d.Id.StartsWith(RiftShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WalkerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MixShapes, StringComparison.Ordinal) && !d.Id.StartsWith(PayXShapes, StringComparison.Ordinal) && !d.Id.StartsWith(BannerShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CopyTokenShapes, StringComparison.Ordinal) && !d.Id.StartsWith(CombatShapes, StringComparison.Ordinal) && !d.Id.StartsWith(TypesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {
