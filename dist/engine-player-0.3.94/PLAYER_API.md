@@ -803,7 +803,10 @@ For a bot that tries things out. `PlayerSeat.Imagine(Guess)` → `ImagineResult(
 - A hidden commander is the first card of that name in its owner's guess (hand, then library), or nowhere. Who the commanders are stays known (903.3).
 - The same position, guess and answers give the same game. Imagining takes about 0.3 ms.
 - **`ImaginedGame.Copy()`** (1.42.0; D129): a second game that stands where this one does, **at any question**, in the middle of a cast or a resolution too. Imagine once for a guess, then copy for every line you try: a copy takes a few microseconds. The two go on apart: the same answers bring the same in both, shuffles and dice too, and nothing done in one shows in the other. To try other luck, imagine again with another `Seed`.
-  One game, its copies included, on **one thread** for now: several threads at once come in the next version, with the measured speed.
+- **Several threads** (1.43.0; D130): play each copy on a thread of its own, as many at once as you like, copies of one game or of several. The results are those of one thread.
+  One game is never used by two threads at once, not even to read `Pending` or `View`. The one exception is `Copy()`: several threads may copy a game that nobody is playing just then. So keep the imagined game as it is and let every thread copy it.
+  `Imagine` itself reads the real game: call it where you answer the real game's questions.
+- **What it costs** (release build, four players at turn 24, 50 answers a try, 4 cores at 2.3 GHz): a copy 0.003 ms; an answer 0.08 ms on one thread, 0.022 ms with four together, so about 930 tries a second; 20 to 24 KB an answer. A `View` isn't in it.
 
 ## 5. Runner checks without `State`
 ```csharp

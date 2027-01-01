@@ -4,12 +4,12 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 (search its `O-n`; the 12-27 block holds the last full list).
 
 ## State <!-- budget 1100 -->
-- Engine 0.3.93, `PlayerApi` 1.42.0, `dist/` at 0.3.93. Last decision: D129.
+- Engine 0.3.94, `PlayerApi` 1.43.0, `dist/` at 0.3.94. Last decision: D130.
 - DSL v0.50 is open: the next slice adds to it until the compiler takes it. v0.49 is frozen.
-- **Next: sections 3 and 4 of `ENGINE-2027-01-01-play-ahead-copies`**: several threads, `play-ahead-cost`. What to start from: the report of 0.3.93, "For the next session". Then `REVIEWER_STATUS.md`.
+- **Play-ahead is built.** Its speed just misses the goal (21.5 µs an answer on 4 threads, goal 20): the review rules the speed slice; the report of 0.3.94 has the profile. Then `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 54, then 30; add a slice's file prefix to `ShapeFilePrefixes`.
-- A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`.
+- A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a static or a member filled when asked in the tables of `ImagineThreadTests`.
 - 0.3.91 (D127): an effect on a permanent the card describes is a row in `DescribedTargets.cs`.
 - 0.3.90: a new request kind also goes in `LoopAnswers`.
 - New sums and products go through `Numbers`. A new mana cost goes in `WayOf`.
@@ -35,4 +35,4 @@ Gaps and limits:
   (no battles, "−X", emblems), **O-75** shape cards' tokens not in random games, **O-86** prepared. O-84's 508.1d part closed (D123).
 - **O-69** closed (D115). **O-89** loops: the limits in D126 (733.3, 733.4, extra combats).
 - **O-90** described targets: the limits in D127, and four things the manifest allows and the loader refuses.
-- **O-91** play-ahead: the limits in D128 and D129 (one thread, not from inside a cast).
+- **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast; the speed).
