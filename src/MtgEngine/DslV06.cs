@@ -37,6 +37,8 @@ public sealed class V06Checker
 
     private bool _marks;     // D127: reducing a file of v0.50 or later
     private bool _composes;  // D132: reducing a file of v0.51 or later
+    private bool _groups;    // D133: reducing a file of v0.52 or later, or an effect of one judged alone
+    private bool Grouped => _groups || _minor >= DslVocabulary.MinorOf(DescribedGroups.Since);
     private bool _older;     // D127: judge as before v0.50, without DescribedTargets
     private bool _described; // D127: inside an effect DescribedTargets has a row for
 
@@ -1306,7 +1308,7 @@ public sealed class V06Checker
     /// and the reducer both ask here, with the same words (v0.50's), so a later MINOR that widens an older shape can't move a card from one to the other.</summary>
     private bool IsDescribed(JsonElement effects, string kind, JsonElement owner)
     {
-        if (_older || _asMode || DescribedTargets.Of(kind, effects, owner) == null) return false;
+        if (_older || _asMode || DescribedTargets.Of(kind, effects, owner) == null && !(Grouped && DescribedGroups.Of(kind, effects, owner) != null)) return false;
         var older = new V06Checker(this);
         older.Effects(effects, kind, owner);
         return older.F.Count > 0;
@@ -1316,7 +1318,7 @@ public sealed class V06Checker
     {
         apart = null;
         if (_older || _asMode) return false;
-        bool takes = ComposedEffects.Takes(kind, effects, owner, ComposedEffects.MinEffects, out apart);
+        bool takes = ComposedEffects.Takes(kind, effects, owner, ComposedEffects.MinEffects, Grouped, out apart);
         if (!takes && apart == null) return false;
         var older = new V06Checker(this);
         older.Effects(effects, kind, owner);
@@ -1326,7 +1328,8 @@ public sealed class V06Checker
     private bool TakenAlone(JsonElement e, string kind, JsonElement owner)
     {
         string node = e.GetProperty("node").GetString()!;
-        var one = new V06Checker(this) { _older = false };
+        var one = new V06Checker(this) { _older = false, _groups = Grouped };
+        if (Grouped) one._minor = DslVocabulary.MinorOf(DescribedGroups.Since); // D133: with the words of v0.52, so that a later MINOR can't move a card either
         if (ComposedEffects.OnlyInList.TryGetValue(kind, out var only) && only.Contains(node)) one.Fields(e, T.EffectNodes[node].Slots, new Ctx(kind, null, e), skip: "node");
         else { var alone = ComposedEffects.Alone(e, kind, owner); one.Effects(alone.GetProperty("effects"), kind, alone); }
         return one.F.Count == 0;
@@ -1337,6 +1340,12 @@ public sealed class V06Checker
         _described = true;
         Fields(e, T.EffectNodes[node].Slots, new Ctx(kind, null, e), skip: "node");
         _described = false;
+        if (DescribedGroups.Of(kind, v, owner) != null) // D133: nothing is chosen
+        {
+            ComputedAmounts(kind, v, false);
+            if (kind == "spell" && owner.TryGetProperty("targets", out var none) && !(none.ValueKind == JsonValueKind.String && none.GetString() == "none")) Fail(RejectionCauses.Constraint, "a spell about a group takes no 'targets'");
+            return;
+        }
         bool self = e.GetProperty("target").TryGetProperty("self", out _);
         ComputedAmounts(kind, v, !self);
         if (kind == "spell" && !DescribedTargets.WordFits(owner.TryGetProperty("targets", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null, e.GetProperty("target")))
@@ -1521,7 +1530,7 @@ public sealed class V06Checker
             case "targetCreatureYouControl":
             case "movedByPreviousEffect":
                 {
-                    if (kind != "spell" || !isList) return Bad($"moveZone '{w}' outside a spell's effect list not implemented");
+                    if (kind != "spell" || !isList || list.GetArrayLength() < 2) return Bad($"moveZone '{w}' outside a spell's effect list not implemented"); // a mode's list may be one effect long
                     string? targets = owner.TryGetProperty("targets", out var tg) && tg.ValueKind == JsonValueKind.String ? tg.GetString() : null;
                     var first = list[0]; var second = list[1];
                     bool firstOk = first.TryGetProperty("node", out var fn) && fn.GetString() == "moveZone" && first.TryGetProperty("target", out var ft) && ListWord(ft) == "targetCreatureYouControl"
@@ -1631,7 +1640,7 @@ public sealed class V06Checker
     public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false, int minor = 0)
     {
         var t = tables ?? V06Tables.Default;
-        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since), _composes = minor >= DslVocabulary.MinorOf(ComposedEffects.Since) };
+        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since), _composes = minor >= DslVocabulary.MinorOf(ComposedEffects.Since), _groups = minor >= DslVocabulary.MinorOf(DescribedGroups.Since) };
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
         if (o["abilities"] is JsonArray abs0)
         {
@@ -1808,7 +1817,7 @@ public sealed class V06Checker
         {
             using var od = JsonDocument.Parse(owner.ToJsonString());
             if (IsDescribed(od.RootElement.GetProperty("effects"), triggered ? "triggered" : spell ? "spell" : "activated", od.RootElement)) // D127: the target rides whole
-            { var whole = de["target"]!.DeepClone(); ReduceSlots(de, triggered, skipTarget: true); de["target"] = whole; de[DescribedTargets.Mark] = true; return; }
+            { var whole = de["target"]?.DeepClone(); ReduceSlots(de, triggered, skipTarget: true); if (whole != null) de["target"] = whole; de[DescribedTargets.Mark] = true; return; } // D133: proliferate has none
         }
         using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Of(triggered ? "triggered" : spell ? "spell" : "activated", sd.RootElement, mode: spell && _asMode) != null) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
         foreach (var en in effs)

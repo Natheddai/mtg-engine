@@ -16,7 +16,7 @@ public sealed partial class GameEngine
         int ctl = Ctl(o); Say("controller", ctl);
         var (types, subtypes) = EffectHooks.DerivedTypes(o, s, Cards); All("types", types); All("subtypes", subtypes);
         All("colours", EffectHooks.EffectiveColors(o, s, Cards)); Say("size", EffectHooks.LayeredPT(o, s, Cards));
-        All("keywords", EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal)); All("ward", EffectHooks.WardCosts(o, s, Cards)); Say("ward in all", EffectHooks.WardPayment(o, s, Cards));
+        All("keywords", EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal)); All("rules", GroupRules.On(o, s, Cards)); All("ward", EffectHooks.WardCosts(o, s, Cards)); Say("ward in all", EffectHooks.WardPayment(o, s, Cards));
         All("triggers", EffectHooks.EffectiveTriggers(o, s, Cards).Select(t => (object)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(t)));
         All("granted", EffectHooks.GrantedAbilitiesOf(o, s, Cards).Select(g => (object)$"{g.SourceDefId}#{g.Index}")); Say("no abilities", EffectHooks.AbilitiesRemoved(o, s, Cards));
         Say("cost changes", Costs.TestChangesOf(o, s, Cards)); All("rule statics", EffectHooks.EffectiveRuleStatics(o, s, Cards).Select(r => r.Node)); All("mana", ManaAbilitiesOf(o));

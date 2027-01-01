@@ -177,6 +177,10 @@ public static class Selectors
     public static Selector? Shorthand(string position, string? word)
         => word != null && ShorthandCache.TryGetValue(position, out var m) && m.TryGetValue(word, out var s) ? s : null;
 
+    /// <summary>Does it ask for more than the plain view of a permanent has: power, toughness, mana value, keywords, what is attached, whether it attacked?</summary>
+    internal static bool ReadsMore(Selector s) => !s.Stats.IsDefaultOrEmpty || !s.Keywords.IsDefaultOrEmpty || !s.AnyKeywords.IsDefaultOrEmpty || !s.NotKeywords.IsDefaultOrEmpty || s.AttachedBy != null || s.AttackedThisTurn != null
+        || !s.AnyOf.IsDefaultOrEmpty && s.AnyOf.Any(ReadsMore);
+
     public static bool Matches(Selector s, Candidate c, SelectorContext ctx)
     {
         if (!s.Unhandled.IsEmpty)

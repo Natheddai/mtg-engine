@@ -377,7 +377,7 @@ internal readonly struct Walk(GameState s, TokenGroup[]? groups)
 internal sealed class EffectFacts
 {
     public bool Layer24, Grants, Storied;
-    public IReadOnlyList<ContinuousEffectEntry> Shared = Array.Empty<ContinuousEffectEntry>();
+    public IReadOnlyList<ContinuousEffectEntry> Shared = Array.Empty<ContinuousEffectEntry>(), Rules = Array.Empty<ContinuousEffectEntry>(); // Rules: D133
     public HashSet<int> SourcesOfShared = new();
     public ImmutableDictionary<int, ImmutableArray<ContinuousEffectEntry>> Own = ImmutableDictionary<int, ImmutableArray<ContinuousEffectEntry>>.Empty;
     private static readonly ConditionalWeakTable<ContinuousEffectEntry[], EffectFacts> Table = new();
@@ -395,7 +395,7 @@ internal sealed class EffectFacts
                 if (OnlyItself(e)) { if (!own.TryGetValue(e.SourceObjectId, out var l)) own[e.SourceObjectId] = l = new(); l.Add(e); }
                 else { shared.Add(e); x.SourcesOfShared.Add(e.SourceObjectId); }
             }
-            x.Shared = shared; x.Own = own.ToImmutableDictionary(k => k.Key, k => k.Value.ToImmutableArray());
+            x.Shared = shared; x.Rules = shared.Where(e => e.Node == GroupRules.Node).ToArray(); x.Own = own.ToImmutableDictionary(k => k.Key, k => k.Value.ToImmutableArray());
             return x;
         });
     }
@@ -410,7 +410,7 @@ internal sealed class EffectFacts
         int src = c.Effect.SourceObjectId;
         Table.AddOrUpdate(ImmutableCollectionsMarshal.AsArray(after.ContinuousEffects)!, new EffectFacts
         {
-            Layer24 = x.Layer24, Grants = x.Grants || c.Effect.Node == "grantAbility", Storied = x.Storied || string.Equals(c.Effect.Keyword, Keywords.Storied, StringComparison.OrdinalIgnoreCase), Shared = x.Shared, SourcesOfShared = x.SourcesOfShared,
+            Layer24 = x.Layer24, Grants = x.Grants || c.Effect.Node == "grantAbility", Storied = x.Storied || string.Equals(c.Effect.Keyword, Keywords.Storied, StringComparison.OrdinalIgnoreCase), Shared = x.Shared, Rules = x.Rules, SourcesOfShared = x.SourcesOfShared,
             Own = x.Own.SetItem(src, x.Own.TryGetValue(src, out var l) ? l.Add(c.Effect) : ImmutableArray.Create(c.Effect)),
         });
     }

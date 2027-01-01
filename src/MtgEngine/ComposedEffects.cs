@@ -20,8 +20,8 @@ internal static class ComposedEffects
     internal const string Permanent = "permanent", Player = "player", Any = "any", Spell = "spell", Self = "self", TriggerObject = "triggerObject", You = "you", EachOpponent = "eachOpponent", EachPlayer = "eachPlayer", Group = "group";
     internal static readonly string[] Chosen = { Any, Permanent, Player, Spell };
 
-    internal sealed record Row(string Node, string[] On, string[] Slots, string[]? Kinds = null, string Target = "target");
-    private static readonly string[] Permanents = { Permanent, Self, TriggerObject, Group }, Yours = { You };
+    internal sealed record Row(string Node, string[] On, string[] Slots, string[]? Kinds = null, string Target = "target", string[]? Later = null); // Later: what it is about from v0.52 on (D133); Target "": it has none
+    private static readonly string[] Permanents = { Permanent, Self, TriggerObject, Group }, Yours = { You }, Groups = { Group };
     internal static readonly Row[] Table =
     {
         new("addCounters", Permanents, new[] { "count", "kind" }),
@@ -30,32 +30,31 @@ internal static class ComposedEffects
         new("counter", new[] { Spell }, Array.Empty<string>(), new[] { "spell" }),
         new("createToken", Yours, new[] { "colors", "count", "keywords", "name", "power", "predefined", "subtypes", "tapped", "toughness", "types" }),
         new("damage", new[] { Any, Permanent, Player, Self, You, EachOpponent, EachPlayer, Group }, new[] { "amount" }),
-        new("destroy", new[] { Permanent }, Array.Empty<string>()),
+        new("destroy", new[] { Permanent, Group }, Array.Empty<string>(), Later: Groups),
+        new("destroyAll", Groups, Array.Empty<string>(), Later: Groups),
         new("discard", Yours, new[] { "count" }),
         new("draw", Yours, new[] { "count" }),
         new("gainLife", Yours, new[] { "amount" }),
         new("grantKeyword", Permanents, new[] { "duration", "keyword", "keywords" }),
         new("loseLife", new[] { Player, You, EachOpponent, EachPlayer }, new[] { "amount" }),
         new("moveZone", new[] { Permanent }, new[] { "destination", "until" }),
+        new("proliferate", Yours, Array.Empty<string>(), Target: "", Later: Yours),
         new("pump", Permanents, new[] { "duration", "power", "toughness" }),
         new("scry", Yours, new[] { "count" }),
-        new("tap", new[] { Permanent, Self }, Array.Empty<string>()),
-        new("untap", new[] { Permanent, Self, TriggerObject }, Array.Empty<string>()),
+        new("tap", new[] { Permanent, Self, Group }, Array.Empty<string>(), Later: Groups),
+        new("untap", new[] { Permanent, Self, TriggerObject, Group }, Array.Empty<string>(), Later: Groups),
     };
     /// <summary>Effects an ability kind takes in such a list and not alone: "Draw a card, then discard a card" (701.9a).</summary>
     internal static readonly SortedDictionary<string, string[]> OnlyInList = new(StringComparer.Ordinal) { ["activated"] = new[] { "discard" } };
     /// <summary>605.1a: an activated list that adds mana must move a card from a library too, so that it is never a mana ability (those keep their older shapes).</summary>
     internal const string WithMana = "draw";
-    /// <summary>611.2c: these words change what a player may do, not what a creature is, so on a group they hold for creatures that arrive later too (Wizards on Cosmotronic Wave, 2018-10-05).
-    /// The engine gives a word to the creatures there as it resolves, so a list doesn't take them on a group; one creature (chosen, itself, the trigger's) is that creature either way.</summary>
-    internal static readonly string[] NotOnGroup = { Keywords.CantAttack, Keywords.CantBeBlocked, Keywords.CantBlock };
-    internal const string TwoTargets = "effects of one ability with two different targets not implemented", RuleOnGroup = "\"can't attack\", \"can't block\" or \"can't be blocked\" on a group in a list of effects not implemented (611.2c: it holds for creatures that arrive later too)";
+    internal const string TwoTargets = "effects of one ability with two different targets not implemented";
 
     internal static SortedDictionary<string, object> Manifest() => new(StringComparer.Ordinal)
     {
         ["activatedManaNeeds"] = WithMana, ["chosen"] = Chosen, ["destinations"] = DescribedTargets.Destinations, ["durations"] = new[] { "untilEndOfTurn" }, ["eachAlone"] = true,
-        ["effects"] = new SortedDictionary<string, object>(Table.ToDictionary(r => r.Node, r => (object)new SortedDictionary<string, object>(StringComparer.Ordinal) { ["kinds"] = r.Kinds ?? new[] { "activated", "spell", "triggered" }, ["on"] = r.On, ["slots"] = r.Slots, ["targetSlot"] = r.Target }), StringComparer.Ordinal),
-        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["notOnGroup"] = NotOnGroup, ["onlyInList"] = OnlyInList, ["sameTarget"] = true, ["since"] = Since,
+        ["effects"] = new SortedDictionary<string, object>(Table.ToDictionary(r => r.Node, r => (object)new SortedDictionary<string, object>(StringComparer.Ordinal) { ["kinds"] = r.Kinds ?? new[] { "activated", "spell", "triggered" }, ["on"] = r.On, ["onSince"] = (r.Later ?? Array.Empty<string>()).ToDictionary(w => w, _ => DescribedGroups.Since), ["slots"] = r.Slots, ["targetSlot"] = r.Target }), StringComparer.Ordinal),
+        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["onlyInList"] = OnlyInList, ["sameTarget"] = true, ["since"] = Since,
         ["triggerWithout"] = new[] { "delayUntil", "partner" },
     };
 
@@ -75,32 +74,34 @@ internal static class ComposedEffects
     }
 
     /// <summary>Does the table take these effects together, and is the target one? <paramref name="apart"/>: it would, but for two different targets. Whether each alone is taken is the checker's.</summary>
-    internal static bool Takes(string kind, JsonElement effects, JsonElement owner, int least, out string? apart)
+    internal static bool Takes(string kind, JsonElement effects, JsonElement owner, int least, bool later, out string? apart)
     {
         apart = null;
         if (effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() < least || effects.GetArrayLength() > MaxEffects) return false;
         if (kind == "triggered" && (owner.TryGetProperty("delayUntil", out _) || owner.TryGetProperty("trigger", out var tr) && tr.ValueKind == JsonValueKind.Object && tr.TryGetProperty("partner", out _))) return false;
-        bool mana = false, library = false; JsonNode? target = null; bool two = false, rule = false;
+        bool mana = false, library = false; JsonNode? target = null; bool two = false; var groups = new List<string>();
         foreach (var e in effects.EnumerateArray())
         {
             if (e.ValueKind != JsonValueKind.Object || Str(e, "node") is not { } node || RowOf(node) is not { } row || row.Kinds?.Contains(kind) == false) return false;
-            if (!e.TryGetProperty(row.Target, out var t) || On(t) is not { } on || !row.On.Contains(on)) return false;
+            if (About(e, row) is not { } on || !row.On.Contains(on) || !later && row.Later?.Contains(on) == true) return false;
             foreach (var p in e.EnumerateObject())
                 if (!(p.Name is "node" or Mark || p.Name == row.Target || row.Slots.Contains(p.Name)) || Str(p.Value, "kind") == "eventAmount") return false;
             if (e.TryGetProperty("duration", out _) && Str(e, "duration") != "untilEndOfTurn" || Str(e, "keyword") == "protection") return false;
             if (node == "moveZone" && !DescribedTargets.Destinations.Contains(Str(e, "destination"))) return false;
             if (node == "attach" && !(e.TryGetProperty("attachment", out var at) && On(at) == Self)) return false;
             mana |= node == "addMana"; library |= node == WithMana;
-            rule |= on == Group && node == "grantKeyword" && e.EnumerateObject().Any(p => p.Name is "keyword" or "keywords" && (p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().ToArray() : new[] { p.Value }).Any(w => w.ValueKind == JsonValueKind.String && NotOnGroup.Contains(w.GetString())));
+            if (on != Group) groups.Add(""); else { string g = e.GetProperty("target").GetRawText(); if (groups.Count > 0 && groups[^1] != g && groups.Contains(g)) return false; groups.Add(g); } // the same group again after something else: one sentence or two? Not guessed
             if (!Chosen.Contains(on)) continue;
-            var said = JsonNode.Parse(t.GetRawText())!;
+            var said = JsonNode.Parse(e.GetProperty(row.Target).GetRawText())!;
             two |= target != null && !JsonNode.DeepEquals(target, said); target ??= said;
         }
         if (mana && !library && kind == "activated") return false;
         if (kind == "spell" && target == null && Str(owner, "targets") is not (null or "none")) return false;
-        apart = two ? TwoTargets : rule ? RuleOnGroup : null;
+        apart = two ? TwoTargets : null;
         return apart == null;
     }
+    /// <summary>What the effect is about, or null. An effect without a target slot is yours.</summary>
+    internal static string? About(JsonElement e, Row row) => row.Target == "" ? e.TryGetProperty("target", out _) ? null : You : e.TryGetProperty(row.Target, out var t) ? On(t) : null;
     internal static Row? RowOf(string node) => Table.FirstOrDefault(r => r.Node == node);
 
     /// <summary>This one effect as the ability's only one: what "alone" is judged on. A spell's effect that chooses nothing stands in a spell without targets.</summary>
@@ -108,7 +109,7 @@ internal static class ComposedEffects
     {
         var o = JsonNode.Parse(owner.GetRawText())!.AsObject();
         o["effects"] = new JsonArray(JsonNode.Parse(effect.GetRawText()));
-        if (kind == "spell" && !(On(effect.GetProperty(RowOf(Str(effect, "node")!)!.Target)) is { } on && Chosen.Contains(on))) o["targets"] = "none";
+        if (kind == "spell" && !(About(effect, RowOf(Str(effect, "node")!)!) is { } on && Chosen.Contains(on))) o["targets"] = "none";
         return JsonSerializer.SerializeToElement(o);
     }
 
@@ -123,6 +124,11 @@ internal static class ComposedEffects
         foreach (var e in effects.EnumerateArray())
         {
             string node = Str(e, "node")!; var row = RowOf(node)!;
+            if (row.Target == "" || On(e.GetProperty(row.Target)) == Group && (node != "addCounters" || Str(e, "kind") == "p1p1")) // D133
+            {
+                if (DescribedGroups.Lower(e, out why) is not { } group) return null;
+                list.Add(group); continue;
+            }
             var t = e.GetProperty(row.Target); string on = On(t)!, raw = t.GetRawText();
             bool about = on is Permanent or Self && DescribedTargets.Table.Any(r => r.Node == node) && (node != "addCounters" || Str(e, "kind") == "p1p1");
             if (about)
@@ -163,13 +169,14 @@ internal static class ComposedEffects
                 _ => throw new InvalidOperationException($"composed effect '{node}' on '{on}' has no lowering"),
             });
         }
+        DescribedGroups.OneSet(list);
         return list.ToImmutable();
     }
     /// <summary>The list's one target, as the first effect that chooses one says it: its description (a trigger's target, 603.3d), and its effect.</summary>
     internal static (string Said, AbilityEffect Effect)? TargetOf(JsonElement effects, ImmutableArray<AbilityEffect> list)
     {
         foreach (var e in effects.EnumerateArray())
-            if (RowOf(Str(e, "node")!) is { } row && Chosen.Contains(On(e.GetProperty(row.Target)))) return (e.GetProperty(row.Target).GetRawText(), list.First(x => x.TargetsRequired > 0));
+            if (RowOf(Str(e, "node")!) is { } row && Chosen.Contains(About(e, row))) return (e.GetProperty(row.Target).GetRawText(), list.First(x => x.TargetsRequired > 0));
         return null;
     }
     /// <summary>TEST-ONLY ablation: the target is checked again before each later effect (it is checked once, as the ability begins to resolve: 608.2b).</summary>

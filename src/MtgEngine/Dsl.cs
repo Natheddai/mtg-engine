@@ -25,7 +25,7 @@ public static class EngineVersion
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 51; // 0.3.96: v0.51 = v0.50 as 0.3.91 to 0.3.95 shipped it (frozen) + D132 and the supertype Snow (Batch19Since). what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
+    public const int SupportedMinor = 52; // 0.3.97: v0.52 = v0.51 as 0.3.96 shipped it (frozen) + D133 (Batch20Since). what each schema version brought: src/CHANGELOG.md, and the ...Since constants below
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -33,7 +33,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50", "0.51" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25", "0.26", "0.27", "0.28", "0.29", "0.30", "0.31", "0.32", "0.33", "0.34", "0.35", "0.36", "0.37", "0.38", "0.39", "0.40", "0.41", "0.42", "0.43", "0.44", "0.45", "0.46", "0.47", "0.48", "0.49", "0.50", "0.51", "0.52" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -365,6 +365,7 @@ public static class DslVocabulary
     public const string Batch13Since = "0.45";          // 0.3.69: mana in any combination of colours (D102), {X} payments, Equipment for some creatures, counted entry counters (D103); token copies (D104)
     public const string Batch14Since = "0.46";          // 0.3.71: goad, "isn't blocked", "assigns no combat damage", "when you do" after a token (D105); 0.3.72: changeling, riot, cantBeCountered, Sensei Golden-Tail (D106)
     public const string Batch19Since = "0.51";          // 0.3.96: two or three effects that each work alone (D132); the supertype Snow (205.4g)
+    public const string Batch20Since = "0.52";          // 0.3.97: one effect on a described group, proliferate and scry in every kind of ability (D133)
     /// <summary>205.4a, 205.4g: supertypes a card may have and no selector asks for, by the MINOR they came with (manifest `v06.cardSupertypesSince`).</summary>
     public static readonly SortedDictionary<string, string> CardSupertypesSince = new(StringComparer.Ordinal) { ["Snow"] = Batch19Since };
     public const string Batch18Since = "0.50";          // 0.3.91: one effect on any permanent a card can describe (D127)
@@ -1259,6 +1260,7 @@ public static partial class DslLoader
                 { // D127 (115.1, 601.2c): any permanent, as its one effect's target describes it
                     spellList = DescribedTargets.Lower(eEl[0], out string? dwhy);
                     if (spellList is not { } dl) bad = dwhy;
+                    else if (dl[0].TargetsRequired == 0) { effect = CardEffect.EffectList; targetsRequired = 0; targetType = ""; } // D133: a group, or proliferate
                     else { effect = CardEffect.EffectList; targetsRequired = 1; targetType = "permanent"; spellTargetWord = "targetPermanent"; describedTarget = dl[0].TargetQuality; }
                 }
                 else if (v06Words && dslMinor >= DslVocabulary.MinorOf(DslVocabulary.Batch11Since) && (AbilityShapes.Of("spell", eEl, tgt, asMode) is { } || asMode))

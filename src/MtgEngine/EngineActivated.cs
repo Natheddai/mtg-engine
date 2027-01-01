@@ -37,7 +37,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
-    ImmutableArray<int>? DestroyVictims = null,
+    ImmutableArray<int>? DestroyVictims = null, ImmutableArray<int>? GroupSet = null, // GroupSet: D133, the permanents one sentence is about
     int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null, ImmutableArray<(int Id, int Controller)>? LeftBy = null, (int Id, int Seq)? Made = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
@@ -660,6 +660,11 @@ public sealed partial class GameEngine
     {
         e = BindChosenWords(run, e); // E8b (608.2d, 607.2d): {"chosen": ...} read as the effect is reached
         if (e.Keyword?.Contains(Selectors.ChosenPrefix, StringComparison.Ordinal) == true) return RunTail(next, null); // nothing was chosen
+        if (e is { SameGroup: true, GroupSelector: { } one } && run.GroupSet == null && !TestGroupAskedAgain) // D133 (608.2c): found once, for this effect and the next
+        {
+            run = run with { GroupSet = GroupNow(run, one).ToImmutableArray() };
+            if (next is AbilityEffectsTail later) next = later with { Run = later.Run with { GroupSet = run.GroupSet } };
+        }
         int ctl = run.Controller, src = run.SourceId, cause = run.StackId < 0 ? -1 : run.StackId;
         if (DescribedTargets.OnItself(e)) // D127 (400.7): this permanent, if it is still there
         {
@@ -779,7 +784,7 @@ public sealed partial class GameEngine
                 return GainLifeNPausable(ctl, Numbers.Add(State.Players[ctl].Life, e.Value), next);
             case CardEffect.AddCounters when e.Word == "group": // 0.3.53 (v0.36, E7a; 608.2f, 122.1): on each permanent matching now
                 if (e.Value > 0)
-                    foreach (var gid in GroupNow(run, e.GroupSelector!))
+                    foreach (var gid in GroupOf(run, e))
                         Append(new CounterChangedEvent(0, gid, Numbers.Add(State.Objects[gid].PlusOneCounters, e.Value)));
                 return RunTail(next, null);
             case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
@@ -803,7 +808,7 @@ public sealed partial class GameEngine
                 if (!State.Players[tgt.Id].IsAlive) return RunTail(next, null);
                 return LoseLifeNPausable(tgt.Id, e.Value, next);
             case CardEffect.DamageAny when e.Word == "group": // 0.3.38 (v0.27, §5): damage to each [selector] (the general path)
-                return DamageEachPermanent(src, ctl, e.Value, e.GroupSelector!, cause, next);
+                return DamageEachPermanent(src, ctl, e.Value, e.GroupSelector!, cause, next, e.SameGroup ? GroupOf(run, e) : null);
             case CardEffect.DestroyTargetCreature: // 0.3.38 (v0.27, §5): destroy target creature, or one chosen at random (not targeting)
                 {
                     int? victim = e.Word == "random" ? ChooseAtRandom(src, ctl, e.GroupSelector!) : tgt?.Id;
@@ -936,6 +941,9 @@ public sealed partial class GameEngine
                         $"{Cards.Get(run.DefId).Name}: choose a source; the next time it would deal damage this turn, that damage is dealt to {Cards.Get(run.DefId).Name} instead (609.7a).");
                     return false;
                 }
+            case CardEffect.TapTarget when e.Word == "group": // D133 (701.26a)
+                foreach (int tid in GroupOf(run, e)) if (!State.Objects[tid].Tapped) Append(new ObjectTappedEvent(0, tid, true));
+                return RunTail(next, null);
             case CardEffect.TapTarget when e.Word == PerOpponentWord: TryRunListEffect(run, e, next, out bool pr); return pr; // E9b (EngineLists)
             case CardEffect.TapTarget:
                 // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
@@ -1019,6 +1027,17 @@ public sealed partial class GameEngine
     /// (I21).</summary>
     private void CreateResolutionEffect(AbilityRun run, AbilityEffect e, Target? tgt)
     {
+        // D133 (611.2c): a word that says what players may do with a group is a rule, read live; the other words of the same effect are given to who is there now.
+        if (e.Effect == CardEffect.GrantKeyword && !GroupRules.TestLocked && RuleGroupOf(e) is { } rule)
+        {
+            var words = e.Keywords ?? ImmutableArray.Create(e.Keyword!);
+            foreach (string w in words.Where(GroupRules.Words.Contains))
+                Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, GroupRules.Node, 0, 0, "creatures", e.Duration ?? "untilEndOfTurn", null, false, _seq, Keyword: w,
+                    Origin: "resolution", CreatedTurn: State.TurnNumber) { RuleGroup = rule, RuleBy = run.Controller }));
+            words = words.RemoveAll(w => GroupRules.Words.Contains(w));
+            if (words.IsEmpty) return;
+            e = e with { Keyword = words[0], Keywords = words.Length > 1 ? words : null };
+        }
         var ids = new List<int>();
         if (e.Word == "target" && (TestE7aAblation & E7aAblation.TargetReadsTrigger) != 0) e = e with { Word = "triggerObject" };
         switch (e.Word)
@@ -1041,10 +1060,7 @@ public sealed partial class GameEngine
                 break;
             case "group": // 0.3.51 (v0.35, E6b; 611.2c): the permanents matching the selector now; the set is locked
                 {
-                    var gsel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
-                    var gctx = new SelectorContext(run.SourceId, run.Controller);
-                    foreach (var id in State.Battlefield)
-                        if (State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards, full: gsel.AttachedBy != null), gctx)) ids.Add(id);
+                    ids.AddRange(GroupOf(run, e));
                     if (ids.Count == 0) return; // nothing matched: no effect (as a triggered group)
                     break;
                 }
@@ -1076,6 +1092,16 @@ public sealed partial class GameEngine
             Append(new ContinuousCreatedEvent(0, entry));
         }
     }
+
+    /// <summary>The group a keyword grant is about, when one of its words is a rule (GroupRules.Words): its selector, or the one its older word stands for ("creaturesYouControl"). Null for one permanent.</summary>
+    private static string? RuleGroupOf(AbilityEffect e)
+        => !(e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Any(GroupRules.Words.Contains) ? null : e.Word == "group" ? e.GroupSelector
+            : V06Tables.Default.Shorthands["staticAffected"].TryGetValue(e.Word, out var said) && Selectors.Shorthand("staticAffected", e.Word) is { Self: false, Relation: null } ? said : null;
+    /// <summary>The permanents a group effect is about: those matching now, or those the first effect of its sentence found that are still here (D133, 608.2c, 400.7).</summary>
+    private ImmutableArray<int> GroupOf(AbilityRun run, AbilityEffect e)
+        => e.SameGroup && run.GroupSet is { } set ? set.Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield).ToImmutableArray() : GroupNow(run, e.GroupSelector!).ToImmutableArray();
+    /// <summary>TEST-ONLY ablation (D133): each effect of a sentence asks for its group again.</summary>
+    internal static bool TestGroupAskedAgain;
 
     /// <summary>D100 (608.2h, 113.7a): the colours of the source of an ability or of damage: live while it is an object; once it has left, those it last
     /// had, from its own logged move (the colours it had if they weren't printed, else its card's).</summary>

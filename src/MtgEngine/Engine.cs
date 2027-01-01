@@ -1205,12 +1205,12 @@ public sealed partial class GameEngine
     /// alias eachCreatureOpponentsControl resolves here (Easy Pickings). False when it paused: the rest resumes from
     /// DamageSetRemainder.RemainingObjects, each still on the battlefield. A gone source deals it without its last-known keywords
     /// (declared gap, as the Easy Pickings path always did).</summary>
-    private bool DamageEachPermanent(int src, int ctl, int amount, string selectorJson, int? cause, ReplacementTail tail)
+    private bool DamageEachPermanent(int src, int ctl, int amount, string selectorJson, int? cause, ReplacementTail tail, ImmutableArray<int>? found = null)
     {
         var sel = EffectHooks.ParseSelectorCached(selectorJson);
         int? host = State.Objects.TryGetValue(src, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(src, ctl, host);
-        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
+        var victims = found ?? State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
             && Selectors.Matches(sel, Amounts.FullCandidate(vo, State, Cards), ctx)).ToImmutableArray();
         OpenDamageGroup();
         for (int i = 0; i < victims.Length; i++)
@@ -2029,6 +2029,8 @@ public sealed partial class GameEngine
     }
 
     private bool HasKeyword(GameObject o, string kw) => EffectHooks.HasKeyword(o, kw, State, Cards);
+    /// <summary>"Can't attack", "can't block", "can't be blocked" (508.1c, 509.1b): the permanent's own word, or a rule on a group it is in now (611.2c).</summary>
+    private bool Barred(GameObject o, string word) => HasKeyword(o, word) || GroupRules.Holds(o, word, State, Cards);
     private bool IsCreature(GameObject o) => EffectHooks.IsCreatureDerived(o, State, Cards);
     private int Ctl(GameObject o) => EffectHooks.DerivedController(o, State, Cards); // layer 2 (613.1b): who controls it now
     private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
@@ -3182,7 +3184,7 @@ public sealed partial class GameEngine
             return $"Permanent {creatureId} is not a creature.";
         if (o.Tapped) return $"{def.Name} #{creatureId} is tapped and cannot attack (508.1a).";
         if (HasKeyword(o, Keywords.Defender)) return $"{def.Name} has defender and cannot attack.";
-        if (HasKeyword(o, Keywords.CantAttack)) return $"{def.Name} cannot attack.";
+        if (Barred(o, Keywords.CantAttack)) return $"{def.Name} cannot attack.";
         if (IsSick(o)) return $"{def.Name} #{creatureId} has summoning sickness (302.6).";
         if (defender == player) return "You cannot attack yourself.";
         if (defender < 0 || defender >= State.Players.Length || !State.Players[defender].IsAlive)
@@ -3268,7 +3270,7 @@ public sealed partial class GameEngine
         if (blocker.Zone != Zone.Battlefield || Ctl(blocker) != defender) return "it is not a creature you control on the battlefield (509.1a).";
         if (!Cards.TryGet(blocker.DefinitionId, out var def) || def == null || !IsCreature(blocker)) return "it is not a creature (509.1a).";
         if (blocker.Tapped) return "it is tapped (509.1a).";
-        if (HasKeyword(blocker, Keywords.CantBlock)) return "it can't block (509.1b).";
+        if (Barred(blocker, Keywords.CantBlock)) return "it can't block (509.1b).";
         return WhyCantBlock(blocker, attacker, defender);
     }
 
@@ -3323,7 +3325,7 @@ public sealed partial class GameEngine
         if ((TestBlockAblation & BlockAblation.NoFlyingCheck) == 0
             && HasKeyword(attacker, Keywords.Flying) && !(HasKeyword(blocker, Keywords.Flying) || HasKeyword(blocker, Keywords.Reach)))
             return "it has flying (702.9).";
-        if (HasKeyword(attacker, Keywords.CantBeBlocked)) return "it can't be blocked.";
+        if (Barred(attacker, Keywords.CantBeBlocked)) return "it can't be blocked.";
         foreach (var walk in EffectHooks.LandwalksOf(attacker, State, Cards))
             if (DefenderControlsLandwalkLand(walk, defender)) return "it has landwalk and the defending player controls such a land (702.14c).";
         if ((TestProtectionAblation & ProtectionAblation.IgnoreBlocking) == 0
