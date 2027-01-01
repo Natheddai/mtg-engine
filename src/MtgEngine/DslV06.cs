@@ -36,6 +36,7 @@ public sealed class V06Checker
     private int _minor = 6; // 0.3.2: the file's schema MINOR; vocabulary marked Since a later minor is unknown to it
 
     private bool _marks;     // D127: reducing a file of v0.50 or later
+    private bool _composes;  // D132: reducing a file of v0.51 or later
     private bool _older;     // D127: judge as before v0.50, without DescribedTargets
     private bool _described; // D127: inside an effect DescribedTargets has a row for
 
@@ -160,7 +161,7 @@ public sealed class V06Checker
                     && !(AuraRules.SubtypesSince.TryGetValue(SubtypeTable.Normalize(s), out var sis) && InVersion(sis))) // D98
                     Fail(RejectionCauses.Unimplemented, $"enchantment subtype '{s}' not implemented");
         foreach (var s in StrArray(c, "supertypes", false, out _))
-            if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
+            if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal) && !(DslVocabulary.CardSupertypesSince.TryGetValue(s, out var css) && InVersion(css))) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
         var subSet = new HashSet<string>(T.SelectorFields["subtypes"].Values!, StringComparer.Ordinal);
         foreach (var s in StrArray(c, "subtypes", false, out _))
             if (_strictVocabulary && !subSet.Contains(SubtypeTable.Normalize(s))) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
@@ -1152,6 +1153,9 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
+        string? apart = null;
+        if (InVersion(ComposedEffects.Since) && IsComposed(v, kind, owner, out apart)) return; // D132 (manifest composedEffects): each judged alone
+        else if (apart != null) { Fail(RejectionCauses.Unimplemented, apart); return; }
         if (InVersion(DescribedTargets.Since) && IsDescribed(v, kind, owner)) { DescribedEffect(v, kind, owner); return; } // D127 (manifest describedTargets)
         string? shapeTargets = kind == "spell" ? owner.TryGetProperty("targets", out var stw) && stw.ValueKind == JsonValueKind.String ? stw.GetString() : "none" : null;
         if (AbilityShapes.Of(kind, v, shapeTargets, _asMode) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
@@ -1306,6 +1310,26 @@ public sealed class V06Checker
         var older = new V06Checker(this);
         older.Effects(effects, kind, owner);
         return older.F.Count > 0;
+    }
+    /// <summary>D132: two or three effects no older rule takes together, each taken alone in this place, about one target. Older rules and each effect alone are judged with v0.50's words.</summary>
+    private bool IsComposed(JsonElement effects, string kind, JsonElement owner, out string? apart)
+    {
+        apart = null;
+        if (_older || _asMode) return false;
+        bool takes = ComposedEffects.Takes(kind, effects, owner, ComposedEffects.MinEffects, out apart);
+        if (!takes && apart == null) return false;
+        var older = new V06Checker(this);
+        older.Effects(effects, kind, owner);
+        if (older.F.Count == 0 || !effects.EnumerateArray().All(e => TakenAlone(e, kind, owner))) { apart = null; return false; }
+        return takes;
+    }
+    private bool TakenAlone(JsonElement e, string kind, JsonElement owner)
+    {
+        string node = e.GetProperty("node").GetString()!;
+        var one = new V06Checker(this) { _older = false };
+        if (ComposedEffects.OnlyInList.TryGetValue(kind, out var only) && only.Contains(node)) one.Fields(e, T.EffectNodes[node].Slots, new Ctx(kind, null, e), skip: "node");
+        else { var alone = ComposedEffects.Alone(e, kind, owner); one.Effects(alone.GetProperty("effects"), kind, alone); }
+        return one.F.Count == 0;
     }
     private void DescribedEffect(JsonElement v, string kind, JsonElement owner)
     {
@@ -1607,7 +1631,7 @@ public sealed class V06Checker
     public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false, int minor = 0)
     {
         var t = tables ?? V06Tables.Default;
-        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since) };
+        var chk = new V06Checker(t) { _asMode = asMode, _marks = minor >= DslVocabulary.MinorOf(DescribedTargets.Since), _composes = minor >= DslVocabulary.MinorOf(ComposedEffects.Since) };
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
         if (o["abilities"] is JsonArray abs0)
         {
@@ -1764,6 +1788,22 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
+        if (_composes && effs.Count >= ComposedEffects.MinEffects)
+        {
+            using var od = JsonDocument.Parse(owner.ToJsonString());
+            if (IsComposed(od.RootElement.GetProperty("effects"), triggered ? "triggered" : spell ? "spell" : "activated", od.RootElement, out _)) // D132: every selector rides whole
+            {
+                foreach (var en in effs)
+                {
+                    var ce = en!.AsObject(); var kept = new[] { "target", "to", "attachment" }.Where(s => ce[s] != null).ToDictionary(s => s, s => ce[s]!.DeepClone());
+                    foreach (var s in kept.Keys) ce.Remove(s);
+                    ReduceSlots(ce, triggered, skipTarget: true);
+                    foreach (var (s, k) in kept) ce[s] = k;
+                    ce[ComposedEffects.Mark] = true;
+                }
+                return;
+            }
+        }
         if (_marks && effs.Count == 1 && effs[0] is JsonObject de)
         {
             using var od = JsonDocument.Parse(owner.ToJsonString());

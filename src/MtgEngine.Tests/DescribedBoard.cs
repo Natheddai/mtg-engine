@@ -98,13 +98,13 @@ internal static class DescribedBoard
             .Prepend(CheckModes.FuzzPlateau).Concat(also).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
 
     /// <summary>A two-player game in which the looks stand as they say, the card is in that zone, and player 0 has priority with mana. The ids: the card's, then each look's.</summary>
-    internal static (GameEngine Eng, int Card, int[] Ids) Set(CardDatabase with, IReadOnlyList<Look> looks, string card, Zone zone, ulong seed = 9950)
+    internal static (GameEngine Eng, int Card, int[] Ids) Set(CardDatabase with, IReadOnlyList<Look> looks, string card, Zone zone, ulong seed = 9950, bool spare = false)
     {
         int active = looks.Select(Attacks).FirstOrDefault(a => a != null) ?? 0;
         var mobs = looks.Count(l => l.State == "blocking");
         var perms = looks.Select((l, i) => (l.Seat, "dt_" + i)).Concat(Enumerable.Repeat((active, Mob), mobs)).Concat(Enumerable.Repeat((0, Mob), 2)).ToList(); // two more of player 0's, for what a cost asks
         if (zone == Zone.Battlefield) perms.Add((0, card));
-        var eng = WardTests.BoardOn(with, seed, new[] { 2, 0 }, perms.Where(p => !(p.Item2.StartsWith("dt_", StringComparison.Ordinal) && p.Item2 != Mob && looks[int.Parse(p.Item2[3..])].Token)).ToArray(), zone == Zone.Battlefield ? Array.Empty<string>() : new[] { card });
+        var eng = WardTests.BoardOn(with, seed, new[] { 2, 0 }, perms.Where(p => !(p.Item2.StartsWith("dt_", StringComparison.Ordinal) && p.Item2 != Mob && looks[int.Parse(p.Item2[3..])].Token)).ToArray(), (zone == Zone.Battlefield ? Array.Empty<string>() : new[] { card }).Concat(spare ? new[] { Mob } : Array.Empty<string>()).ToArray()); // spare: four more cards in the deck, to hold or to cast
         for (int i = 0; i < looks.Count; i++)
             if (looks[i].Token) eng.TestFact(new TokenCreatedEvent(0, new GameObject(eng.State.NextObjectId, "dt_" + i, looks[i].Seat, looks[i].Seat, Zone.Battlefield, false, 0, 0, eng.State.TurnNumber) { IsToken = true }, "setup", null));
         ActivatedAbilityTests.NextMain(eng, 0); if (active != 0 || looks.Any(l => Attacks(l) != null)) ActivatedAbilityTests.NextMain(eng, active); // nothing is summoning sick, and all is untapped

@@ -1266,6 +1266,8 @@ public sealed record V06Tables(
         ["attachTriggerObject"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["kinds"] = new[] { "triggered" }, ["slots"] = new[] { "attachment", "to" },
             ["with"] = new Dictionary<string, object> { ["attachment"] = "to is a chosen target permanent (triggerTargetAny)", ["to"] = "attachment is self" } },
         ["describedTargets"] = DescribedTargets.Manifest(), // D127
+        ["composedEffects"] = ComposedEffects.Manifest(), // D132
+        ["cardSupertypesSince"] = DslVocabulary.CardSupertypesSince, // 205.4g
         ["qualifiedTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["kinds"] = new[] { "activated" }, ["nodes"] = QualifiedTargetNodes, ["of"] = "permanent", ["mode"] = "target",
             ["types"] = new[] { "Creature" }, ["fields"] = QualifiedTargetFields },
         ["activatedGroups"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7aSince, ["nodes"] = ActivatedGroupNodes, ["of"] = "permanent", ["mode"] = "each", ["fields"] = TriggerGroupFields },

@@ -283,6 +283,7 @@ public static class Describe
                 clause = ManaClause(run, extra, name, db);
             }
             else clause = EffectClause(e, name, db, targetSpec, eventKind) ?? Marker;
+            if (e is { Word: "target", TargetQuality: { } again } && effects.Take(i).Any(x => x.Word == "target" && x.TargetQuality == again)) clause = clause.Replace(TargetPhrase(targetSpec ?? again), "it", StringComparison.Ordinal); // D132: one target, chosen once
             if (clause != Marker && e.If is { } cond) clause = IfText(cond, name) is { } it ? it + ", " + clause : Marker; // 0.3.51 (v0.35, 608.2c)
             if (clause != Marker && e.Optional) clause = MayClause(clause, name);
             string s = clause == Marker ? Marker : e.IfYouDid && out_.Count > 0 ? "If you do, " + clause + "."
@@ -367,7 +368,7 @@ public static class Describe
     }
 
     /// <summary>0.3.46 (v0.30, D81): an effect list as its sentences, lower-case start and no final full stop (the caller ends it).</summary>
-    private static string? ListText(ImmutableArray<AbilityEffect> list, string name, CardDatabase? db, string? targetSpec, string? eventKind)
+    internal static string? ListText(ImmutableArray<AbilityEffect> list, string name, CardDatabase? db, string? targetSpec, string? eventKind)
     {
         if (PumpAndKeyword.Is(list) && targetSpec != null) return $"{TargetPhrase(targetSpec)} gets {PumpPT(list[0])} and gains {KeywordPhrase(list[1].Keyword!)} until end of turn"; // D109
         var s = EffectSentences(list, name, db, targetSpec, eventKind);
@@ -456,7 +457,7 @@ public static class Describe
                 ? $"return {(e.Under == "owner" ? "those cards" : "that card")} to the battlefield under {(e.Under == "owner" ? "their owner's" : "your")} control at the beginning of the next end step"
                 : $"return that card to the battlefield under {(e.Under == "owner" ? "its owner's" : "your")} control",
             CardEffect.MoveZoneTo when here != null => e.Destination switch { Zone.Exile => "exile " + here, Zone.Hand => $"return {here} to its owner's hand", _ => null }, // D127
-            CardEffect.UntapTarget => here != null ? "untap " + here : null,
+            CardEffect.UntapTarget => e.Word == "triggerObject" ? "untap it" : here != null ? "untap " + here : null,
             CardEffect.MoveZoneTo => e.Destination switch // 0.3.46 (v0.30): in an effect list
             {
                 Zone.Exile => "exile target creature",
@@ -490,6 +491,7 @@ public static class Describe
             CardEffect.AdditionalLand => e.Value == 1 ? "you may play an additional land this turn" : $"you may play {NumberWord(e.Value)} additional lands this turn", // E8a (305.2)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
                 + TappedToken(TokenPhrase(e.TokenId, e.Amount != null ? int.MinValue : e.Value, db), e.Tapped),
+            CardEffect.LoseLife when e.Word == "target" => $"target {e.TargetType} loses {LifeAmount(e)} life", // D132
             CardEffect.LoseLife => PlayerWord(e.Word != "" ? e.Word : e.TargetPlayer) switch
             {
                 null => null,
@@ -519,6 +521,7 @@ public static class Describe
             CardEffect.TapTarget when e.Word == GameEngine.PerOpponentWord => "for each opponent, tap up to one target creature that player controls", // E9b
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
                 : here != null ? "tap " + here : null, // 0.3.53, D127
+            CardEffect.Attach when e.Word == "target" && here != null => $"attach {name} to {here}", // D132
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
             CardEffect.Search when e.Search is { Library: DslVocabulary.ExiledControllers } => "for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle", // D101

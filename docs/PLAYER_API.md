@@ -814,7 +814,7 @@ For a bot that tries things out. `PlayerSeat.Imagine(Guess)` → `ImagineResult(
 - **`Resolved`**: how many the numbers stand for. **`Complete`**: all that were asked for, and every number is certain. If not, `Reasons` says why in plain sentences ("P1 has a choice to make: a target.", "Cards are drawn, and which ones isn't known.", "P2 loses the game. 2 of 3 can be told."), and the numbers are those after `Resolved` items (0: nothing can be told, before equals after).
 - **`Players`**: life, poison, hand and library size before and after, and `LoseReason` where that player loses by then (704.5). **`Gained`, `Lost`**: permanents by name, controller and count. **`Counters`**: permanents whose counters change, those that change alike in one entry with their ids.
 - **`Waiting`**: abilities these set off, by name and count. They are not resolved and in no number. When one would come before the last item asked for, `Complete` is false: in the game it goes on top of the rest and resolves first.
-- Not told: anything else that changes, such as tapped permanents, damage, power or mana.
+- Not told: anything else that changes, such as tapped permanents, damage, power or mana, or a permanent that turns over (transforms) or becomes a copy of another.
 - Refused (`Legal` false) with a sentence: nobody has priority, an empty stack, a `count` below 1, the middle of a cast.
 - 1,000 identical triggers take about 0.2 s, four players with 1,000 tokens.
 - The wording of `Reasons` and of `WaitingAbility.Text` may change.
