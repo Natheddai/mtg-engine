@@ -46,12 +46,16 @@ internal static class ComposedEffects
     internal static readonly SortedDictionary<string, string[]> OnlyInList = new(StringComparer.Ordinal) { ["activated"] = new[] { "discard" } };
     /// <summary>605.1a: an activated list that adds mana must move a card from a library too, so that it is never a mana ability (those keep their older shapes).</summary>
     internal const string WithMana = "draw";
+    /// <summary>611.2c: these words change what a player may do, not what a creature is, so on a group they hold for creatures that arrive later too (Wizards on Cosmotronic Wave, 2018-10-05).
+    /// The engine gives a word to the creatures there as it resolves, so a list doesn't take them on a group; one creature (chosen, itself, the trigger's) is that creature either way.</summary>
+    internal static readonly string[] NotOnGroup = { Keywords.CantAttack, Keywords.CantBeBlocked, Keywords.CantBlock };
+    internal const string TwoTargets = "effects of one ability with two different targets not implemented", RuleOnGroup = "\"can't attack\", \"can't block\" or \"can't be blocked\" on a group in a list of effects not implemented (611.2c: it holds for creatures that arrive later too)";
 
     internal static SortedDictionary<string, object> Manifest() => new(StringComparer.Ordinal)
     {
         ["activatedManaNeeds"] = WithMana, ["chosen"] = Chosen, ["destinations"] = DescribedTargets.Destinations, ["durations"] = new[] { "untilEndOfTurn" }, ["eachAlone"] = true,
         ["effects"] = new SortedDictionary<string, object>(Table.ToDictionary(r => r.Node, r => (object)new SortedDictionary<string, object>(StringComparer.Ordinal) { ["kinds"] = r.Kinds ?? new[] { "activated", "spell", "triggered" }, ["on"] = r.On, ["slots"] = r.Slots, ["targetSlot"] = r.Target }), StringComparer.Ordinal),
-        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["onlyInList"] = OnlyInList, ["sameTarget"] = true, ["since"] = Since,
+        ["maxEffects"] = MaxEffects, ["minEffects"] = MinEffects, ["notAmounts"] = new[] { "eventAmount" }, ["notOnGroup"] = NotOnGroup, ["onlyInList"] = OnlyInList, ["sameTarget"] = true, ["since"] = Since,
         ["triggerWithout"] = new[] { "delayUntil", "partner" },
     };
 
@@ -71,12 +75,12 @@ internal static class ComposedEffects
     }
 
     /// <summary>Does the table take these effects together, and is the target one? <paramref name="apart"/>: it would, but for two different targets. Whether each alone is taken is the checker's.</summary>
-    internal static bool Takes(string kind, JsonElement effects, JsonElement owner, int least, out bool apart)
+    internal static bool Takes(string kind, JsonElement effects, JsonElement owner, int least, out string? apart)
     {
-        apart = false;
+        apart = null;
         if (effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() < least || effects.GetArrayLength() > MaxEffects) return false;
         if (kind == "triggered" && (owner.TryGetProperty("delayUntil", out _) || owner.TryGetProperty("trigger", out var tr) && tr.ValueKind == JsonValueKind.Object && tr.TryGetProperty("partner", out _))) return false;
-        bool mana = false, library = false; JsonNode? target = null; bool two = false;
+        bool mana = false, library = false; JsonNode? target = null; bool two = false, rule = false;
         foreach (var e in effects.EnumerateArray())
         {
             if (e.ValueKind != JsonValueKind.Object || Str(e, "node") is not { } node || RowOf(node) is not { } row || row.Kinds?.Contains(kind) == false) return false;
@@ -87,14 +91,15 @@ internal static class ComposedEffects
             if (node == "moveZone" && !DescribedTargets.Destinations.Contains(Str(e, "destination"))) return false;
             if (node == "attach" && !(e.TryGetProperty("attachment", out var at) && On(at) == Self)) return false;
             mana |= node == "addMana"; library |= node == WithMana;
+            rule |= on == Group && node == "grantKeyword" && e.EnumerateObject().Any(p => p.Name is "keyword" or "keywords" && (p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().ToArray() : new[] { p.Value }).Any(w => w.ValueKind == JsonValueKind.String && NotOnGroup.Contains(w.GetString())));
             if (!Chosen.Contains(on)) continue;
             var said = JsonNode.Parse(t.GetRawText())!;
             two |= target != null && !JsonNode.DeepEquals(target, said); target ??= said;
         }
         if (mana && !library && kind == "activated") return false;
         if (kind == "spell" && target == null && Str(owner, "targets") is not (null or "none")) return false;
-        apart = two;
-        return !two;
+        apart = two ? TwoTargets : rule ? RuleOnGroup : null;
+        return apart == null;
     }
     internal static Row? RowOf(string node) => Table.FirstOrDefault(r => r.Node == node);
 

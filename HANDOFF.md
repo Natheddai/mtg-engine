@@ -6,7 +6,7 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of each i
 ## State <!-- budget 1100 -->
 - Engine 0.3.96, `PlayerApi` 1.44.0, `dist/` at 0.3.96. Last decision: D132.
 - DSL v0.51 is open until the compiler pins it; v0.50 is frozen.
-- **Two or three effects in one ability are built** (D132), 296 cards; the ruling's last part (modes, 53 cards) isn't. Next: `REVIEWER_STATUS.md`.
+- **Two or three effects in one ability are built** (D132), 293 cards; the ruling's last part (modes, 53 cards) isn't. Next: `REVIEWER_STATUS.md`.
 - CI tests in Release with `MtgKeepDebugChecks=true`, so `Debug.Assert` and `#if DEBUG` still run there.
 - Random games: next free seeds % 64 == 30; add a slice's file prefix to `ShapeFilePrefixes`.
 - A new engine field goes in `SandboxFieldTable` and `CopiedFieldTable`, an event type in `ImaginedLogTable`, a changing static in `ImagineThreadTests`.
@@ -37,4 +37,4 @@ Gaps and limits:
 - **O-90** described targets: the limits in D127, and four things the manifest allows and the loader refuses.
 - **O-91** play-ahead: the limits in D128 to D130 (not from inside a cast).
 - **O-92** stack preview: the limits in D131 (what it doesn't tell; damage from different sources).
-- **O-93** composed effects: the limits in D132.
+- **O-93** composed effects: the limits in D132 ("can't block" on a group: 3 cards, the next slice's first commit).

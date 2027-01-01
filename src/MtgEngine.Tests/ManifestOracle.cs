@@ -1623,7 +1623,7 @@ public sealed class ManifestOracle
         return was.bad.Count > 0;
     }
     // ---------------------------------------------------------------- D132: effects that each work alone, together (manifest v06.composedEffects)
-    /// <summary>True: no older rule takes the list, the table takes each effect here and each is taken alone, about one target. False: all that, but two targets that differ. Null: not a list for this rule.</summary>
+    /// <summary>True: no older rule takes the list, the table takes each effect here and each is taken alone, about one target. False: all that, but two targets that differ or a word a group doesn't take (`notOnGroup`). Null: not a list for this rule.</summary>
     private bool? Composed(JsonElement v, string kind, JsonElement owner)
     {
         if (older || asMode || !V.TryGetProperty("composedEffects", out var ce) || !InVersion(ce) || v.GetArrayLength() < ce.GetProperty("minEffects").GetInt32() || v.GetArrayLength() > ce.GetProperty("maxEffects").GetInt32()) return null;
@@ -1638,7 +1638,7 @@ public sealed class ManifestOracle
             if (of == "permanent") return mode == "each" ? "group" : Str(t, "ref") == "triggerObject" && t.EnumerateObject().Count() == 2 ? "triggerObject" : null;
             return c switch { "{\"controller\":\"you\",\"of\":\"player\"}" => "you", "{\"mode\":\"each\",\"of\":\"player\"}" => "eachPlayer", "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}" => "eachOpponent", _ => null };
         }
-        var said = new HashSet<string>(StringComparer.Ordinal); var chosen = new List<bool>(); bool mana = false, library = false;
+        var said = new HashSet<string>(StringComparer.Ordinal); var chosen = new List<bool>(); bool mana = false, library = false, rule = false;
         foreach (var e in v.EnumerateArray())
         {
             if (Str(e, "node") is not { } node || !Prop(ce.GetProperty("effects"), node, out var row) || !Has(row.GetProperty("kinds"), kind)) return null;
@@ -1648,6 +1648,7 @@ public sealed class ManifestOracle
             if (Prop(e, "duration", out var du) && !(du.ValueKind == JsonValueKind.String && Has(ce.GetProperty("durations"), du.GetString()!)) || Str(e, "keyword") == "protection"
                 || Has(row.GetProperty("slots"), "destination") && !(Str(e, "destination") is { } de && Has(ce.GetProperty("destinations"), de)) || Has(row.GetProperty("slots"), "attachment") && !(Prop(e, "attachment", out var at) && About(at) == "self")) return null;
             mana |= node == "addMana"; library |= node == Str(ce, "activatedManaNeeds");
+            rule |= on == "group" && (Str(e, "keyword") is { } kw && Has(ce.GetProperty("notOnGroup"), kw) || Prop(e, "keywords", out var ks) && ks.ValueKind == JsonValueKind.Array && ks.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.String && Has(ce.GetProperty("notOnGroup"), k.GetString()!)));
             chosen.Add(Has(ce.GetProperty("chosen"), on)); if (chosen[^1]) said.Add(Canon(t));
         }
         if (mana && !library && kind == "activated" || kind == "spell" && said.Count == 0 && Str(owner, "targets") is not (null or "none")) return null;
@@ -1664,7 +1665,7 @@ public sealed class ManifestOracle
             alone["effects"] = JsonSerializer.SerializeToElement(new[] { e }); if (kind == "spell" && !picks) alone["targets"] = JsonSerializer.SerializeToElement("none");
             if (!Taken(false, alone["effects"], JsonSerializer.SerializeToElement(alone))) return null;
         }
-        return said.Count <= 1;
+        return said.Count <= 1 && !rule;
     }
     private void DescribedEffect(JsonElement e, string kind, JsonElement owner)
     {
@@ -1686,7 +1687,7 @@ public sealed class ManifestOracle
         var ak = V.GetProperty("abilityKinds").GetProperty(kind);
         int count = v.GetArrayLength();
         if (count == 0) { Bad("Structure"); return; }
-        switch (Composed(v, kind, owner)) { case true: return; case false: Bad("Unimplemented"); return; } // D132 (manifest composedEffects); false: two different targets
+        switch (Composed(v, kind, owner)) { case true: return; case false: Bad("Unimplemented"); return; } // D132 (manifest composedEffects); false: two different targets, or `notOnGroup`
         if (Described(v, kind, owner)) { DescribedEffect(v[0], kind, owner); return; } // D127 (manifest describedTargets)
         if (AbilityShape(v, kind, owner)) return; // E10 (manifest abilityShapes): judged whole
         if (kind == "triggered" && V.TryGetProperty("triggerAddManaNot", out var tam)

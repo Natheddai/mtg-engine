@@ -16013,6 +16013,11 @@
       "notAmounts": [
         "eventAmount"
       ],
+      "notOnGroup": [
+        "cant_attack",
+        "cant_be_blocked",
+        "cant_block"
+      ],
       "onlyInList": {
         "activated": [
           "discard"

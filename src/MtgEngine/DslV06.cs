@@ -1153,9 +1153,9 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
-        bool apart = false;
+        string? apart = null;
         if (InVersion(ComposedEffects.Since) && IsComposed(v, kind, owner, out apart)) return; // D132 (manifest composedEffects): each judged alone
-        else if (apart) { Fail(RejectionCauses.Unimplemented, "effects of one ability with two different targets not implemented"); return; }
+        else if (apart != null) { Fail(RejectionCauses.Unimplemented, apart); return; }
         if (InVersion(DescribedTargets.Since) && IsDescribed(v, kind, owner)) { DescribedEffect(v, kind, owner); return; } // D127 (manifest describedTargets)
         string? shapeTargets = kind == "spell" ? owner.TryGetProperty("targets", out var stw) && stw.ValueKind == JsonValueKind.String ? stw.GetString() : "none" : null;
         if (AbilityShapes.Of(kind, v, shapeTargets, _asMode) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
@@ -1312,16 +1312,15 @@ public sealed class V06Checker
         return older.F.Count > 0;
     }
     /// <summary>D132: two or three effects no older rule takes together, each taken alone in this place, about one target. Older rules and each effect alone are judged with v0.50's words.</summary>
-    private bool IsComposed(JsonElement effects, string kind, JsonElement owner, out bool apart)
+    private bool IsComposed(JsonElement effects, string kind, JsonElement owner, out string? apart)
     {
-        apart = false;
+        apart = null;
         if (_older || _asMode) return false;
         bool takes = ComposedEffects.Takes(kind, effects, owner, ComposedEffects.MinEffects, out apart);
-        if (!takes && !apart) return false;
+        if (!takes && apart == null) return false;
         var older = new V06Checker(this);
         older.Effects(effects, kind, owner);
-        if (older.F.Count == 0) return apart = false;
-        if (!effects.EnumerateArray().All(e => TakenAlone(e, kind, owner))) return apart = false;
+        if (older.F.Count == 0 || !effects.EnumerateArray().All(e => TakenAlone(e, kind, owner))) { apart = null; return false; }
         return takes;
     }
     private bool TakenAlone(JsonElement e, string kind, JsonElement owner)

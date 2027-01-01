@@ -77,6 +77,7 @@ Needs `schemaVersion` 0.51; 0.50 is frozen as engine 0.3.95 shipped it. One rule
 
 - **Only in a list** (`onlyInList`): `discard` by you in an activated ability ("Draw a card, then discard a card").
 - **An activated list that adds mana** needs a `draw` too (`activatedManaNeeds`), so that it is no mana ability (605.1a).
+- **Not on a group** (`notOnGroup`): `grantKeyword` with `cant_attack`, `cant_block` or `cant_be_blocked` on `{"of": "permanent", "mode": "each", ...}`. Those hold for creatures that arrive later that turn too (611.2c), and the engine gives the word only to the creatures there. Three cards wait for it: Cosmotronic Wave, Hazardous Blast, Pyrophobia. On `self`, `triggerObject` or a target they are taken. (An older table that takes such a list still does; no supported card uses one, and the next version changes it: don't write new ones.)
 - **Not here:** `optional`, `ifYouDid`, `if`, `unless`, amounts from the trigger's event, delayed triggers, triggers with a `partner`, a modal spell's modes, a fourth effect.
 - **A list an older table takes is still that table's**, so a card needs no rewriting when its version goes up.
 - **The supertype `Snow`** on a card (`v06.cardSupertypesSince`); no selector asks for it, and there is no {S} cost.

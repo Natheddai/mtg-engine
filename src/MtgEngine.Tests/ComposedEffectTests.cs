@@ -167,6 +167,39 @@ public static class ComposedEffectTests
         }
     }
 
+    /// <summary>611.2c: "can't attack", "can't block" and "can't be blocked" hold on a group for creatures that arrive later too (Wizards on Cosmotronic Wave, 2018-10-05), and the engine's word is given
+    /// to the creatures there: refused in a list, in all three places, and the reason says so (a trigger takes no word on a group at all yet). On one creature, and another word on the group, the same list loads; "can't block" on the target then works.</summary>
+    [MtgTest]
+    public static void Test_Composed_RuleWordOnAGroup_Refused()
+    {
+        const string Theirs = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"opponent\"}", Mine = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}";
+        static CardDefinition Load(string place, string effects, string targets, string version = "0.51") => DslLoader.LoadFromJson(File(Card(place, effects, targets), version)).All.First();
+        int older = 0; var oracle = new ManifestOracle(V06Grid.Manifest);
+        foreach (string place in new[] { "spell", "activated", "triggered" })
+        {
+            foreach (string word in new[] { "cant_attack", "cant_block", "cant_be_blocked" })
+            {
+                int refused = 0;
+                foreach (string group in new[] { Theirs, Mine }) // damage and Theirs with cant_block: Cosmotronic Wave, Hazardous Blast, Pyrophobia
+                    foreach (string grant in new[] { Grant(group, word), Grant(group, word).Replace($"\"keyword\":\"{word}\"", $"\"keywords\":[\"trample\",\"{word}\"]", StringComparison.Ordinal) })
+                        foreach (string rest in new[] { E("damage", Theirs, ",\"amount\":1"), E("draw", You, ",\"count\":1"), E("draw", You, ",\"count\":1") + "," + Gain(1) })
+                            foreach (string list in new[] { rest + "," + grant, grant + "," + rest })
+                            {
+                                if (Load(place, list, "none", "0.50").Supported) { older++; continue; } // a list an older rule takes is that rule's (I13)
+                                var c = Load(place, list, "none"); Assert.True(!c.Supported && !oracle.Check(Card(place, list, "none"), "0.51").Supported, $"{place} {word}: taken: {list}");
+                                if (c.UnsupportedReason!.Contains("on a group in a list", StringComparison.Ordinal)) refused++; // else one effect alone isn't taken in this place
+                            }
+                Assert.True(refused >= (place == "triggered" ? 0 : 2), $"{place} {word}: {refused} lists refused by this rule");
+                var one = Load(place, E("damage", Creature, ",\"amount\":1") + "," + Grant(Creature, word), "targetCreature"); Assert.True(one.Supported, $"{place} {word} on a target: {one.UnsupportedReason}");
+            }
+            if (place != "triggered") { var other = Load(place, E("draw", You, ",\"count\":1") + "," + Grant(Mine, "flying"), "none"); Assert.True(other.Supported, $"{place} flying on a group: {other.UnsupportedReason}"); } // a trigger takes no word on a group yet
+            var (eng, me, target) = Board(Db(Card(place, E("damage", Creature, ",\"amount\":1") + "," + Grant(Creature, "cant_block"))), place);
+            Use(eng, place, me, target); DescribedBoard.Resolve(eng);
+            Assert.True(EffectHooks.HasKeyword(O(eng, target), "cant_block", eng.State, eng.Cards), place + ": the target can block"); FuzzTests.ValidateState(eng);
+        }
+        Console.WriteLine($"  {older} lists are an older rule's");
+    }
+
     /// <summary>D131, D128, D126: the stack preview, an imagined game and a repeated ability take such a list with no case of their own: what the preview says is what then happens.</summary>
     [MtgTest]
     public static void Test_Composed_ThePreviewSaysWhatHappens()
@@ -206,7 +239,7 @@ public static class ComposedEffectTests
         var oracle = new ManifestOracle(V06Grid.Manifest); var rng = new Random(132); var wrong = new List<string>(); int n = 0, taken = 0, gaps = 0;
         string[] targets = { Creature, Creature, Small, "{\"mode\":\"target\",\"of\":\"permanent\"}", You, You, Opponents, "{\"of\":\"player\",\"mode\":\"each\"}", Self, "{\"mode\":\"target\",\"of\":\"player\"}", "{\"mode\":\"target\",\"of\":\"any\"}", "{\"mode\":\"target\",\"of\":\"spell\"}", "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}", "{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"you\",\"types\":[\"Creature\"]}" };
         (string Node, string More)[] says = { ("destroy", ""), ("tap", ""), ("untap", ""), ("counter", ""), ("draw", ",\"count\":1"), ("discard", ",\"count\":1"), ("scry", ",\"count\":2"), ("gainLife", ",\"amount\":2"), ("loseLife", ",\"amount\":1"), ("damage", ",\"amount\":1"), ("damage", ",\"amount\":{\"kind\":\"eventAmount\"}"),
-            ("addCounters", ",\"kind\":\"p1p1\",\"count\":1"), ("addCounters", ",\"kind\":\"charge\",\"count\":1"), ("pump", ",\"power\":1,\"toughness\":1,\"duration\":\"untilEndOfTurn\""), ("grantKeyword", ",\"keyword\":\"flying\",\"duration\":\"untilEndOfTurn\""), ("grantKeyword", ",\"keyword\":\"flying\",\"duration\":\"indefinite\""),
+            ("addCounters", ",\"kind\":\"p1p1\",\"count\":1"), ("addCounters", ",\"kind\":\"charge\",\"count\":1"), ("pump", ",\"power\":1,\"toughness\":1,\"duration\":\"untilEndOfTurn\""), ("grantKeyword", ",\"keyword\":\"flying\",\"duration\":\"untilEndOfTurn\""), ("grantKeyword", ",\"keyword\":\"flying\",\"duration\":\"indefinite\""), ("grantKeyword", ",\"keyword\":\"cant_block\",\"duration\":\"untilEndOfTurn\""),
             ("moveZone", ",\"destination\":\"exile\""), ("moveZone", ",\"destination\":\"graveyard\""), ("addMana", ",\"color\":\"G\",\"amount\":1"), ("createToken", ",\"predefined\":\"Treasure\""), ("sacrifice", "") };
         foreach (string version in new[] { "0.51", "0.50" })
             for (int i = 0; i < 6000; i++)
