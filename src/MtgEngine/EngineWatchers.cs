@@ -48,7 +48,7 @@ public sealed partial class GameEngine
         NoNewcomerWatchers = 512,
         PerMemberIsDealtDamage = 1024,   // 0.3.26 ablation: "is dealt damage" once per damage member, not once per event (603.2c, 510.2)
         BecomesBlockedPerBlocker = 2048, // 0.3.26 ablation: "becomes blocked" once per blocker, not once (509.3c)
-        BlockTriggersNotDetected = 4096 } // 0.3.26 ablation: blocks/becomes blocked never detected (the bushido tests must see it) // 0.3.21 (ruling d4391ad, two Knights): enters watchers that entered in the same event are skipped (the bug 603.6a rules out)
+        BlockTriggersNotDetected = 4096, LoneLeaverReadAfter = 8192 } // 0.3.26 ablation: blocks/becomes blocked never detected (the bushido tests must see it) // 0.3.21 (ruling d4391ad, two Knights): enters watchers that entered in the same event are skipped (the bug 603.6a rules out)
     internal WatcherAblation TestWatcherAblation { get; set; }
 
     /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside

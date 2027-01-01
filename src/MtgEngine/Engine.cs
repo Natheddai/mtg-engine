@@ -96,7 +96,7 @@ public sealed partial class GameEngine
     internal IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
-    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32 }
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32, KeptWhenChanged = 64, AlwaysCheck = 128 }
     internal SbaAblation TestSbaAblation { get; set; }
 
     /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
@@ -2261,6 +2261,8 @@ public sealed partial class GameEngine
         { selfProbe = o0; view = _sbaBatch.S0; }
         else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && GroupLookBack(mv.OldObjectId) is { } g0)
         { selfProbe = g0.Objects[mv.OldObjectId]; view = g0; } // E1 (INT-4): one destroyAll is one event, so its members look back to S0 too
+        else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && (TestWatcherAblation & WatcherAblation.LoneLeaverReadAfter) == 0 && LeaverView(mv) is { } last && last.Objects.TryGetValue(mv.OldObjectId, out var lone))
+        { selfProbe = lone; view = last; } // 603.10a: one that leaves alone looks back too: what gave it the ability (Infernal Scarring) no longer does once it has left
         if (mv.NewObject.Zone == Zone.Battlefield
             && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
             && EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) && edef != null)
@@ -4302,6 +4304,21 @@ public sealed partial class GameEngine
     /// a repeat. After a 616.1 pause the pass completes at resume, and the comparison runs at the top of the next step, before a
     /// second order request is asked. Returns true when the loop should re-run from the top.</summary>
     private bool SbaStep()
+    {
+        if (_sbaMark == null && NothingNewToCheck()) return false;
+        bool acted = CheckSbas();
+        _sbaClean = acted ? null : State;
+        return acted;
+    }
+
+    /// <summary>The state in which the last check of state-based actions (704.3) found nothing. The check reads the state and nothing else, so while only priority has
+    /// passed since, it has nothing to find. Engine memory, speed only.</summary>
+    private GameState? _sbaClean;
+    private bool NothingNewToCheck()
+        => _sbaClean is { } clean && (TestSbaAblation & SbaAblation.AlwaysCheck) == 0
+            && (ReferenceEquals(clean, State) || (TestSbaAblation & SbaAblation.KeptWhenChanged) != 0 || (State with { PriorityPlayer = clean.PriorityPlayer, PassCount = clean.PassCount }) == clean);
+
+    private bool CheckSbas()
     {
         CheckStory(atSba: true); // E8a (702.195a, "any time"): the last chance before state-based actions, for a change no seam above saw
         if (_sbaMark != null && GameSerialization.StatesEqual(_sbaMark, State))

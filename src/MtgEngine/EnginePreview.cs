@@ -80,7 +80,7 @@ public sealed partial class GameEngine
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_paying"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
-        ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
+        ["_sbaBatch"] = "staging", ["_sbaClean"] = "fresh", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
         ["_marks"] = "fresh", ["_loop"] = "staging", ["_driving"] = "fresh", ["_answering"] = "fresh", ["_mustAct"] = "fresh", // D126: a loop's preview sets the sandbox's own _loop (TryRound)
         ["_myriad"] = "staging", ["_groupAsk"] = "scratch", ["_effectChoice"] = "staging", // 0.3.48 (D83) // 0.3.42: myriad's pending question; a target group asked and recorded in one call
         ["<TestShortPaymentThrows>k__BackingField"] = "test", // 0.3.64 (D98, step 0)
