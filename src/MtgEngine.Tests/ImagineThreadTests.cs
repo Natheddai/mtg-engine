@@ -118,6 +118,43 @@ public static class ImagineThreadTests
         try { var wrong = Play(lines, 4); Console.WriteLine($"  {wrong.Count} of {lines.Count} lines go wrong; {wrong.FirstOrDefault()}"); Assert.True(wrong.Count > 0, "a shared log isn't noticed"); } finally { GameEngine.TestCopyAblation = 0; }
     }
 
+    /// <summary>The sharpest clash there is: with nothing kept, four threads ask one position the same things at the same moment (every view, and a pass), again and again. Without the lock of
+    /// ReadMemo it finds errors (0.3.95); the games above don't.</summary>
+    [MtgTest]
+    public static void Test_Copies_FourThreadsAskOnePositionAtOnce()
+    {
+        const int threads = 4, rounds = 300; var roots = new List<ImaginedGame>(); var wrong = new ConcurrentBag<string>(); int? few = TokenGroups.TestFewest;
+        ImagineTests.Positions(Games(960, 10, false).Concat(Games(970, 6, true)).Concat(new (ulong, bool)[] { (26, false), (54, false) }), 53, (eng, seat, rng) =>
+        {
+            if (!eng.State.ContinuousEffects.IsEmpty && eng.State.Battlefield.Length > 9) roots.Add(eng.Seat(seat).Imagine(ImagineTests.AnyGuess(eng, rng)).Game!);
+        }, most: 4);
+        static string Ask(ImaginedGame root)
+        {
+            var g = root.Copy(); var sb = new StringBuilder(); for (int p = 0; p < ImagineTests.Inside(g).State.Players.Length; p++) sb.Append(JsonSerializer.Serialize(g.View(p)));
+            if (g.Pending is PriorityActionRequest q) g.Submit(new PriorityActionResponse(q.RequestId, q.PlayerIndex, PriorityActionType.Pass));
+            return sb.Append(Digest(g, LogOf(root).Count)).ToString();
+        }
+        try
+        {
+            foreach (int? grouped in new int?[] { null, 2 })
+            {
+                TokenGroups.TestFewest = grouped; var want = roots.Select(Ask).ToList(); using var start = new Barrier(threads, _ => ForgetKept());
+                var all = Enumerable.Range(0, threads).Select(_ => new Thread(() =>
+                {
+                    for (int i = 0; i < rounds; i++)
+                    {
+                        start.SignalAndWait(); int k = i % roots.Count;
+                        try { if (Ask(roots[k]) != want[k]) wrong.Add("another answer"); } catch (Exception x) { wrong.Add($"{x.GetType().Name} {x.Message}"); }
+                    }
+                }, 16 << 20)).ToList();
+                all.ForEach(t => t.Start()); all.ForEach(t => t.Join());
+            }
+        }
+        finally { TokenGroups.TestFewest = few; }
+        Console.WriteLine($"  {roots.Count} positions, {rounds} rounds twice, {wrong.Count} wrong");
+        Assert.True(roots.Count >= 6, "positions with effects"); Assert.Equal("", string.Join("\n", wrong.Distinct().Take(3)), "asked at the same moment");
+    }
+
     // ------------------------------------------------------------------ what two threads both reach
     private const string PerState = "kept beside something that never changes (I2); ConditionalWeakTable takes several threads; the entry is ";
     private const string Parsed = "a ConcurrentDictionary; the entry is a pure function of its key and only read";
