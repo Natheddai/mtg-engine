@@ -782,10 +782,10 @@ public sealed partial class GameEngine
             case CardEffect.GainLife:
                 if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
                 return GainLifeNPausable(ctl, Numbers.Add(State.Players[ctl].Life, e.Value), next);
-            case CardEffect.AddCounters when e.Word == "group": // 0.3.53 (v0.36, E7a; 608.2f, 122.1): on each permanent matching now
+            case CardEffect.AddCounters when e.Word == "group": // 0.3.53 (v0.36, E7a; 608.2f, 122.1): on each permanent matching now, of the kind it names
                 if (e.Value > 0)
                     foreach (var gid in GroupOf(run, e))
-                        Append(new CounterChangedEvent(0, gid, Numbers.Add(State.Objects[gid].PlusOneCounters, e.Value)));
+                        Append(NamedCounters.Changed(State.Objects[gid], e.CounterKind ?? "p1p1", Numbers.Add(NamedCounters.CountOf(State.Objects[gid], e.CounterKind ?? "p1p1"), e.Value)));
                 return RunTail(next, null);
             case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
                 return RunTail(next, null);

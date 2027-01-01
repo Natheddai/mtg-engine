@@ -166,6 +166,28 @@ public static class DescribedGroupTests
         foreach (string place in Places) Assert.True(!DslLoader.LoadFromJson(File(Card(place, aimed, place == "spell" ? "targetCreature" : "none"))).All.First().Supported, "other than the target, or than the source?");
     }
 
+    /// <summary>122.1: "put a hone counter on each Equipment you control" puts that kind, never +1/+1, alone and in a list, wherever and in whatever version the loader takes it; on top of what is there, and on nobody else's.</summary>
+    [MtgTest]
+    public static void Test_Group_NamedCounters_KeepTheirKind()
+    {
+        const string equipment = "{\"mode\":\"each\",\"of\":\"permanent\",\"subtypes\":[\"Equipment\"],\"controller\":\"you\"}";
+        string blade = Body("own_blade", 1, 1).Replace("\"types\":[\"Creature\"],\"subtypes\":[\"Golem\"],\"power\":1,\"toughness\":1", "\"types\":[\"Artifact\"],\"subtypes\":[\"Equipment\"]", StringComparison.Ordinal), draw = E("draw", You, ",\"count\":1"); var ran = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string kind in new[] { "hone", "charge", "p1p1" })
+            foreach (string place in Places)
+                foreach (string version in new[] { "0.50", "0.51", "0.52" })
+                    for (int shape = 0; shape < 3; shape++)
+                    {
+                        string put = E("addCounters", equipment, $",\"kind\":\"{kind}\",\"count\":2"), card = Card(place, shape == 0 ? put : shape == 1 ? put + "," + draw : draw + "," + put), what = $"{kind} {place} v{version} {shape}";
+                        if (!DslLoader.LoadFromJson(File(card, version)).All.First().Supported) continue;
+                        var eng = Used(Db(card + "," + blade, version), place, new[] { (0, "own_blade"), (1, "own_blade"), (0, "own_two") });
+                        int mine = One(eng, "own_blade", 0), theirs = One(eng, "own_blade", 1); eng.TestSetCounters(mine, 1, kind == "p1p1" ? null : kind); DescribedBoard.Resolve(eng);
+                        Assert.Equal(3, NamedCounters.CountOf(O(eng, mine), kind), what); if (kind != "p1p1") Assert.Equal(0, O(eng, mine).PlusOneCounters, what + ": no +1/+1 counter");
+                        Assert.Equal((0, 0), (NamedCounters.CountOf(O(eng, theirs), kind), NamedCounters.CountOf(O(eng, One(eng, "own_two", 0)), kind)), what + ": only yours, only Equipment"); Same(eng);
+                        if (place == "triggered" && version != "0.50") ran.Add(kind + (shape == 0 ? " alone" : " in a list"));
+                    }
+        Assert.Equal(6, ran.Count, "each kind was tried alone and in a list: " + string.Join(", ", ran));
+    }
+
     /// <summary>check-card on a made-up card for each effect, place and word of a description: the permanent that fits is hit, and one that fails by each word alone isn't.</summary>
     [MtgTest] public static void Test_Group_EachWordAlone_Spell() => EachWord("spell");
     [MtgTest] public static void Test_Group_EachWordAlone_Activated() => EachWord("activated");
