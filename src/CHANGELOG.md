@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.96: two or three effects in one ability; the supertype Snow (DSL v0.51)
-- D132: `reports/REPORTFILE`.
+- D132: `reports/2027-01-01-e6ad6d0.md`.
 
 ## [Unreleased] — 0.3.95: what resolving the top of the stack does; bots two to three times as fast (no schema change)
 - `PlayerApi` 1.44.0 (D131): `reports/2027-01-01-236e2ca.md`.
